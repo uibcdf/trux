@@ -218,8 +218,12 @@ more scratch space and trades aggregate CPU work for latency. See the
 The constructor passes the input slices and four or five source indices.
 The floating filter reads the indexed inputs directly. If the filter is
 inconclusive, the cold path gathers the original values in that same
-order before integer conversion. Ordinary power tests accept an empty
-weight slice and use zero weights in recovery.
+order before integer conversion. The flood receives the sign directly
+from the power predicate wrapper. Only an exact zero enters the separate
+tie handler. During cone assembly the three vertex ranks are assigned
+explicitly in face order and reciprocal slots are consumed inline.
+See [insertion measurements](insertion_results.md). Ordinary power tests
+accept an empty weight slice and use zero weights in recovery.
 
 For the error bounds, each magnitude is an absolute difference of
 validated inputs, at most 2¹⁰¹. Absolute value maps both zeros to +0.

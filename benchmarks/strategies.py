@@ -15,7 +15,7 @@ import tetrarex as trx
 from topology import digest, verify
 
 ROOT = Path(__file__).resolve().parents[1]
-MESH_SHA = "51f756e9c4ce7604fc8e4132ee224d2634f066eb7ec1b38edd0b205620a40935"
+MESH_SHA = "f078807e7eb70e5d2815c781f48a836f1d9e4c8acf4ca9bc1d6131b76fa58900"
 
 
 def sha(path):

@@ -43,21 +43,33 @@ impl<const WEIGHTED: bool> Sites<'_, WEIGHTED> {
         orient(self.p, [a, b, c, q])
     }
 
-    #[inline]
-    fn conflict(&self, cell: Tet, q: u32) -> Result<bool> {
+    // Return only the sign from the large predicate. Keep the
+    // diagnostic payload off the common nonzero path in each flood.
+    #[inline(never)]
+    fn power_sign(&self, cell: &Tet, q: u32) -> Ordering {
         let [a, b, c, d] = cell.sites;
-        match power::<WEIGHTED>(self.p, self.w, [a, b, c, d, q]) {
+        power::<WEIGHTED>(self.p, self.w, [a, b, c, d, q])
+    }
+
+    #[inline(always)]
+    fn conflict(&self, cell: &Tet, q: u32) -> Result<bool> {
+        match self.power_sign(cell, q) {
             Ordering::Less => Ok(true),
             Ordering::Greater => Ok(false),
-            Ordering::Equal => {
-                let ids = [a, b, c, d, q];
-                match self.ties {
-                    Some(log) if !WEIGHTED => log.resolve(self.p, ids),
-                    _ => Err(PowerTie(ids)),
-                }
-            }
+            Ordering::Equal => self.tie(cell, q),
         }
     }
+
+    #[cold]
+    fn tie(&self, cell: &Tet, q: u32) -> Result<bool> {
+        let [a, b, c, d] = cell.sites;
+        let ids = [a, b, c, d, q];
+        match self.ties {
+            Some(log) if !WEIGHTED => log.resolve(self.p, ids),
+            _ => Err(PowerTie(ids)),
+        }
+    }
+
     #[inline]
     fn check_cone(&self, [a, b, c, q]: [u32; 4]) -> Result<()> {
         if self.side([a, b, c], q) == Ordering::Greater {
@@ -152,13 +164,16 @@ impl LocalEdges {
         // slots. The free list is frozen until construction begins.
         let slots = free.iter().rev().copied().chain(cells as u32..);
         for ((face, _), id) in boundary.iter().rev().zip(slots) {
-            let [a, b, c] = face.map(|v| {
+            // Consecutive calls assign ranks in face order. Keep these
+            // explicit to avoid an out-of-line array map per triangle.
+            let mut assign = |v: u32| {
                 let rank = &mut self.rank[v.wrapping_add(1) as usize];
                 let unseen = *rank < self.generation;
                 *rank = if unseen { next } else { *rank };
                 next += u32::from(unseen);
                 (*rank & 0xffff) as usize
-            });
+            };
+            let [a, b, c] = [assign(face[0]), assign(face[1]), assign(face[2])];
             if next - self.generation > WIDTH as u32 {
                 // Retire this partial table before using the hash fallback.
                 self.pairs.fill(FAR);
@@ -171,6 +186,7 @@ impl LocalEdges {
         true
     }
 
+    #[inline(always)]
     fn neighbors(&mut self, face: Face, other: u32) -> Result<[u32; 4]> {
         let [a, b, c] = face.map(|v| (self.rank[v.wrapping_add(1) as usize] & 0xffff) as usize);
         let mut take = |i| std::mem::replace(&mut self.pairs[i], FAR);
@@ -348,7 +364,7 @@ impl Mesh {
             if LOCAL && self.marks[index] == FOREIGN {
                 return Ok(false);
             }
-            let tet = self.cells[index];
+            let tet = &self.cells[index];
             // For a query in a hull supporting plane, use the
             // restriction of the finite cell's lifted plane to that face.
             let conflict = if let Some(k) = tet.sites.iter().position(|&v| v == FAR) {
@@ -360,7 +376,7 @@ impl Mesh {
                         if LOCAL && self.marks[other] == FOREIGN {
                             return Ok(false);
                         }
-                        s.conflict(self.cells[other], q)?
+                        s.conflict(&self.cells[other], q)?
                     }
                 }
             } else {

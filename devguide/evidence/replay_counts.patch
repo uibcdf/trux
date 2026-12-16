@@ -1,0 +1,141 @@
+--- a/src/mesh.rs
++++ b/src/mesh.rs
+@@ -208,6 +208,9 @@
+     // Site IDs act as generation numbers for this insertion's flood.
+     marks: Vec<u32>,
+     start: u32,
++    located: [u32; 4],
++    walks: usize,
++    power_tests: usize,
+     checks: Vec<[u32; 4]>,
+ }
+
+@@ -222,6 +225,9 @@
+             edges: HashMap::new(),
+             marks: Vec::with_capacity(capacity),
+             start: 0,
++            located: [FAR; 4],
++            walks: 0,
++            power_tests: 0,
+             checks: Vec::new(),
+         }
+     }
+@@ -301,10 +307,11 @@
+         Ok(())
+     }
+
+-    fn locate<const W: bool>(&self, s: &Sites<W>, q: u32) -> Result<u32> {
++    fn locate<const W: bool>(&mut self, s: &Sites<W>, q: u32) -> Result<u32> {
+         let mut id = self.start;
+         let mut entry = 4;
+         for _ in 0..self.cells.len().min(crate::MAX_WALK_STEPS) {
++            self.walks += 1;
+             let cell = self.cells[id as usize];
+             if cell.sites.contains(&FAR) {
+                 return Ok(id);
+@@ -333,6 +340,7 @@
+         q: u32,
+     ) -> Result<bool> {
+         let seed = self.locate(s, q)?;
++        self.located = self.cells[seed as usize].sites;
+         // A deferred or hidden local site creates no cone. Keep its
+         // containing finite cell as the next walk hint in that case.
+         if LOCAL && !self.cells[seed as usize].sites.contains(&FAR) {
+@@ -360,10 +368,12 @@
+                         if LOCAL && self.marks[other] == FOREIGN {
+                             return Ok(false);
+                         }
++                        self.power_tests += 1;
+                         s.conflict(self.cells[other], q)?
+                     }
+                 }
+             } else {
++                self.power_tests += usize::from(W || id != seed);
+                 (!W && id == seed) || s.conflict(tet, q)?
+             };
+             if !conflict {
+--- a/src/spatial.rs
++++ b/src/spatial.rs
+@@ -111,7 +111,7 @@
+
+ // The previous level estimates local work without a timer. Sites
+ // deferred at a boundary did not complete local insertion.
+-fn busiest(plans: &[Vec<u32>], deferred: &[Vec<u32>]) -> usize {
++fn busiest<T>(plans: &[Vec<u32>], deferred: &[Vec<T>]) -> usize {
+     let mut lead = 0;
+     let mut most = 0;
+     for (i, (plan, retry)) in plans.iter().zip(deferred).enumerate() {
+@@ -154,6 +154,9 @@
+         for q in schedule.by_ref().take(done) {
+             self.insert::<W, false>(sites, q)?;
+         }
++        let mut totals = [0usize; 8];
++        totals[0] = self.walks;
++        totals[1] = self.power_tests;
+         let mut lead = 0;
+         while stride > 1 && done < ids.len() {
+             stride /= 2;
+@@ -162,13 +165,34 @@
+             for q in schedule.by_ref().take(end - done) {
+                 plans[owners[q as usize] as usize].push(q);
+             }
++            self.walks = 0;
++            self.power_tests = 0;
++            for peer in &mut peers {
++                peer.walks = 0;
++                peer.power_tests = 0;
++            }
+             let deferred = self.round(sites, &plans, &owners, &mut peers, lead)?;
+             lead = busiest(&plans, &deferred);
+-            for q in deferred.into_iter().flatten() {
++            totals[2] += self.walks + peers.iter().map(|p| p.walks).sum::<usize>();
++            totals[3] += self.power_tests + peers.iter().map(|p| p.power_tests).sum::<usize>();
++            self.walks = 0;
++            self.power_tests = 0;
++            for (q, seed) in deferred.into_iter().flatten() {
+                 self.insert::<W, false>(sites, q)?;
+-            }
++                totals[6] += 1;
++                totals[7] += usize::from(!seed.contains(&FAR) && seed == self.located);
++            }
++            totals[4] += self.walks;
++            totals[5] += self.power_tests;
+             done = end;
+         }
++        eprintln!(
++            r#"{{"sites":{},"workers":{},"weighted":{},"counts":{:?}}}"#,
++            sites.p.len(),
++            workers,
++            W,
++            totals
++        );
+         Ok(())
+     }
+
+@@ -181,7 +205,7 @@
+         owners: &[u8],
+         peers: &mut [Mesh],
+         lead: usize,
+-    ) -> Result<Vec<Vec<u32>>> {
++    ) -> Result<Vec<Vec<(u32, [u32; 4])>>> {
+         debug_assert_eq!(plans.len(), peers.len() + 1);
+         // Classify the original cells while the other workers copy them.
+         let (assignment, ()) = rayon::join(
+@@ -236,7 +260,7 @@
+         plan: &[u32],
+         region: u8,
+         assignment: &[u8],
+-    ) -> Result<Vec<u32>> {
++    ) -> Result<Vec<(u32, [u32; 4])>> {
+         self.marks.clear();
+         self.marks.extend(
+             assignment
+@@ -254,7 +278,7 @@
+                     self.marks[id as usize] = FRESH;
+                 }
+                 self.free.truncate(first);
+-                deferred.push(q);
++                deferred.push((q, self.located));
+             }
+         }
+         Ok(deferred)

@@ -27,6 +27,7 @@ with their consumers.
 
 | Where to start | What it covers |
 | --- | --- |
+| [Insertion costs](insertion_results.md) | Deferred work, local rank assignment, power signs and matched timings across CPU schedules |
 | [Directed links](links_results.md) | Cavity assembly, full CPU timings and the boundary ordering experiment |
 | [Exact ties and diagnostics](ties.md) | Strict witnesses, symbolic subdivision, independent checks and repeated-frame probe |
 | [Output profiles](profiles.md) | Fast array inputs, selectable outputs, reuse, thread budget and storage ownership |
@@ -42,6 +43,12 @@ with their consumers.
 | [Plan](plan.md) | Implementation sequence, separate CPU and GPU routes, decision criteria and open risks |
 | [Evaluation](evaluation.md) | Executable tests, benchmarks, reproducibility and independent controls |
 | [Measurements](results.md) | First single-core evidence and what can be inferred from it |
+
+For the directed-link study and earlier reports, start from
+[the frozen source](https://git.uibcdf.org/MolI/tetrarex/src/commit/d3a2ea11f91469c58c4dd87c29cf0f2a5f9ad766).
+The [reproduction instructions](insertion_results.md#reproduction)
+show how to recover it using Git. Each historical manifest belongs to
+the revision where it was recorded.
 
 ## Boundaries and status
 
