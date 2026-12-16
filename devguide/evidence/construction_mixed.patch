@@ -1,0 +1,65 @@
+--- a/src/predicates.rs
++++ b/src/predicates.rs
+@@ -95,0 +96,53 @@
++// Benchmark-only mixed power filter. Translate in the original precision.
++#[inline]
++fn first_pass<const W: bool>(
++    p: &[Point],
++    weights: &[f64],
++    [a, b, c, d, q]: [u32; 5],
++) -> Option<Ordering> {
++    type F = [f32; 3];
++    #[inline]
++    fn dot32(u: F, v: F) -> f32 {
++        u[0] * v[0] + u[1] * v[1] + u[2] * v[2]
++    }
++    #[inline]
++    fn cross32(u: F, v: F) -> F {
++        [
++            u[1] * v[2] - u[2] * v[1],
++            u[2] * v[0] - u[0] * v[2],
++            u[0] * v[1] - u[1] * v[0],
++        ]
++    }
++    #[inline]
++    fn max32(a: f32, b: f32) -> f32 {
++        if a > b { a } else { b }
++    }
++    #[inline]
++    fn span32(u: F) -> f32 {
++        max32(max32(u[0].abs(), u[1].abs()), u[2].abs())
++    }
++    let origin = p[a as usize];
++    let diff = |i: u32| sub(p[i as usize], origin).map(|v| v as f32);
++    let [x, y, z, v] = [b, c, d, q].map(diff);
++    let m = max32(max32(span32(x), span32(y)), max32(span32(z), span32(v)));
++    if !(0.0009765625..=1024.).contains(&m) {
++        return None;
++    }
++    let [dx, dy, dz, dv] = if W {
++        [b, c, d, q].map(|i| (weights[a as usize] - weights[i as usize]) as f32)
++    } else {
++        [0.; 4]
++    };
++    let width = max32(max32(dx.abs(), dy.abs()), max32(dz.abs(), dv.abs()));
++    if width > 1048576. {
++        return None;
++    }
++    let limit = (512.0 * f32::EPSILON) * m * m * m * (3.0 * m * m + width);
++    let yz = cross32(y, z);
++    let det = dot32(x, yz) * (dot32(v, v) + dv)
++        - dot32(v, yz) * (dot32(x, x) + dx)
++        - dot32(v, cross32(z, x)) * (dot32(y, y) + dy)
++        - dot32(v, cross32(x, y)) * (dot32(z, z) + dz);
++    (det.abs() > limit).then(|| det.total_cmp(&0.))
++}
++
+@@ -153,0 +207,8 @@
++        if let Some(sign) = first_pass::<WEIGHTED>(self.p, self.w, ids) {
++            return sign;
++        }
++        self.double_power(ids)
++    }
++
++    #[inline(never)]
++    fn double_power(&self, ids: [u32; 5]) -> Ordering {

@@ -145,15 +145,19 @@ asks about 40 cells per insertion. Even one device round trip per site
 cost far more than replay on one CPU thread. Keep the walk local.
 The `gpu` and `hybrid` routes remain [unimplemented](profiles.md).
 
-Next, measure how many independent checks can be collected from one
-immutable mesh snapshot. Start with reciprocal interior faces of a
-completed mesh and count unique opposite-site power tests. Verify the
-same decisions independently, including exact ties. Separate any work
-already required by a consumer from optional additional validation.
-A local face check alone cannot certify all hidden sites. Charge packing,
-device setup, transfers, synchronization, CPU exact recovery, output and
-close against the best equivalent CPU implementation. Reject proposals
-that add cost to the complete request.
+The [construction and face experiment](construction_results.md)
+counted and checked one opposite vertex per interior face of a completed
+mesh. Four CPU workers built the mesh. CUDA mixed precision was faster
+than four host workers for that pass on all four fixtures. Whole-call
+results varied. Device setup cost more than the savings on a single call.
+
+Next, compare the face pass against the corresponding portion of
+OpenCASTp's existing plane-based certificate on the same proposals.
+Include slot construction, host-device layout, context reuse and exact
+recovery. Preserve all boundary, incidence and hidden-site checks and
+compare all failure categories. Keep the pass optional for clients that
+only need a mesh. Measure a sequence of changing frames to establish
+when reuse covers initialization.
 
 For construction, compare independent regions or frames and resident
 device work. Recheck affected neighborhoods before committing concurrent
@@ -172,8 +176,11 @@ the supplied values as authoritative. Widening those values is exact.
 Require an explicit choice before discarding any input bits. Separate
 input storage from the choice of predicate arithmetic.
 
-Evaluate the [mixed filter](precision_results.md#cuda-replay) on a
-large independent stage alongside the double reference. Require a
+Keep the CPU insertion filter in double precision. The
+[full CPU comparison](construction_results.md#full-rust-construction)
+showed a 5.6% median paired regression with the mixed first pass.
+Keep the [mixed filter](precision_results.md#cuda-replay) available
+for experimental independent device batches. Require a
 reviewed binary32 error analysis, scale and underflow controls, and
 exact recovery from the original bits before admitting any route.
 Retain full double precision as a candidate for small batches. Test

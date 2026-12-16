@@ -27,6 +27,7 @@ with their consumers.
 
 | Where to start | What it covers |
 | --- | --- |
+| [Construction and face checks](construction_results.md) | Mixed Rust insertion, GPU verification of a fresh mesh and complete timings |
 | [Mixed precision](precision_results.md) | Connectivity after binary32 input rounding and adaptive CUDA power filters |
 | [Device power predicates](device_results.md) | CUDA, SYCL and OpenCL replay, transfer costs, insertion dependencies and exact signs |
 | [Parallel regular output](regular_results.md) | Weighted checks, key ranges and complete CPU measurements |
@@ -49,6 +50,9 @@ with their consumers.
 | [Evaluation](evaluation.md) | Executable tests, benchmarks, reproducibility and independent controls |
 | [Measurements](results.md) | First single-core evidence and what can be inferred from it |
 
+For the precision study, use
+`52868f41b0c9ac9b759140bbbbf18d3e25ac6369`
+as shown in [the construction study](construction_results.md#reproduction).
 For the original device replay, use
 `c0699a4d0cb9dc48e1abd2843f602fd68d028079`
 as shown in [the precision study](precision_results.md#reproduction).
