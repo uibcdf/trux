@@ -15,7 +15,7 @@ import trux as trx
 from topology import digest, verify
 
 ROOT = Path(__file__).resolve().parents[1]
-MESH_SHA = "2329ae7ccf0a4a65f588bee8d1fb71cf733bc798f93e2f474be78ffca138c5ed"
+MESH_SHA = "c5a0c62e4bd399bd3f5b747bfbbfa907bf2aa316bb2d08e6181da6dfacf8ef4a"
 
 
 def sha(path):

@@ -125,7 +125,11 @@ elapsed times.
 3. Recursively partition input indices by coordinate medians. Insert
    every 64th site, then fill gaps at strides 32, 16, 8, 4, 2 and 1.
    The order improves spatial locality without renumbering sites.
-4. Walk from the last live finite cell. Flood through conflicting neighbors.
+4. Walk from the last live finite cell. Skip the entry slot and cross
+   the first inward face with a strictly negative orientation. Stop at
+   an exterior cell or when no face qualifies. The [walk study](walk_results.md)
+   shares two cross products across the four faces of each finite cell.
+   Flood through conflicting neighbors.
    Store pending links as 32-bit words, including the reciprocal slot.
    Expand the seed through all four faces. For each subsequent expansion,
    omit the entry face and keep the remaining slots in their original
@@ -351,6 +355,20 @@ directly. Neither signed zero can pass a nonnegative bound. A rounded
 zero may hide a nonzero exact determinant and always reaches integer
 recovery. The [orientation study](orientation_results.md) covers the
 sign extraction and the order of cavity checks.
+
+During the construction walk the query `q` is an input site. For a
+finite cell `[a,b,c,d]`, let `x,y,z,w` be its four vertices minus `q`.
+Moving the last point of an oriented tetrahedron to the first position
+takes three swaps. Thus the inward orientation of `[b,d,c,q]` equals
+`−((y × w) · z) = (z × w) · y`. Applying the same rule to the other
+slots gives `−(z × w) · x`, `(x × y) · w` and `−(x × y) · z`.
+Each expression uses the same rounded differences and triple product
+operations as an orientation with the permuted arguments. Negation
+is exact. Each difference is still bounded by the mesh range. If the
+mesh test fails, the local bound uses the three translated vectors
+of that triple in evaluation order. Integer recovery uses the original
+face winding and query. The two formulations can round differently
+and can take different recovery paths. Both must return the exact sign.
 
 The immutable slices and their limits stay together for the common
 prefix, local workers, deferred insertions and block verification.

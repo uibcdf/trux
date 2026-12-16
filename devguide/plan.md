@@ -127,12 +127,13 @@ The [cone study](cone_results.md) keeps the original rank lookups and
 specializes assembly by edge table once per cavity. The
 [orientation study](orientation_results.md) keeps immediate checks
 and the two-thread pipeline. Both predicates read the sign bit after
-a strict error test. Next, isolate the weighted
-four-worker regressions on 5CNA and 2HGR. Compare the parent and
-candidate by phase on additional sizes before deciding on a separate
-spatial path. Then test reusing coordinate differences across faces
-during point location, preserving the first crossed face, the vertex
-at infinity, exact recovery and the walk budget.
+a strict error test. The [walk study](walk_results.md) reuses
+differences and cross products during construction. Its phase timings
+showed no stable size threshold for a separate four-worker schedule.
+Next, compare elapsed time per spatial job, the time each worker waits
+for the last job, and the cost of replaying deferred sites. Repeat on
+both core sets and keep the current partition and replay order as
+controls. Require savings on complete calls before changing dispatch.
 Retain independent CPU, GPU and hybrid evaluations.
 
 | Mode | First experiment | Evidence required to keep it |

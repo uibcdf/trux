@@ -52,6 +52,7 @@ with their consumers.
 
 | Where to start | What it covers |
 | --- | --- |
+| [Constructor walk](walk_results.md) | Shared face calculations, exact exit checks and spatial phase timings |
 | [Orientation checks](orientation_results.md) | Grouped checks, certified signs, error order and CPU timing |
 | [Cone assembly](cone_results.md) | Reusing local ranks, choosing the edge table and testing the 64-vertex limit |
 | [Cavity boundary](boundary_results.md) | Ordered compaction, traversal alternatives and complete CPU timings |
@@ -81,6 +82,9 @@ with their consumers.
 | [Evaluation](evaluation.md) | Executable tests, benchmarks, reproducibility and independent controls |
 | [Measurements](results.md) | First single-core evidence and what can be inferred from it |
 
+For the orientation study, use
+`53ab799fb5f604d6caad2a9ed4c1f84491894d1b`
+as shown in [the walk study](walk_results.md#reproduction).
 For the cone study, use
 `8eb9efba3954142978ba8f9f4de6d6e35fd6d45f`
 as shown in [the orientation study](orientation_results.md#reproduction).

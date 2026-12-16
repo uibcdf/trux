@@ -1,0 +1,38 @@
+--- a/src/mesh.rs
++++ b/src/mesh.rs
+@@ -387,3 +387 @@
+-            let Some(k) =
+-                (0..4).find(|k| *k != entry && s.side(cell.face(*k), q) == Ordering::Less)
+-            else {
++            let Some(k) = s.filters.exit_face(cell.sites, q, entry) else {
+--- a/src/predicates.rs
++++ b/src/predicates.rs
+@@ -161,0 +162,28 @@
++    #[inline]
++    pub(crate) fn exit_face(&self, sites: [u32; 4], q: u32, entry: usize) -> Option<usize> {
++        let origin = self.p[q as usize];
++        let [a, b, c, d] = sites;
++        let [x, y, z, w] = sites.map(|i| sub(self.p[i as usize], origin));
++        let zw = cross(z, w);
++        let xy = cross(x, y);
++        let det = [dot(zw, y), -dot(zw, x), dot(xy, w), -dot(xy, z)];
++        let pack = |v: [bool; 4]| {
++            u32::from(v[0])
++                | (u32::from(v[1]) << 1)
++                | (u32::from(v[2]) << 2)
++                | (u32::from(v[3]) << 3)
++        };
++        let skip = !(1u32 << entry);
++        let uncertain = pack(det.map(|v| v.abs() <= self.volume_limit)) & skip;
++        let mut possible = pack(det.map(|v| v < -self.volume_limit)) & skip | uncertain;
++        let ids = [[b, d, c, q], [a, c, d, q], [a, d, b, q], [a, b, c, q]];
++        while possible != 0 {
++            let k = possible.trailing_zeros() as usize;
++            if (uncertain & (1u32 << k)) == 0 || self.orient(ids[k]) == Ordering::Less {
++                return Some(k);
++            }
++            possible &= possible - 1;
++        }
++        None
++    }
++

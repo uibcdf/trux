@@ -159,6 +159,47 @@ impl<'a, const WEIGHTED: bool> Filters<'a, WEIGHTED> {
         recover_volume(p, ids)
     }
 
+    // Finite cells only. Relative to q, the inward face order in
+    // mesh::FACE gives (z × w) · y, -(z × w) · x, (x × y) · w and
+    // -(x × y) · z. Each triple has the usual orientation bound.
+    // Skip the entry slot (4 at the start) and take the first negative.
+    #[inline]
+    pub(crate) fn exit_face(&self, sites: [u32; 4], q: u32, entry: usize) -> Option<usize> {
+        let origin = self.p[q as usize];
+        let [a, b, c, d] = sites;
+        let [x, y, z, w] = sites.map(|i| sub(self.p[i as usize], origin));
+        let below = |det: f64, u, v, t, ids| {
+            if det.abs() > self.volume_limit {
+                det.is_sign_negative()
+            } else {
+                self.local_exit(det, [u, v, t], ids)
+            }
+        };
+        let zw = cross(z, w);
+        if entry != 0 && below(dot(zw, y), z, w, y, [b, d, c, q]) {
+            return Some(0);
+        }
+        if entry != 1 && below(-dot(zw, x), z, w, x, [a, c, d, q]) {
+            return Some(1);
+        }
+        let xy = cross(x, y);
+        if entry != 2 && below(dot(xy, w), x, y, w, [a, d, b, q]) {
+            return Some(2);
+        }
+        if entry != 3 && below(-dot(xy, z), x, y, z, [a, b, c, q]) {
+            return Some(3);
+        }
+        None
+    }
+
+    #[inline(never)]
+    fn local_exit(&self, det: f64, [x, y, z]: [Point; 3], ids: [u32; 4]) -> bool {
+        if det.abs() > volume_error(span(x), span(y), span(z)) {
+            return det.is_sign_negative();
+        }
+        recover_volume(self.p, ids) == Ordering::Less
+    }
+
     // A negative result puts q below the lifted plane of a positive tetrahedron.
     // Ordinary mode eliminates weight loads and arithmetic at compile time.
     #[inline]
@@ -291,6 +332,60 @@ mod tests {
         }
     }
 
+    fn check_walk_faces(p: &[Point], ids: [u32; 5]) {
+        let plain = Filters::<false>::new(p, &[]);
+        let weights = vec![0.; p.len()];
+        let weighted = Filters::<true>::new(p, &weights);
+        let [a, b, c, d, q] = ids;
+        let sites = [a, b, c, d];
+        let negative = crate::mesh::FACE.map(|face| {
+            let [i, j, k] = face.map(|slot| p[sites[slot] as usize]);
+            sign(exact_volume([i, j, k, p[q as usize]])) == Ordering::Less
+        });
+        for entry in 0..=4 {
+            let expected = (0..4).find(|&k| k != entry && negative[k]);
+            assert_eq!(plain.exit_face(sites, q, entry), expected);
+            assert_eq!(weighted.exit_face(sites, q, entry), expected);
+        }
+    }
+
+    #[test]
+    fn first_exit_matches_exact_faces_under_cancellation_and_permutation() {
+        // The query is on, just above or just below the opposite face.
+        // A large unused point forces a loose mesh bound on the same inputs.
+        let e = f64::EPSILON;
+        for t in [0.5f64.next_down(), 0.5, 0.5f64.next_up(), -1., 2.] {
+            let p = [
+                [0.; 3],
+                [1., 0., 0.],
+                [0., 1., 0.],
+                [0., 0., 1.],
+                [0.25, 0.25, t],
+                [2f64.powi(100); 3],
+            ];
+            for n in [5, 6] {
+                for a in 0..4 {
+                    for b in 0..4 {
+                        for c in 0..4 {
+                            if a != b && b != c && a != c {
+                                check_walk_faces(&p[..n], [a, b, c, 6 - a - b - c, 4]);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        let p = [
+            [1., 1. + e, 0.],
+            [1. - e, 1., 0.],
+            [0., 0., 1.],
+            [0., 1., 0.],
+            [0., -0., 0.],
+        ];
+        check_walk_faces(&p, [0, 1, 2, 3, 4]);
+        check_walk_faces(&p, [1, 0, 2, 3, 4]);
+    }
+
     #[test]
     fn indexed_predicates_match_integer_signs() {
         // Nonconsecutive IDs and unused entries make accidental reads
@@ -307,6 +402,7 @@ mod tests {
         for _ in 0..256 {
             let p: [Point; 7] = std::array::from_fn(|_| [sample(), sample(), sample()]);
             let w: [f64; 7] = std::array::from_fn(|_| sample());
+            check_walk_faces(&p, ids);
             let points = ids.map(|i| p[i as usize]);
             let weights = ids.map(|i| w[i as usize]);
             let [a, b, c, d, _] = ids;

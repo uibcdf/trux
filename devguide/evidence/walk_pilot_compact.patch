@@ -1,0 +1,47 @@
+--- a/src/mesh.rs
++++ b/src/mesh.rs
+@@ -387,3 +387 @@
+-            let Some(k) =
+-                (0..4).find(|k| *k != entry && s.side(cell.face(*k), q) == Ordering::Less)
+-            else {
++            let Some(k) = s.filters.exit_face(cell.sites, q, entry) else {
+--- a/src/predicates.rs
++++ b/src/predicates.rs
+@@ -161,0 +162,37 @@
++    #[inline]
++    pub(crate) fn exit_face(&self, sites: [u32; 4], q: u32, entry: usize) -> Option<usize> {
++        let origin = self.p[q as usize];
++        let [a, b, c, d] = sites;
++        let [x, y, z, w] = sites.map(|i| sub(self.p[i as usize], origin));
++        let below = |det: f64, u, v, t, ids| {
++            if det.abs() > self.volume_limit {
++                det.is_sign_negative()
++            } else {
++                self.local_exit(det, [u, v, t], ids)
++            }
++        };
++        let zw = cross(z, w);
++        if entry != 0 && below(dot(zw, y), z, w, y, [b, d, c, q]) {
++            return Some(0);
++        }
++        if entry != 1 && below(-dot(zw, x), z, w, x, [a, c, d, q]) {
++            return Some(1);
++        }
++        let xy = cross(x, y);
++        if entry != 2 && below(dot(xy, w), x, y, w, [a, d, b, q]) {
++            return Some(2);
++        }
++        if entry != 3 && below(-dot(xy, z), x, y, z, [a, b, c, q]) {
++            return Some(3);
++        }
++        None
++    }
++
++    #[inline(never)]
++    fn local_exit(&self, det: f64, [x, y, z]: [Point; 3], ids: [u32; 4]) -> bool {
++        if det.abs() > volume_error(span(x), span(y), span(z)) {
++            return det.is_sign_negative();
++        }
++        recover_volume(self.p, ids) == Ordering::Less
++    }
++

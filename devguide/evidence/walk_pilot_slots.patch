@@ -1,0 +1,16 @@
+--- a/src/mesh.rs
++++ b/src/mesh.rs
+@@ -387,3 +387,10 @@
+-            let Some(k) =
+-                (0..4).find(|k| *k != entry && s.side(cell.face(*k), q) == Ordering::Less)
+-            else {
++            let crosses = |k| entry != k && s.side(cell.face(k), q) == Ordering::Less;
++            let k = if crosses(0) {
++                0
++            } else if crosses(1) {
++                1
++            } else if crosses(2) {
++                2
++            } else if crosses(3) {
++                3
++            } else {

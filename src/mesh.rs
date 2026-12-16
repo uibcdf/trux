@@ -384,9 +384,14 @@ impl Mesh {
             if cell.sites.contains(&FAR) {
                 return Ok(id);
             }
-            let Some(k) =
-                (0..4).find(|k| *k != entry && s.side(cell.face(*k), q) == Ordering::Less)
-            else {
+            let exit = s.filters.exit_face(cell.sites, q, entry);
+            // Check every finite walk step in unit tests and trace builds.
+            #[cfg(test)]
+            assert_eq!(
+                exit,
+                (0..4).find(|&k| k != entry && s.side(cell.face(k), q) == Ordering::Less)
+            );
+            let Some(k) = exit else {
                 return Ok(id);
             };
             let peer = cell.links[k];

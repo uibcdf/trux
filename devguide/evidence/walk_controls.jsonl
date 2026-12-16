@@ -1,0 +1,4 @@
+{"case": "1MRG", "mode": "weighted", "sites": 1932, "cells": 12408, "input_angstrom": "b9bed08aeff3f13042be7a82ff17c2382865cc5901a8e3a780dd2089a851f72d", "canonical": "279971c874b51b2d433b765bd357854db5ae2cc09b07f53aa576018b6220f494"}
+{"case": "1AON", "mode": "weighted", "sites": 19040, "cells": 126405, "input_angstrom": "e456cf45efa200f9bd1e759f52c4a4f4338d5d988a7ee9f92e25be929688961a", "canonical": "d3aa5cd79ba8843e4ef3dd060c797740d1f6283040aab60878c33e56b7485785"}
+{"case": "VM", "mode": "weighted", "sites": 8553, "cells": 55947, "input_angstrom": "b9f7d007624bce546c3d52ae4f4c6229cd9717c5eefb241f82c5cf9c01133d9d", "canonical": "c4c4d32d13dce925f7ddcb7eab319a729fad2724d9aab873809bdc86147db13a"}
+{"case": "DHA", "mode": "weighted", "sites": 8687, "cells": 57327, "input_angstrom": "9b08f11dd5362b05d9f7e795d29c5efa81cff012484ff40585dd10ca391947aa", "canonical": "be1be4c1667a30d1e2103383957a7e3203b7d3ceec748d34d574067e3f4dc240"}

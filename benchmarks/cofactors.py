@@ -36,7 +36,8 @@ def summary(pairs):
 def report(paths):
     cases = {
         (row["sites"], row["mode"], row["canonical"]): row["case"]
-        for row in map(json.loads, CONTROLS.read_text().splitlines())
+        for source in (CONTROLS, CONTROLS.with_name("walk_controls.jsonl"))
+        for row in map(json.loads, source.read_text().splitlines())
         if "case" in row
     }
     by_config = defaultdict(list)

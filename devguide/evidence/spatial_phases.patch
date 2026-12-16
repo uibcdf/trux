@@ -1,0 +1,42 @@
+--- a/src/spatial.rs
++++ b/src/spatial.rs
+@@ -133,0 +134,3 @@
++        let mut clocks = [0u128; 5];
++        let mut retries = Vec::<u32>::new();
++        let started = std::time::Instant::now();
+@@ -156,0 +160 @@
++        clocks[0] = started.elapsed().as_nanos();
+@@ -160,0 +165 @@
++            let plan_start = std::time::Instant::now();
+@@ -165 +170,4 @@
+-            let deferred = self.round(sites, &plans, &owners, &mut peers, lead)?;
++            clocks[1] += plan_start.elapsed().as_nanos();
++            let deferred = self.round(sites, &plans, &owners, &mut peers, lead, &mut clocks)?;
++            retries.extend(deferred.iter().flatten().copied());
++            let replay = std::time::Instant::now();
+@@ -169,0 +178 @@
++            clocks[4] += replay.elapsed().as_nanos();
+@@ -171,0 +181 @@
++        eprintln!("[{:?},{:?}]", clocks, retries);
+@@ -183,0 +194 @@
++        clocks: &mut [u128; 5],
+@@ -184,0 +196 @@
++        let copy = std::time::Instant::now();
+@@ -211,0 +224,2 @@
++        clocks[1] += copy.elapsed().as_nanos();
++        let local = std::time::Instant::now();
+@@ -228,0 +243,2 @@
++        clocks[2] += local.elapsed().as_nanos();
++        let merge = std::time::Instant::now();
+@@ -229,0 +246 @@
++        clocks[3] += merge.elapsed().as_nanos();
+--- a/src/request.rs
++++ b/src/request.rs
+@@ -200 +200,6 @@
+-        mesh.emit(points, weights.is_some(), outputs, threads)
++        let start = std::time::Instant::now();
++        let answer = mesh.emit(points, weights.is_some(), outputs, threads);
++        if SPATIAL {
++            eprintln!("{}", start.elapsed().as_nanos());
++        }
++        answer
