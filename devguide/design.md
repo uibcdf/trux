@@ -345,6 +345,13 @@ integer recovery if that filter is also inconclusive. The local tests
 reuse the determinant and translated vectors. This avoids a second
 determinant evaluation when a distant site makes both limits loose.
 
+A strict pass against either bound certifies a finite nonzero determinant.
+For both orientation and power the CPU can then read the sign bit
+directly. Neither signed zero can pass a nonnegative bound. A rounded
+zero may hide a nonzero exact determinant and always reaches integer
+recovery. The [orientation study](orientation_results.md) covers the
+sign extraction and the order of cavity checks.
+
 The immutable slices and their limits stay together for the common
 prefix, local workers, deferred insertions and block verification.
 No worker needs a separate scan. Queries supplied later to a locator

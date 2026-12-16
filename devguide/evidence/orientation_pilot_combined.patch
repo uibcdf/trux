@@ -1,0 +1,60 @@
+--- a/src/mesh.rs
++++ b/src/mesh.rs
+@@ -177 +177,7 @@
+-    fn prepare(&mut self, boundary: &[(Face, u32)], free: &[u32], cells: usize) -> bool {
++    fn prepare(
++        &mut self,
++        boundary: &[(Face, u32)],
++        free: &[u32],
++        cells: usize,
++        mut inspect: impl FnMut(Face),
++    ) -> bool {
+@@ -204,0 +211 @@
++            inspect(*face);
+@@ -297,0 +305 @@
++        let mut checked = true;
+@@ -300,3 +308,9 @@
+-            .prepare(&self.boundary, &self.free, self.cells.len());
+-        if dense {
+-            self.finish_cone::<W, BATCH, true>(s, q)
++            .prepare(&self.boundary, &self.free, self.cells.len(), |face| {
++                if !BATCH && q != FAR && !face.contains(&FAR) {
++                    checked &= s.side(face, q) == Ordering::Greater;
++                }
++            });
++        if dense && checked {
++            self.finish_cone::<W, BATCH, true, true>(s, q)
++        } else if dense {
++            self.finish_cone::<W, BATCH, true, false>(s, q)
+@@ -304 +318 @@
+-            self.finish_cone::<W, BATCH, false>(s, q)
++            self.finish_cone::<W, BATCH, false, false>(s, q)
+@@ -310 +324 @@
+-    fn finish_cone<const W: bool, const BATCH: bool, const DENSE: bool>(
++    fn finish_cone<const W: bool, const BATCH: bool, const DENSE: bool, const VALID: bool>(
+@@ -321 +335 @@
+-            if !tet.sites.contains(&FAR) {
++            if (BATCH || !VALID) && !tet.sites.contains(&FAR) {
+@@ -1065 +1079 @@
+-        assert!(local.prepare(&boundary, &[], 0));
++        assert!(local.prepare(&boundary, &[], 0, |_| {}));
+@@ -1071 +1085 @@
+-        assert!(!local.prepare(&ring(WIDTH as u32 - 1), &[], 0));
++        assert!(!local.prepare(&ring(WIDTH as u32 - 1), &[], 0, |_| {}));
+@@ -1078 +1092 @@
+-            assert!(local.prepare(&[(face, 0), (reverse, 0)], &[3], 8));
++            assert!(local.prepare(&[(face, 0), (reverse, 0)], &[3], 8, |_| {}));
+@@ -1088 +1102 @@
+-        assert!(local.prepare(&[(face, 0), (face, 1)], &[], 0));
++        assert!(local.prepare(&[(face, 0), (face, 1)], &[], 0, |_| {}));
+--- a/src/predicates.rs
++++ b/src/predicates.rs
+@@ -144 +144,7 @@
+-        if det.abs() > self.volume_limit || det.abs() > volume_error(span(x), span(y), span(z)) {
++        if det > self.volume_limit {
++            return Ordering::Greater;
++        }
++        if det < -self.volume_limit {
++            return Ordering::Less;
++        }
++        if det.abs() > volume_error(span(x), span(y), span(z)) {

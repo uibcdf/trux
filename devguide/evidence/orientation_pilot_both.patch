@@ -1,0 +1,27 @@
+--- a/src/predicates.rs
++++ b/src/predicates.rs
+@@ -58,0 +59,12 @@
++// A strict error bound has already excluded zero. Only the sign
++// bit is needed, including when a local filter certified the result.
++#[inline]
++fn certified_sign(det: f64) -> Ordering {
++    debug_assert!(det.is_finite() && det != 0.);
++    if det.is_sign_positive() {
++        Ordering::Greater
++    } else {
++        Ordering::Less
++    }
++}
++
+@@ -65 +77 @@
+-        return det.total_cmp(&0.0);
++        return certified_sign(det);
+@@ -145 +157 @@
+-            return det.total_cmp(&0.0);
++            return certified_sign(det);
+@@ -176 +188 @@
+-            return det.total_cmp(&0.0);
++            return certified_sign(det);
+@@ -193 +205 @@
+-            return det.total_cmp(&0.0);
++            return certified_sign(det);

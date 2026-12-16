@@ -52,6 +52,7 @@ with their consumers.
 
 | Where to start | What it covers |
 | --- | --- |
+| [Orientation checks](orientation_results.md) | Grouped checks, certified signs, error order and CPU timing |
 | [Cone assembly](cone_results.md) | Reusing local ranks, choosing the edge table and testing the 64-vertex limit |
 | [Cavity boundary](boundary_results.md) | Ordered compaction, traversal alternatives and complete CPU timings |
 | [Cavity traversal](flood_results.md) | Incoming faces, ordered visits and complete CPU timings |
@@ -80,6 +81,9 @@ with their consumers.
 | [Evaluation](evaluation.md) | Executable tests, benchmarks, reproducibility and independent controls |
 | [Measurements](results.md) | First single-core evidence and what can be inferred from it |
 
+For the cone study, use
+`8eb9efba3954142978ba8f9f4de6d6e35fd6d45f`
+as shown in [the orientation study](orientation_results.md#reproduction).
 For the cavity boundary study, use
 `c0ef40be7084d5bd5f528543184a986706461996`
 as shown in [the cone study](cone_results.md#reproduction).

@@ -1,0 +1,11 @@
+--- a/src/predicates.rs
++++ b/src/predicates.rs
+@@ -144 +144,7 @@
+-        if det.abs() > self.volume_limit || det.abs() > volume_error(span(x), span(y), span(z)) {
++        if det > self.volume_limit {
++            return Ordering::Greater;
++        }
++        if det < -self.volume_limit {
++            return Ordering::Less;
++        }
++        if det.abs() > volume_error(span(x), span(y), span(z)) {

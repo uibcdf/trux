@@ -1,0 +1,42 @@
+--- a/src/mesh.rs
++++ b/src/mesh.rs
+@@ -94 +94 @@
+-        if self.side([a, b, c], q) == Ordering::Greater {
++        if self.filters.positive([a, b, c, q]) {
+@@ -314,0 +315,11 @@
++        let rejected = if !BATCH && DENSE && q != FAR {
++            self.boundary
++                .iter()
++                .rposition(|&(face, _)| {
++                    let [a, b, c] = face;
++                    !face.contains(&FAR) && !s.filters.positive([a, b, c, q])
++                })
++                .unwrap_or(usize::MAX)
++        } else {
++            usize::MAX
++        };
+@@ -321 +332,5 @@
+-            if !tet.sites.contains(&FAR) {
++            if DENSE && !BATCH {
++                if self.boundary.len() == rejected {
++                    return Err(FlatCavity(tet.sites));
++                }
++            } else if !tet.sites.contains(&FAR) {
+--- a/src/predicates.rs
++++ b/src/predicates.rs
+@@ -149,0 +150,15 @@
++    #[inline]
++    pub(crate) fn positive(&self, ids: [u32; 4]) -> bool {
++        let [a, b, c, d] = ids;
++        let p = self.p;
++        let (det, [x, y, z]) =
++            volume_terms([p[a as usize], p[b as usize], p[c as usize], p[d as usize]]);
++        if det > self.volume_limit {
++            return true;
++        }
++        if det.abs() > volume_error(span(x), span(y), span(z)) {
++            return det > 0.;
++        }
++        recover_volume(p, ids) == Ordering::Greater
++    }
++

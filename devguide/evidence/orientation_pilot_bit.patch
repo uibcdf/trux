@@ -1,0 +1,9 @@
+--- a/src/predicates.rs
++++ b/src/predicates.rs
+@@ -145 +145,5 @@
+-            return det.total_cmp(&0.0);
++            return if det.is_sign_positive() {
++                Ordering::Greater
++            } else {
++                Ordering::Less
++            };

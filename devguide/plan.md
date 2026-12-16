@@ -124,11 +124,15 @@ backtracking and preserved first visits and exact tie diagnostics.
 During replay this saved 23.75% of stack pops. The [boundary comparison](boundary_results.md)
 retains a separate pass and compacts exposed faces in small groups.
 The [cone study](cone_results.md) keeps the original rank lookups and
-specializes assembly by edge table once per cavity. Next, measure the
-cost of checking orientation as each face is joined to the incoming
-site. Compare small batches on one core with the existing immediate
-checks and the two-thread pipeline. Preserve exact recovery, first
-error order, reciprocal links and the cell budget on every route.
+specializes assembly by edge table once per cavity. The
+[orientation study](orientation_results.md) keeps immediate checks
+and the two-thread pipeline. Both predicates read the sign bit after
+a strict error test. Next, isolate the weighted
+four-worker regressions on 5CNA and 2HGR. Compare the parent and
+candidate by phase on additional sizes before deciding on a separate
+spatial path. Then test reusing coordinate differences across faces
+during point location, preserving the first crossed face, the vertex
+at infinity, exact recovery and the walk budget.
 Retain independent CPU, GPU and hybrid evaluations.
 
 | Mode | First experiment | Evidence required to keep it |

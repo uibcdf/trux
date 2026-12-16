@@ -56,13 +56,25 @@ pub(crate) fn volume_bound(points: [Point; 4]) -> (f64, f64) {
     (det, volume_error(span(x), span(y), span(z)))
 }
 
+// A strict error bound has already excluded zero. Only the sign
+// bit is needed, including when a local filter certified the result.
+#[inline]
+fn certified_sign(det: f64) -> Ordering {
+    debug_assert!(det.is_finite() && det != 0.);
+    if det.is_sign_positive() {
+        Ordering::Greater
+    } else {
+        Ordering::Less
+    }
+}
+
 // Also used by the symbolic tie resolver without a mesh-wide limit.
 #[cold]
 pub(crate) fn orient(p: &[Point], ids: [u32; 4]) -> Ordering {
     let [a, b, c, d] = ids;
     let (det, bound) = volume_bound([p[a as usize], p[b as usize], p[c as usize], p[d as usize]]);
     if det.abs() > bound {
-        return det.total_cmp(&0.0);
+        return certified_sign(det);
     }
     recover_volume(p, ids)
 }
@@ -142,7 +154,7 @@ impl<'a, const WEIGHTED: bool> Filters<'a, WEIGHTED> {
         let (det, [x, y, z]) =
             volume_terms([p[a as usize], p[b as usize], p[c as usize], p[d as usize]]);
         if det.abs() > self.volume_limit || det.abs() > volume_error(span(x), span(y), span(z)) {
-            return det.total_cmp(&0.0);
+            return certified_sign(det);
         }
         recover_volume(p, ids)
     }
@@ -173,7 +185,7 @@ impl<'a, const WEIGHTED: bool> Filters<'a, WEIGHTED> {
         // The mesh limit can be loose for widely separated clusters.
         // Keep the local filter before falling back to integer arithmetic.
         if det.abs() > self.power_limit {
-            return det.total_cmp(&0.0);
+            return certified_sign(det);
         }
         let m = max_magnitude(
             max_magnitude(span(x), span(y)),
@@ -190,7 +202,7 @@ impl<'a, const WEIGHTED: bool> Filters<'a, WEIGHTED> {
         };
         let bound = power_bound(m, width);
         if det.abs() > bound {
-            return det.total_cmp(&0.0);
+            return certified_sign(det);
         }
         recover_power::<WEIGHTED>(p, weights, ids)
     }
@@ -432,6 +444,36 @@ mod tests {
                         exact_power(ordered, ids.map(|i| w[i as usize]))
                     );
                 });
+            }
+        }
+    }
+
+    #[test]
+    fn rounded_zero_recovers_both_orientations_and_exact_flatness() {
+        let e = f64::EPSILON;
+        // The rounded product (1 + e) * (1 - e) is 1. The exact
+        // determinant of the first four points is positive e squared.
+        let p = [
+            [0., -0., 0.],
+            [1., 1. + e, 0.],
+            [1. - e, 1., 0.],
+            [0., 0., 1.],
+            [2., 2., 0.],
+            [2f64.powi(100); 3],
+        ];
+        for (ids, expected) in [
+            ([0, 1, 2, 3], Ordering::Greater),
+            ([0, 2, 1, 3], Ordering::Less),
+            ([0, 1, 2, 4], Ordering::Equal),
+        ] {
+            let points = ids.map(|i| p[i as usize]);
+            assert_eq!(volume_terms(points).0, 0.);
+            assert_eq!(sign(exact_volume(points)), expected);
+            for n in [5, 6] {
+                let plain = Filters::<false>::new(&p[..n], &[]);
+                let weighted = Filters::<true>::new(&p[..n], &[0.; 6][..n]);
+                assert_eq!(plain.orient(ids), expected);
+                assert_eq!(weighted.orient(ids), expected);
             }
         }
     }

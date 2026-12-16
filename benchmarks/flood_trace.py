@@ -81,6 +81,20 @@ def prepare(source, destination, *, boundary=False):
             }
         }
         assert_eq!(actual.next(), None);
+
+        // Replay only the immediate orientation checks. Time one complete
+        // boundary at a time to avoid a clock read for every triangle.
+        let check_start = std::time::Instant::now();
+        let mut finite_faces = 0;
+        for &([a, b, c], _) in self.boundary.iter().rev() {
+            let tet = [a, b, c, q];
+            if !tet.contains(&FAR) {
+                s.check_cone(tet)?;
+                finite_faces += 1;
+            }
+        }
+        trace.check_ns = check_start.elapsed().as_nanos() as usize;
+        trace.finite_faces = finite_faces;
 """
         text = text.replace(end, check + end)
         cone = "        self.cone::<W, BATCH>(s, q)?;"
@@ -195,7 +209,7 @@ def compare(args):
                             if (
                                 a[:6] != b[:6]
                                 or len(a) != len(b)
-                                or len(a) not in (7, 8)
+                                or len(a) not in (7, 8, 10)
                             ):
                                 raise ValueError("boundary or traversal counts differ")
                             if not 0 <= a[5] <= a[4] <= 4 * expanded or (
@@ -209,9 +223,17 @@ def compare(args):
                                 current_ns=b[6],
                             )
                             # The original boundary probe emitted seven counters.
-                            if len(a) == 8:
+                            if len(a) >= 8:
                                 phases[phase].update(
                                     prior_cone_ns=a[7], current_cone_ns=b[7]
+                                )
+                            if len(a) == 10:
+                                if a[8] != b[8] or not 0 <= a[8] <= a[5]:
+                                    raise ValueError("inconsistent finite face count")
+                                phases[phase].update(
+                                    finite_faces=a[8],
+                                    prior_check_ns=a[9],
+                                    current_check_ns=b[9],
                                 )
                     print(
                         json.dumps(
@@ -243,7 +265,7 @@ if __name__ == "__main__":
         command.add_argument(
             "--boundary",
             action="store_true",
-            help="verify ordered faces and time boundary and cone assembly",
+            help="verify ordered faces and time extraction, orientation and assembly",
         )
     args = parser.parse_args()
     if args.action == "prepare":

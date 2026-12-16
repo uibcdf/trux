@@ -966,6 +966,46 @@ mod tests {
     }
 
     #[test]
+    fn cone_errors_follow_reverse_boundary_order() {
+        let p = [
+            [0.; 3],
+            [1., 0., 0.],
+            [0., 1., 0.],
+            [0., 0., 1.],
+            [1., 0., 1.],
+        ];
+        let s = Sites::<false>::new(&p, &[], None);
+        let positive = ([0, 1, 2], 0);
+        let inverted = ([0, 2, 1], 0);
+        let flat = ([0, 1, 4], 0);
+
+        // A later error must never hide a broken link or change the witness.
+        for (boundary, expected) in [
+            ([inverted, flat], FlatCavity([0, 1, 4, 3])),
+            ([flat, inverted], FlatCavity([0, 2, 1, 3])),
+            ([flat, positive], Inconsistent("open cavity")),
+        ] {
+            let mut mesh = Mesh::empty(p.len(), 0);
+            mesh.boundary.extend(boundary);
+            assert_eq!(mesh.cone::<false, false>(&s, 3), Err(expected));
+        }
+
+        // Opposite faces supply all six directed edges. The first
+        // allocation must fail before examining the inverted face.
+        let mut mesh = Mesh::empty(p.len(), 0);
+        mesh.boundary.extend([inverted, positive]);
+        mesh.cells.resize(
+            LIMIT,
+            Tet {
+                sites: [0, 1, 2, 3],
+                links: [FAR; 4],
+            },
+        );
+        assert_eq!(mesh.cone::<false, false>(&s, 3), Err(Limit("cell budget")));
+        assert_eq!(mesh.cells.len(), LIMIT);
+    }
+
+    #[test]
     fn full_orientation_buffer_checks_overflow_inline() {
         let points = [[0.; 3], [1., 0., 0.], [0., 1., 0.], [0., 0., 1.]];
         let mut mesh = build::<false, false, false>(&points, &[], false, None).unwrap();
