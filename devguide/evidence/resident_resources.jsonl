@@ -1,0 +1,18 @@
+{"run": "cpu-cna-plain", "minimum": [55749888, 0.0, 0.0, 3.78], "maximum": [56498628, 0.0, 0.0, 8.07], "peak": [90460, 5], "seconds": 7.8515450219856575, "status": 0}
+{"run": "cpu-cna-weighted", "minimum": [54912236, 0.0, 0.0, 1.97], "maximum": [55771672, 0.0, 0.0, 3.78], "peak": [91996, 5], "seconds": 8.016850826999871, "status": 0}
+{"run": "cpu-qn-plain", "minimum": [56100700, 0.0, 0.0, 0.18], "maximum": [56864884, 0.0, 0.0, 7.94], "peak": [91764, 5], "seconds": 8.017259574990021, "status": 0}
+{"run": "cpu-qn-weighted", "minimum": [56178380, 0.0, 0.0, 8.07], "maximum": [56425804, 0.0, 0.0, 12.05], "peak": [93600, 5], "seconds": 7.365465345996199, "status": 0}
+{"run": "again-cna-plain", "minimum": [56308836, 0.0, 0.0, 0.21], "maximum": [56436672, 0.0, 0.0, 0.38], "peak": [90392, 5], "seconds": 7.160639081004774, "status": 0}
+{"run": "again-cna-weighted", "minimum": [56256424, 0.0, 0.0, 0.09], "maximum": [56426520, 0.0, 0.0, 0.21], "peak": [91008, 5], "seconds": 7.51289115200052, "status": 0}
+{"run": "again-qn-plain", "minimum": [56049860, 0.0, 0.0, 0.85], "maximum": [56760604, 0.0, 0.0, 1.91], "peak": [92584, 5], "seconds": 7.513277846010169, "status": 0}
+{"run": "again-qn-weighted", "minimum": [56291904, 0.0, 0.0, 0.47], "maximum": [56383828, 0.0, 0.0, 0.85], "peak": [93892, 5], "seconds": 7.455704777996289, "status": 0}
+{"run": "gpu-cna-plain", "minimum": [54504204, 0.0, 0.0, 3.56], "maximum": [55910628, 0.0, 0.0, 15.15], "peak": [197824, 4], "seconds": 23.150776882015634, "status": 0}
+{"run": "gpu-cna-weighted", "minimum": [54513252, 0.0, 0.0, 0.86], "maximum": [55818300, 0.0, 0.18, 6.5], "peak": [198440, 4], "seconds": 22.225120617018547, "status": 0}
+{"run": "gpu-qn-plain", "minimum": [54677812, 0.0, 0.0, 0.99], "maximum": [56271136, 0.0, 0.0, 1.63], "peak": [197616, 4], "seconds": 23.28970958100399, "status": 0}
+{"run": "gpu-qn-weighted", "minimum": [54800616, 0.0, 0.0, 0.45], "maximum": [55303132, 0.0, 0.0, 2.72], "peak": [200688, 4], "seconds": 23.146073807991343, "status": 0}
+{"run": "blocks-cna", "minimum": [56192560, 0.0, 0.0, 1.05], "maximum": [56586196, 0.0, 0.0, 3.49], "peak": [185912, 4], "seconds": 17.96901047497522, "status": 0}
+{"run": "blocks-qn", "minimum": [56252524, 0.0, 0.0, 0.06], "maximum": [56612604, 0.0, 0.0, 0.77], "peak": [186220, 4], "seconds": 18.39496885801782, "status": 0}
+{"run": "checks2", "minimum": [55040320, 0.0, 0.0, 0.48], "maximum": [55583872, 0.0, 0.0, 0.59], "peak": [170324, 4], "seconds": 3.104080215009162, "status": 0}
+{"run": "memcheck", "minimum": [54672388, 0.0, 0.0, 0.47], "maximum": [55066692, 0.0, 0.36, 0.7], "peak": [259912, 15], "seconds": 3.748637343000155, "status": 0, "summary": "ERROR SUMMARY: 0 errors"}
+{"run": "synccheck", "minimum": [54918636, 0.0, 0.04, 0.17], "maximum": [55719560, 0.0, 0.07, 2.61], "peak": [260044, 15], "seconds": 3.7923086280061398, "status": 0, "summary": "ERROR SUMMARY: 0 errors"}
+{"run": "racecheck", "minimum": [54198484, 0.0, 0.01, 6.85], "maximum": [54811004, 0.0, 0.03, 17.15], "peak": [495072, 34], "seconds": 6.588425658002961, "status": 0, "summary": "RACECHECK SUMMARY: 0 hazards displayed (0 errors, 0 warnings)"}

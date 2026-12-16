@@ -53,6 +53,7 @@ with their consumers.
 | Where to start | What it covers |
 | --- | --- |
 | [OpenCL precision](opencl_results.md) | Single, double and mixed filters, CUDA controls and query order on molecular traces |
+| [Resident CUDA meshes](resident_results.md) | Independent small meshes, host recovery, exact controls and whole-batch measurements |
 | [Power tests during insertion](retry_results.md) | Repeated work, query-relative determinants and paired CPU measurements |
 | [Execution and precision matrix](mode_results.md) | Output subsets, tie policies, paired meshes and experimental CPU and CUDA power filters |
 | [Spatial jobs](jobs_results.md) | Per-worker waits, cut directions, deferred insertions and direct two-region dispatch |

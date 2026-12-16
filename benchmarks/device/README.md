@@ -1,4 +1,10 @@
-# Replaying power predicates
+# Device experiments
+
+The [resident constructor](../../devguide/resident_results.md) builds
+independent small meshes directly on CUDA and compares them with one,
+two and four CPU workers. Its entry points are private benchmarks.
+
+## Replaying power predicates
 
 These standalone tests exercise one ordinary and weighted predicate on
 recorded queries. See [the first device measurements](../../devguide/device_results.md)
@@ -29,7 +35,7 @@ work=$(mktemp -d)
 export CARGO_INCREMENTAL=0 PYTHONDONTWRITEBYTECODE=1
 export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1
 export NUMEXPR_NUM_THREADS=1 RAYON_NUM_THREADS=1
-sha256sum --quiet -c devguide/evidence/opencl.sha256
+sha256sum --quiet -c devguide/evidence/resident.sha256
 python -m pytest --receptor=llm -o cache_dir="$work/pytest" benchmarks/device
 mkdir "$work/capture"
 cp -R Cargo.toml Cargo.lock src "$work/capture/"

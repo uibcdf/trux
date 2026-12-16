@@ -16,7 +16,7 @@ export CARGO_TARGET_DIR="$work/cargo" CARGO_BUILD_JOBS=2
 export OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
 export RAYON_NUM_THREADS=1 NUMEXPR_NUM_THREADS=1
 export RUFF_CACHE_DIR="$work/ruff" PYTHONDONTWRITEBYTECODE=1
-sha256sum --quiet -c devguide/evidence/opencl.sha256
+sha256sum --quiet -c devguide/evidence/resident.sha256
 sha256sum Cargo.toml Cargo.lock src/*.rs python/trux/*.py
 cargo fmt --check
 cargo clippy --features python --lib --locked -- -D warnings
@@ -50,6 +50,8 @@ instrumented Rust power predicate and runs the CUDA replay separately.
 For OpenCL changes run the [four filters and formula controls](opencl_results.md#reproduction)
 on an idle device. Check the raw mixed decisions against the recorded
 first and double passes before exact recovery.
+For device construction changes rerun the [resident controls and batches](resident_results.md#reproduction)
+with both metrics, each supported input precision and both launch patterns.
 Record input rounding, filter arithmetic, exact recovery and the actual
 execution route. A rejected request for an unavailable route tests the
 error contract only. Extend the matrix whenever a new route, numerical
