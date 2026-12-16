@@ -113,10 +113,13 @@ to prioritize independent work. The [mesh filter study](filter_results.md)
 measures serial boundary replay with unchanged retry counts. The
 [emission study](emission_results.md) isolates reciprocal checks and
 row construction on ordinary and weighted meshes and reduces the
-cost of unique faces and edges. Next, measure how much of the weighted
-spatial call is spent in the final serial scan and test splitting it
-across existing workers. Preserve all link checks, canonical order
-and exact recovery. Compare full latency and aggregate CPU time.
+cost of unique faces and edges. The [weighted output study](regular_results.md)
+splits reciprocal checks and canonical key preparation across existing
+workers and compares complete requests on two CPU sets. Next, measure
+the remaining cost of deferred insertion and region imbalance on
+weighted meshes. Test whether the work can be distributed more evenly
+while keeping full link checks, exact recovery and canonical ordering.
+Track total CPU time alongside latency.
 Retain independent CPU, GPU and hybrid evaluations.
 
 | Mode | First experiment | Evidence required to keep it |
@@ -132,6 +135,56 @@ choose its own representation and scheduler. Independent frames increase
 throughput without proving lower latency for a single mesh. Never classify
 a CPU build as GPU based on device availability. Use explicit worker
 budgets and only idle, authorized GPU capacity on shared machines.
+
+### Proposed first NVIDIA experiment
+
+Evaluate optional CUDA C++ kernels compiled with `nvcc` and a Rust host
+using the CUDA Driver API. OpenCASTp already uses this arrangement in
+`rust/cuda`. Keep TetraRex CPU builds independent of the CUDA toolkit
+and retain the same prepared-array interface. This is a proposal.
+The `gpu` and `hybrid` routes remain [unimplemented](profiles.md).
+
+Start with batches of independent candidate cells and orientation or
+power tests during construction. Use both ordinary and weighted inputs.
+Measure how many candidates can be collected before the mesh needs
+their answers. Give each batch a consistent mesh snapshot and recheck
+any affected neighborhoods before committing insertions. Only trust
+signs certified for the actual device arithmetic. Route uncertain signs
+through the existing exact predicates and preserve the tie policy.
+
+First measure the hybrid case with Rust workers handling insertion,
+conflicts and exact recovery. Charge all staging, transfers, waits,
+repairs, final output and teardown. Test a separate GPU route with
+resident mesh data and minimal host support only when the device can
+perform construction. Record host work explicitly. A predicate kernel
+alone establishes no GPU triangulation speedup. Compare with the best
+validated CPU schedule for each profile.
+
+### Portability beyond NVIDIA
+
+Design the boundary during the first CUDA experiment. Keep execution
+mode (GPU or hybrid), hardware provider and requested outputs independent.
+Keep CUDA contexts, streams, allocators and launch details private to
+the provider. The common Rust layer should describe work in terms of
+site indices, prepared arrays, candidate batches, certified signs and
+unresolved cases. Share the scientific contract, exact predicates,
+tie handling and reference tests. Keep the choice of device layout
+and scheduling inside each implementation.
+
+The CPU path must build, import and run without a device SDK or driver.
+Include a CPU-only installation check and a check for an explicitly
+requested unavailable accelerator. Report the selected hardware and
+where work ran. Preserve explicit failures for unsupported requests.
+
+After measuring the NVIDIA GPU and hybrid routes, choose the next
+target by user demand, access to representative hardware and the cost
+of testing it. Consider HIP for AMD, Metal for Apple silicon and SYCL
+for Intel. Before committing to a port, prototype the same ordinary
+and weighted batch on the target. Verify precision and error bounds
+for its compiler and arithmetic, measure the unresolved fraction and
+compare complete calls with the best CPU route on that same machine.
+Qualify GPU and hybrid execution separately for each provider. These
+are candidates for evaluation, with no current device support claim.
 
 ## 6. Admission and delivery
 

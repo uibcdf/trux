@@ -27,6 +27,7 @@ with their consumers.
 
 | Where to start | What it covers |
 | --- | --- |
+| [Parallel regular output](regular_results.md) | Weighted checks, key ranges and complete CPU measurements |
 | [Topology emission](emission_results.md) | Edge lookup, face allocation, weighted checks and complete CPU timings |
 | [Mesh-wide bounds](filter_results.md) | Conservative orientation and power filters, retry costs and complete CPU comparisons |
 | [Insertion costs](insertion_results.md) | Deferred work, local rank assignment, power signs and matched timings across CPU schedules |
@@ -46,6 +47,9 @@ with their consumers.
 | [Evaluation](evaluation.md) | Executable tests, benchmarks, reproducibility and independent controls |
 | [Measurements](results.md) | First single-core evidence and what can be inferred from it |
 
+For the topology emission study, use
+`2dc7ccb1c55871f1a0a3a533b3c363defaa56145`
+as shown in [the weighted output study](regular_results.md#reproduction).
 For the mesh-wide bounds study, use
 `6ea93ab46ba4fa4a2e3af432d5b6e6f692e34a1c`
 as shown in [the topology study](emission_results.md#reproduction).

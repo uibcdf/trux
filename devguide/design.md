@@ -85,6 +85,36 @@ models, interpretation and recovery.
   unpacking the keys into int32 output. Explicit weighted selections
   keep their original orientation and never use this encoding.
 
+## Parallel regular output
+
+A single worker scans finite cells and sorts their packed keys. Small
+multiworker requests use the same scan and can sort keys in parallel.
+For larger canonical outputs the existing CPU pool splits the cell
+storage into contiguous parts. Use at most one part per worker and
+one per 8,192 slots, with at least two parts required. The slot count
+includes removed and exterior cells, so this decision needs no extra
+pass. It bounds the number of private buffers even for a large pool.
+
+Each part uses global cell indices for the same reciprocal checks as
+the serial scan. It records visible sites privately and groups keys by
+`floor(smallest_site / 256)`. A site is hidden exactly when no part
+saw it. Any link failure rejects the entire request before rows are
+returned. After successful scans release the mesh, combine visibility
+and count keys in each range. These counts split the final array into
+disjoint slices in increasing range order. Workers gather and sort
+each range independently and unpack its keys into its assigned slice.
+A smaller range always has a smaller first site. Within a range the
+unsigned sort orders all four sites. The result therefore matches the
+global lexicographic sort, including when ranges are empty or the
+workers finish out of order.
+
+With `P` parts and `n` sites, visibility and range metadata cost
+`O(P n)`. The key buffers grow with the number of stored cells and
+the range sorts can temporarily duplicate the finite keys. A skewed
+distribution of first sites can reduce concurrency. See the
+[weighted output measurements](regular_results.md) for memory and
+elapsed times.
+
 ## Construction
 
 1. Validate input, normalize signed zero for duplicate detection and

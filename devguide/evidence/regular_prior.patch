@@ -1,0 +1,26 @@
+--- a/src/mesh.rs
++++ b/src/mesh.rs
+@@ -526,4 +526,5 @@
+         threads: usize,
+     ) -> Result<Triangulation> {
++        let timer = std::time::Instant::now();
+         let locate = out.has(Outputs::LOCATOR);
+         let need_peers = out.has(Outputs::NEIGHBORS) || locate;
+@@ -574,4 +575,5 @@
+             // buffers before allocating the final int32 rows.
+             drop(self);
++            let scan = timer.elapsed().as_nanos();
+             if threads > 1 {
+                 keys.par_sort_unstable();
+@@ -579,6 +581,10 @@
+                 keys.sort_unstable();
+             }
++            let sort = timer.elapsed().as_nanos() - scan;
++            let rows: Vec<_> = keys.into_iter().map(cell_sites).collect();
++            let finish = timer.elapsed().as_nanos() - scan - sort;
++            eprintln!(r#"{{"build":"prior","scan":{scan},"sort":{sort},"rows":{finish}}}"#);
+             return Ok(Triangulation {
+-                simplices: Some(keys.into_iter().map(cell_sites).collect()),
++                simplices: Some(rows),
+                 hidden,
+                 ..Default::default()

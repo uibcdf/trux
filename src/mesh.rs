@@ -497,11 +497,15 @@ impl Mesh {
         verify(&pending)
     }
 
+    fn is_finite(&self, cell: usize, tet: &Tet) -> bool {
+        self.marks[cell] & REMOVED == 0 && !tet.sites.contains(&FAR)
+    }
+
     fn finite(&self) -> impl Iterator<Item = (usize, &Tet)> {
         self.cells
             .iter()
             .enumerate()
-            .filter(|(i, t)| self.marks[*i] & REMOVED == 0 && !t.sites.contains(&FAR))
+            .filter(|(i, t)| self.is_finite(*i, t))
     }
 
     // Keep reciprocal checks even when a client requests cells only.
@@ -525,6 +529,12 @@ impl Mesh {
         out: Outputs,
         threads: usize,
     ) -> Result<Triangulation> {
+        if out == Outputs::REGULAR && threads > 1 {
+            let parts = threads.min(self.cells.len() / MIN_PART_CELLS);
+            if parts >= 2 {
+                return self.parallel_regular(points.len(), parts);
+            }
+        }
         let locate = out.has(Outputs::LOCATOR);
         let need_peers = out.has(Outputs::NEIGHBORS) || locate;
         let need_ids = need_peers || out.has(Outputs::FACES);
@@ -558,17 +568,9 @@ impl Mesh {
         if !weighted && used.as_ref().is_some_and(|sites| sites.contains(&false)) {
             return Err(Inconsistent("ordinary triangulation lost a site"));
         }
-        let hidden = if out.has(Outputs::HIDDEN) {
-            Some(
-                used.unwrap()
-                    .into_iter()
-                    .enumerate()
-                    .filter_map(|(i, visible)| (!visible).then_some(i as i32))
-                    .collect(),
-            )
-        } else {
-            None
-        };
+        let hidden = out
+            .has(Outputs::HIDDEN)
+            .then(|| hidden_sites(used.unwrap()));
         if let Some(mut keys) = keys {
             // Canonical output has no adjacency. Release the construction
             // buffers before allocating the final int32 rows.
@@ -694,6 +696,99 @@ impl Mesh {
                 slots.push(opposite);
             }
         }
+    }
+}
+
+// Each range covers 256 consecutive values of the smallest site in a
+// canonical key. All keys in an earlier range precede every later key.
+const SITE_RANGE: usize = 256;
+const MIN_PART_CELLS: usize = 8192;
+
+struct RegularPart {
+    visible: Vec<bool>,
+    ranges: Vec<Vec<u64>>,
+}
+
+fn hidden_sites(visible: Vec<bool>) -> Vec<i32> {
+    visible
+        .into_iter()
+        .enumerate()
+        .filter_map(|(i, seen)| (!seen).then_some(i as i32))
+        .collect()
+}
+
+impl Mesh {
+    // Give each part private visibility flags and key buffers. A
+    // reciprocal link may point anywhere in the shared read-only mesh.
+    fn regular_part(&self, start: usize, cells: &[Tet], sites: usize) -> Result<RegularPart> {
+        let count = sites.div_ceil(SITE_RANGE);
+        let mut ranges: Vec<_> = (0..count)
+            .map(|_| Vec::with_capacity(cells.len() / count))
+            .collect();
+        let mut visible = vec![false; sites];
+        for (offset, tet) in cells.iter().enumerate() {
+            let cell = start + offset;
+            if !self.is_finite(cell, tet) {
+                continue;
+            }
+            self.check_links(cell, tet)?;
+            for site in tet.sites {
+                visible[site as usize] = true;
+            }
+            let key = cell_key(tet.sites);
+            let lowest = (key >> 48) as usize;
+            ranges[lowest / SITE_RANGE].push(key);
+        }
+        Ok(RegularPart { visible, ranges })
+    }
+
+    fn parallel_regular(self, sites: usize, parts: usize) -> Result<Triangulation> {
+        let block = self.cells.len().div_ceil(parts);
+        let pieces = self
+            .cells
+            .par_chunks(block)
+            .enumerate()
+            .map(|(i, cells)| self.regular_part(i * block, cells, sites))
+            .collect::<Result<Vec<_>>>()?;
+        drop(self);
+
+        let mut visible = vec![false; sites];
+        let mut counts = vec![0usize; sites.div_ceil(SITE_RANGE)];
+        for piece in &pieces {
+            for (seen, &local) in visible.iter_mut().zip(&piece.visible) {
+                *seen |= local;
+            }
+            for (n, keys) in counts.iter_mut().zip(&piece.ranges) {
+                *n += keys.len();
+            }
+        }
+        let count = counts.iter().sum();
+        if count == 0 {
+            return Err(Inconsistent("empty triangulation"));
+        }
+        // Slice the final output in key order before scheduling any
+        // sorts. Completion order cannot affect the resulting row IDs.
+        let mut rows = vec![[0; 4]; count];
+        let mut tail = rows.as_mut_slice();
+        let groups: Vec<_> = counts
+            .into_iter()
+            .map(|size| tail.split_off_mut(..size).unwrap())
+            .collect();
+        groups.into_par_iter().enumerate().for_each(|(i, group)| {
+            let mut keys = Vec::with_capacity(group.len());
+            for piece in &pieces {
+                keys.extend_from_slice(&piece.ranges[i]);
+            }
+            keys.sort_unstable();
+            for (row, key) in group.iter_mut().zip(keys) {
+                *row = cell_sites(key);
+            }
+        });
+        Ok(Triangulation {
+            simplices: Some(rows),
+            hidden: Some(hidden_sites(visible)),
+            ..Default::default()
+        })
     }
 }
 
@@ -900,6 +995,73 @@ mod tests {
         let result = mesh.emit(&points, true, Outputs::REGULAR, 1).unwrap();
         assert_eq!(result.hidden.unwrap(), [4, 6]);
         assert_eq!(result.simplices.unwrap().len(), 4);
+    }
+
+    // Relabel a valid mesh so only the first and last key ranges are
+    // populated. Append a removed cell whose links must never be read.
+    fn sparse_regular_mesh() -> Mesh {
+        let points = [
+            [0.; 3],
+            [10., 0., 0.],
+            [0., 10., 0.],
+            [0., 0., 10.],
+            [1., 1., 1.],
+        ];
+        let mut mesh = build::<true, false, false>(&points, &[0.; 5], false, None).unwrap();
+        let last = crate::MAX_SITES as u32 - 1;
+        let ids = [last, last - 1, last - 2, SITE_RANGE as u32 - 1, last - 3];
+        for tet in &mut mesh.cells {
+            tet.sites = tet
+                .sites
+                .map(|v| if v == FAR { FAR } else { ids[v as usize] });
+        }
+        mesh.free.push(mesh.cells.len() as u32);
+        mesh.cells.push(Tet {
+            sites: [0; 4],
+            links: [FAR; 4],
+        });
+        mesh.marks.push(REMOVED);
+        mesh
+    }
+
+    #[test]
+    fn regular_ranges_preserve_rows_hidden_sites_and_cross_part_links() {
+        let points = vec![[0.; 3]; crate::MAX_SITES];
+        let serial = sparse_regular_mesh()
+            .emit(&points, true, Outputs::REGULAR, 1)
+            .unwrap();
+        for parts in [2, 4] {
+            let result = sparse_regular_mesh()
+                .parallel_regular(points.len(), parts)
+                .unwrap();
+            assert_eq!(result.simplices, serial.simplices);
+            assert_eq!(result.hidden, serial.hidden);
+            assert_eq!(result.hidden.unwrap().len(), points.len() - 5);
+            let rows = result.simplices.unwrap();
+            assert_eq!(rows.len(), 4);
+            assert_eq!(rows[0][0] as usize, SITE_RANGE - 1);
+            assert_eq!(rows[3][0] as usize, crate::MAX_SITES - 4);
+        }
+    }
+
+    #[test]
+    fn regular_ranges_reject_broken_links_and_empty_meshes() {
+        let mut mesh = sparse_regular_mesh();
+        let i = mesh.finite().map(|(i, _)| i).max().unwrap();
+        let removed = *mesh.free.last().unwrap();
+        for link in [FAR, 4 * removed, (4 * i + 1) as u32] {
+            let mut broken = sparse_regular_mesh();
+            broken.cells[i].links[0] = link;
+            assert!(matches!(
+                broken.parallel_regular(crate::MAX_SITES, 4),
+                Err(Inconsistent("broken reciprocal link"))
+            ));
+        }
+        mesh.marks.fill(REMOVED);
+        assert!(matches!(
+            mesh.parallel_regular(crate::MAX_SITES, 2),
+            Err(Inconsistent("empty triangulation"))
+        ));
     }
 
     #[test]

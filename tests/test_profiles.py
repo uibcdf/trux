@@ -348,6 +348,28 @@ def test_dual_requires_two_workers(threads):
         trx.triangulate(POINTS, execution="cpu_dual", threads=threads)
 
 
+@two_cpus
+def test_parallel_regular_ranges_match_lifted_facets_and_hidden_sites():
+    rng = np.random.default_rng(2313)
+    p = rng.normal(size=(6301, 3))
+    w = rng.uniform(-0.001, 0.001, len(p))
+    w[::11] = -100.0
+    hull = ConvexHull(np.column_stack((p, (p * p).sum(axis=1) - w)))
+    rows = sort_rows(hull.simplices[hull.equations[:, 3] < 0])
+    hidden = np.setdiff1d(np.arange(len(p)), rows)
+    # Enough finite cells to split into four parts even before hull slots.
+    assert len(rows) >= 4 * 8192 and len(hidden) > 0
+    budget = getattr(os, "process_cpu_count", os.cpu_count)() or 1
+    routes = [("cpu_dual", 2), ("cpu", 3), ("cpu_spatial", 2), ("cpu_spatial", 4)]
+    for route, threads in routes:
+        if threads <= budget:
+            mesh = trx.triangulate(
+                p, weights=w, profile="regular", execution=route, threads=threads
+            )
+            equal(mesh.simplices, rows)
+            equal(mesh.hidden, hidden)
+
+
 @pytest.fixture(params=(2, 4))
 def spatial(request):
     workers = request.param

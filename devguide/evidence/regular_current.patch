@@ -1,0 +1,27 @@
+--- a/src/mesh.rs
++++ b/src/mesh.rs
+@@ -744,4 +744,5 @@
+
+     fn parallel_regular(self, sites: usize, parts: usize) -> Result<Triangulation> {
++        let timer = std::time::Instant::now();
+         let block = self.cells.len().div_ceil(parts);
+         let pieces = self
+@@ -752,4 +753,5 @@
+             .collect::<Result<Vec<_>>>()?;
+         drop(self);
++        let scan = timer.elapsed().as_nanos();
+
+         let mut visible = vec![false; sites];
+@@ -785,7 +787,11 @@
+             }
+         });
++        let hidden = hidden_sites(visible);
++        drop(pieces);
++        let grouped = timer.elapsed().as_nanos() - scan;
++        eprintln!(r#"{{"build":"current","scan":{scan},"grouped":{grouped}}}"#);
+         Ok(Triangulation {
+             simplices: Some(rows),
+-            hidden: Some(hidden_sites(visible)),
++            hidden: Some(hidden),
+             ..Default::default()
+         })
