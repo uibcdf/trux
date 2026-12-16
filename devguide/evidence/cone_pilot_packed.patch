@@ -1,0 +1,49 @@
+--- a/src/mesh.rs
++++ b/src/mesh.rs
+@@ -164 +164,2 @@
+-    pairs: Vec<u32>,
++    pairs: Box<[u32; WIDTH * WIDTH]>,
++    keys: Vec<u32>,
+@@ -172 +173,2 @@
+-            pairs: vec![FAR; WIDTH * WIDTH],
++            pairs: Box::new([FAR; WIDTH * WIDTH]),
++            keys: Vec::new(),
+@@ -186 +188,4 @@
+-        for ((face, _), id) in boundary.iter().rev().zip(slots) {
++        if self.keys.len() < boundary.len() {
++            self.keys.resize(boundary.len(), 0);
++        }
++        for (((face, _), keys), id) in boundary.iter().zip(&mut self.keys).rev().zip(slots) {
+@@ -194 +199 @@
+-                (*rank & 0xffff) as usize
++                *rank as usize & (WIDTH - 1)
+@@ -201,0 +207 @@
++            *keys = ((c << 18) | (b << 12) | (a << 6) | c) as u32;
+@@ -210,2 +216,2 @@
+-    fn neighbors(&mut self, face: Face, other: u32) -> Result<[u32; 4]> {
+-        let [a, b, c] = face.map(|v| (self.rank[v.wrapping_add(1) as usize] & 0xffff) as usize);
++    fn neighbors(&mut self, row: usize, other: u32) -> Result<[u32; 4]> {
++        let key = self.keys[row] as usize;
+@@ -214,3 +220,3 @@
+-            take(c * WIDTH + b),
+-            take(a * WIDTH + c),
+-            take(b * WIDTH + a),
++            take((key >> 12) & 4095),
++            take(key & 4095),
++            take((key >> 6) & 4095),
+@@ -314 +320 @@
+-                tet.links = self.local.neighbors(face, other)?;
++                tet.links = self.local.neighbors(self.boundary.len(), other)?;
+@@ -981,2 +987,2 @@
+-        for &(face, other) in boundary.iter().rev() {
+-            local.neighbors(face, other).unwrap();
++        for (i, &(_, other)) in boundary.iter().enumerate().rev() {
++            local.neighbors(i, other).unwrap();
+@@ -994,2 +1000,2 @@
+-            assert_eq!(local.neighbors(reverse, 4).unwrap(), [33, 32, 34, 4]);
+-            assert_eq!(local.neighbors(face, 7).unwrap(), [13, 12, 14, 7]);
++            assert_eq!(local.neighbors(1, 4).unwrap(), [33, 32, 34, 4]);
++            assert_eq!(local.neighbors(0, 7).unwrap(), [13, 12, 14, 7]);
+@@ -1004 +1010 @@
+-        assert_eq!(local.neighbors(face, 0), Err(Inconsistent("open cavity")));
++        assert_eq!(local.neighbors(0, 0), Err(Inconsistent("open cavity")));

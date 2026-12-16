@@ -52,6 +52,7 @@ with their consumers.
 
 | Where to start | What it covers |
 | --- | --- |
+| [Cone assembly](cone_results.md) | Reusing local ranks, choosing the edge table and testing the 64-vertex limit |
 | [Cavity boundary](boundary_results.md) | Ordered compaction, traversal alternatives and complete CPU timings |
 | [Cavity traversal](flood_results.md) | Incoming faces, ordered visits and complete CPU timings |
 | [Power determinant](cofactor_results.md) | Reusing cross products during CPU construction and comparing the GPU filters |
@@ -79,6 +80,9 @@ with their consumers.
 | [Evaluation](evaluation.md) | Executable tests, benchmarks, reproducibility and independent controls |
 | [Measurements](results.md) | First single-core evidence and what can be inferred from it |
 
+For the cavity boundary study, use
+`c0ef40be7084d5bd5f528543184a986706461996`
+as shown in [the cone study](cone_results.md#reproduction).
 For the power determinant study, use
 `ffc02c2092501f17d1659197ca7e8bf12384e9bf`
 as shown in [the cavity study](flood_results.md#reproduction).

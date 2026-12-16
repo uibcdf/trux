@@ -158,7 +158,12 @@ elapsed times.
    slot. Consume each reverse entry exactly once. Any empty lookup rejects
    the cone. A successful cone leaves the dense table empty. More than 64
    distinct boundary vertices clear any partial table and select the
-   hash fallback for the entire cone. See [directed links](links_results.md).
+   hash fallback for the entire cone. The [constructor](cone_results.md)
+   selects a specialized loop once per cavity. The table has a fixed
+   shape on the heap. Its two indices use the low six bits of the
+   assigned ranks. The overflow decision uses the full vertex count
+   before registering any edge of the current triangle. See also
+   [directed links](links_results.md).
 6. Check reciprocal links and ordinary site coverage. Compact live cells
    into the [requested layout](profiles.md). Only the canonical regular
    profile sorts site and row order. Explicit weighted selections can

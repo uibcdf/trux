@@ -16,7 +16,7 @@ export CARGO_TARGET_DIR="$work/cargo" CARGO_BUILD_JOBS=2
 export OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
 export RAYON_NUM_THREADS=1 NUMEXPR_NUM_THREADS=1
 export RUFF_CACHE_DIR="$work/ruff" PYTHONDONTWRITEBYTECODE=1
-sha256sum --quiet -c devguide/evidence/boundary.sha256
+sha256sum --quiet -c devguide/evidence/cone.sha256
 sha256sum Cargo.toml Cargo.lock src/*.rs python/trux/*.py
 cargo fmt --check
 cargo clippy --features python --lib --locked -- -D warnings

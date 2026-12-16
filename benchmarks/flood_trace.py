@@ -83,6 +83,15 @@ def prepare(source, destination, *, boundary=False):
         assert_eq!(actual.next(), None);
 """
         text = text.replace(end, check + end)
+        cone = "        self.cone::<W, BATCH>(s, q)?;"
+        text = insert_once(
+            text,
+            cone,
+            "        trace.cone_ns = cone_start.elapsed().as_nanos() as usize;",
+        )
+        text = text.replace(
+            cone, "        let cone_start = std::time::Instant::now();\n" + cone
+        )
     file.write_text(text)
 
 
@@ -183,7 +192,11 @@ def compare(args):
                             current=b[1],
                         )
                         if args.boundary:
-                            if a[:6] != b[:6] or len(a) != 7 or len(b) != 7:
+                            if (
+                                a[:6] != b[:6]
+                                or len(a) != len(b)
+                                or len(a) not in (7, 8)
+                            ):
                                 raise ValueError("boundary or traversal counts differ")
                             if not 0 <= a[5] <= a[4] <= 4 * expanded or (
                                 phase != "local" and a[4] != 4 * expanded
@@ -195,6 +208,11 @@ def compare(args):
                                 prior_ns=a[6],
                                 current_ns=b[6],
                             )
+                            # The original boundary probe emitted seven counters.
+                            if len(a) == 8:
+                                phases[phase].update(
+                                    prior_cone_ns=a[7], current_cone_ns=b[7]
+                                )
                     print(
                         json.dumps(
                             dict(
@@ -225,7 +243,7 @@ if __name__ == "__main__":
         command.add_argument(
             "--boundary",
             action="store_true",
-            help="time and verify ordered cavity faces",
+            help="verify ordered faces and time boundary and cone assembly",
         )
     args = parser.parse_args()
     if args.action == "prepare":

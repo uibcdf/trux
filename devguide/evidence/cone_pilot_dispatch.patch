@@ -1,0 +1,15 @@
+--- a/src/mesh.rs
++++ b/src/mesh.rs
+@@ -297,0 +298,12 @@
++        if dense {
++            self.finish_cone::<W, BATCH, true>(s, q)
++        } else {
++            self.finish_cone::<W, BATCH, false>(s, q)
++        }
++    }
++    fn finish_cone<const W: bool, const BATCH: bool, const DENSE: bool>(
++        &mut self,
++        s: &Sites<W>,
++        q: u32,
++    ) -> Result<()> {
++        let dense = DENSE;

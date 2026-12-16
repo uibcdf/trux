@@ -15,7 +15,7 @@ import trux as trx
 from topology import digest, verify
 
 ROOT = Path(__file__).resolve().parents[1]
-MESH_SHA = "d832ffd2cd6e1a9e8b482e0a37d3d11111a6f407fbeb05b69a212e543b8f6980"
+MESH_SHA = "64d87fbf2dbd565981252d216dc512ffda3676d39c4c8a011b350510d3cc0bf1"
 
 
 def sha(path):
@@ -42,7 +42,7 @@ def build(directory):
         )
         if strategy == "hash":
             begin = src.index("        let dense = ", src.index("fn cone<"))
-            end = src.index("        let mut pending", begin)
+            end = src.index("        if dense {", begin)
             if ".prepare(&self.boundary," not in src[begin:end]:
                 raise ValueError("unexpected dense edge preparation")
             src = src[:begin] + "        let dense = false;\n" + src[end:]

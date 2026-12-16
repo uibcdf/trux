@@ -158,10 +158,11 @@ fn order<const SPATIAL: bool>(ids: &mut [u32], points: &[Point], axis: usize, pa
 // traverse their common edge in opposite directions. Register both
 // directions before construction and consume each entry exactly once.
 const WIDTH: usize = 64;
+const _: () = assert!(WIDTH.is_power_of_two() && WIDTH <= 1 << 16);
 struct LocalEdges {
     rank: Vec<u32>,
     generation: u32,
-    pairs: Vec<u32>,
+    pairs: Box<[u32; WIDTH * WIDTH]>,
 }
 
 impl LocalEdges {
@@ -169,7 +170,7 @@ impl LocalEdges {
         Self {
             rank: vec![0; n + 1],
             generation: 0,
-            pairs: vec![FAR; WIDTH * WIDTH],
+            pairs: Box::new([FAR; WIDTH * WIDTH]),
         }
     }
 
@@ -191,7 +192,9 @@ impl LocalEdges {
                 let unseen = *rank < self.generation;
                 *rank = if unseen { next } else { *rank };
                 next += u32::from(unseen);
-                (*rank & 0xffff) as usize
+                // Mask only the table index. The full count below rejects
+                // an overflowing triangle before any of its keys are used.
+                *rank as usize & (WIDTH - 1)
             };
             let [a, b, c] = [assign(face[0]), assign(face[1]), assign(face[2])];
             if next - self.generation > WIDTH as u32 {
@@ -208,7 +211,7 @@ impl LocalEdges {
 
     #[inline(always)]
     fn neighbors(&mut self, face: Face, other: u32) -> Result<[u32; 4]> {
-        let [a, b, c] = face.map(|v| (self.rank[v.wrapping_add(1) as usize] & 0xffff) as usize);
+        let [a, b, c] = face.map(|v| self.rank[v.wrapping_add(1) as usize] as usize & (WIDTH - 1));
         let mut take = |i| std::mem::replace(&mut self.pairs[i], FAR);
         let links = [
             take(c * WIDTH + b),
@@ -295,6 +298,20 @@ impl Mesh {
         let dense = self
             .local
             .prepare(&self.boundary, &self.free, self.cells.len());
+        if dense {
+            self.finish_cone::<W, BATCH, true>(s, q)
+        } else {
+            self.finish_cone::<W, BATCH, false>(s, q)
+        }
+    }
+
+    // Choose the table or hash path once for the entire cavity. Keep
+    // orientation checks and cell allocation in the same order for both.
+    fn finish_cone<const W: bool, const BATCH: bool, const DENSE: bool>(
+        &mut self,
+        s: &Sites<W>,
+        q: u32,
+    ) -> Result<()> {
         let mut pending = 0usize;
         while let Some((face, other)) = self.boundary.pop() {
             let mut tet = Tet {
@@ -310,7 +327,7 @@ impl Mesh {
                     s.check_cone(tet.sites)?;
                 }
             }
-            if dense {
+            if DENSE {
                 tet.links = self.local.neighbors(face, other)?;
             }
             let id = if let Some(id) = self.free.pop() {
@@ -328,7 +345,7 @@ impl Mesh {
             if !tet.sites.contains(&FAR) {
                 self.start = id;
             }
-            if dense {
+            if DENSE {
                 self.cells[(other / 4) as usize].links[(other % 4) as usize] = 4 * id + 3;
                 continue;
             }
@@ -960,6 +977,74 @@ mod tests {
             Err(FlatCavity([0, 2, 1, 3]))
         );
         assert_eq!(mesh.checks.len(), CHECKS);
+    }
+
+    #[test]
+    fn cone_links_survive_the_dense_limit_and_slot_reuse() {
+        // Two fans close a bipyramid. Joining their triangles to the
+        // center needs exactly WIDTH or WIDTH + 1 boundary vertices.
+        for n in [WIDTH as u32 - 2, WIDTH as u32 - 1] {
+            let mut points: Vec<_> = (0..n)
+                .map(|i| {
+                    let t = std::f64::consts::TAU * f64::from(i) / f64::from(n);
+                    [t.cos(), t.sin(), 0.]
+                })
+                .collect();
+            points.extend([[0., 0., 1.], [0., 0., -1.], [0.; 3]]);
+            let sites = Sites::<false>::new(&points, &[], None);
+            let q = n + 2;
+            let mut mesh = Mesh::empty(points.len(), 0);
+            for i in 0..n {
+                let j = (i + 1) % n;
+                for mut face in [[n, i, j], [n + 1, j, i]] {
+                    if sites.side(face, q) == Ordering::Less {
+                        face.swap(0, 1);
+                    }
+                    let outside = 4 * mesh.cells.len() as u32 + 3;
+                    mesh.boundary.push((face, outside));
+                    mesh.cells.push(Tet {
+                        sites: [face[1], face[0], face[2], FAR],
+                        links: [FAR; 4],
+                    });
+                    mesh.marks.push(FRESH);
+                }
+            }
+            let first = mesh.cells.len();
+            // Recycle half the slots and append the remaining half.
+            for _ in 0..n {
+                mesh.free.push(mesh.cells.len() as u32);
+                mesh.cells.push(mesh.cells[0]);
+                mesh.marks.push(REMOVED);
+            }
+            let order = mesh
+                .free
+                .iter()
+                .rev()
+                .copied()
+                .chain(mesh.cells.len() as u32..)
+                .take(first)
+                .collect::<Vec<_>>();
+            let boundary = mesh.boundary.clone();
+            mesh.cone::<false, false>(&sites, q).unwrap();
+            assert_eq!(mesh.cells.len(), 2 * first);
+            assert!(mesh.free.is_empty() && mesh.boundary.is_empty());
+            assert!(mesh.local.pairs.iter().all(|&slot| slot == FAR));
+            assert!(mesh.edges.is_empty());
+            assert_eq!(mesh.edges.capacity() > 0, q as usize > WIDTH);
+            for (id, ([a, b, c], outside)) in order.into_iter().zip(boundary.into_iter().rev()) {
+                let cell = &mesh.cells[id as usize];
+                assert_eq!(cell.sites, [a, b, c, q]);
+                assert_eq!(cell.links[3], outside);
+                mesh.check_links(id as usize, cell).unwrap();
+                for (k, link) in cell.links.into_iter().enumerate() {
+                    let mut own = cell.face(k);
+                    let mut peer = mesh.cells[(link / 4) as usize].face((link % 4) as usize);
+                    own.sort_unstable();
+                    peer.sort_unstable();
+                    assert_eq!(own, peer);
+                }
+            }
+        }
     }
 
     #[test]

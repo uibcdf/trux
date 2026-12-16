@@ -1,0 +1,14 @@
+--- a/src/mesh.rs
++++ b/src/mesh.rs
+@@ -164 +164 @@
+-    pairs: Vec<u32>,
++    pairs: Box<[u32; WIDTH * WIDTH]>,
+@@ -172 +172 @@
+-            pairs: vec![FAR; WIDTH * WIDTH],
++            pairs: Box::new([FAR; WIDTH * WIDTH]),
+@@ -194 +194 @@
+-                (*rank & 0xffff) as usize
++                *rank as usize & (WIDTH - 1)
+@@ -211 +211 @@
+-        let [a, b, c] = face.map(|v| (self.rank[v.wrapping_add(1) as usize] & 0xffff) as usize);
++        let [a, b, c] = face.map(|v| self.rank[v.wrapping_add(1) as usize] as usize & (WIDTH - 1));

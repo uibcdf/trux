@@ -13,6 +13,7 @@ pub(crate) struct Attempt {
     pub(crate) candidates: usize,
     pub(crate) faces: usize,
     pub(crate) boundary_ns: usize,
+    pub(crate) cone_ns: usize,
 }
 
 type Sites = Vec<Mutex<Vec<Attempt>>>;
@@ -71,7 +72,7 @@ fn capture() {
     // Normalize task completion order by site. Within a site preserve
     // attempt boundaries, first-visit order and the subsequence of removals.
     let mut trace = BufWriter::new(std::fs::File::create(env("TRX_VISITS")).unwrap());
-    let mut totals = [[0usize; 7]; 3];
+    let mut totals = [[0usize; 8]; 3];
     for (q, site) in LOG.get().unwrap().iter().enumerate() {
         let attempts = site.lock().unwrap();
         for (attempt, record) in attempts.iter().enumerate() {
@@ -84,6 +85,7 @@ fn capture() {
             row[4] += record.candidates;
             row[5] += record.faces;
             row[6] += record.boundary_ns;
+            row[7] += record.cone_ns;
             for word in [q as u32, phase as u32, record.visits.len() as u32]
                 .into_iter()
                 .chain(record.visits.iter().copied())
