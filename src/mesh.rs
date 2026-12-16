@@ -640,45 +640,50 @@ impl Mesh {
         result.neighbor_slots = out
             .has(Outputs::NEIGHBOR_SLOTS)
             .then(|| Vec::with_capacity(count));
+        // Every live exterior cell contributes one hull face. Of the
+        // 4T face incidences, only those hull faces have a single owner.
+        let hull_count = self.cells.len() - self.free.len() - count;
         result.faces = out.has(Outputs::FACES).then(|| Faces {
-            vertices: Vec::with_capacity(count * 2),
-            ids: vec![[0; 4]; count],
+            vertices: Vec::with_capacity(count * 2 + hull_count / 2),
+            ids: Vec::with_capacity(count),
         });
-        result.boundary_faces = out.has(Outputs::BOUNDARY_FACES).then(Vec::new);
+        result.boundary_faces = out
+            .has(Outputs::BOUNDARY_FACES)
+            .then(|| Vec::with_capacity(hull_count));
         for (row, (_, tet)) in self.finite().enumerate() {
             let mut adjacent = [-1; 4];
             let mut opposite = [-1; 4];
             for (k, link) in tet.links.into_iter().enumerate() {
                 let peer = (link / 4) as usize;
-                let slot = (link % 4) as usize;
                 let other = match translated {
                     Some(ids) => ids[peer],
                     None if self.cells[peer].sites.contains(&FAR) => -1,
                     None => 0, // only the interior/boundary distinction is used
                 };
-                if other >= 0 {
-                    adjacent[k] = other;
-                    opposite[k] = slot as i8;
-                }
-                let mut face_id = None;
-                if let Some(f) = &mut result.faces {
+                adjacent[k] = other;
+                opposite[k] = if other < 0 { -1 } else { (link % 4) as i8 };
+            }
+            if let Some(faces) = &mut result.faces {
+                let mut ids = [0; 4];
+                for (k, other) in adjacent.into_iter().enumerate() {
                     if other >= 0 && (other as usize) < row {
-                        f.ids[row][k] = f.ids[other as usize][slot];
+                        ids[k] = faces.ids[other as usize][opposite[k] as usize];
                     } else {
-                        face_id = Some(f.vertices.len() as i32 + 1);
+                        let vertices = triangle(tet.face(k));
+                        faces.vertices.push(vertices);
+                        ids[k] = faces.vertices.len() as i32;
+                        if other < 0
+                            && let Some(hull) = &mut result.boundary_faces
+                        {
+                            hull.push(vertices);
+                        }
                     }
                 }
-                if face_id.is_some() || (other < 0 && result.boundary_faces.is_some()) {
-                    let mut triangle = tet.face(k).map(|v| v as i32);
-                    triangle.sort_unstable();
-                    if let (Some(id), Some(f)) = (face_id, &mut result.faces) {
-                        f.vertices.push(triangle);
-                        f.ids[row][k] = id;
-                    }
-                    if other < 0
-                        && let Some(hull) = &mut result.boundary_faces
-                    {
-                        hull.push(triangle);
+                faces.ids.push(ids);
+            } else if let Some(hull) = &mut result.boundary_faces {
+                for (k, other) in adjacent.into_iter().enumerate() {
+                    if other < 0 {
+                        hull.push(triangle(tet.face(k)));
                     }
                 }
             }
@@ -692,13 +697,36 @@ impl Mesh {
     }
 }
 
-// Put the smallest index in the most significant lane so an unsigned
-// integer sort gives lexicographic order. Only finite cells reach here.
+// Only finite cells reach output. Packed keys and neighbor sites use 16 bits.
 const _: () = assert!(crate::MAX_SITES <= 1 << 16);
 
-fn cell_key(mut sites: [u32; 4]) -> u64 {
-    sites.sort_unstable();
-    sites
+// Fixed sorting networks for the only row sizes in the output tables.
+#[inline]
+fn ordered<T: Ord + Copy>(a: T, b: T) -> (T, T) {
+    (a.min(b), a.max(b))
+}
+
+#[inline]
+fn sorted_four<T: Ord + Copy>([a, b, c, d]: [T; 4]) -> [T; 4] {
+    let (a, b) = ordered(a, b);
+    let (c, d) = ordered(c, d);
+    let (a, c) = ordered(a, c);
+    let (b, d) = ordered(b, d);
+    let (b, c) = ordered(b, c);
+    [a, b, c, d]
+}
+
+#[inline]
+fn triangle([a, b, c]: Face) -> [i32; 3] {
+    let (a, b) = ordered(a, b);
+    let (b, c) = ordered(b, c);
+    let (a, b) = ordered(a, b);
+    [a as i32, b as i32, c as i32]
+}
+
+// Put the smallest site first for unsigned lexicographic order.
+fn cell_key(sites: [u32; 4]) -> u64 {
+    sorted_four(sites)
         .into_iter()
         .fold(0, |key, site| (key << 16) | u64::from(site))
 }
@@ -707,36 +735,51 @@ fn cell_sites(key: u64) -> [i32; 4] {
     [48, 32, 16, 0].map(|shift| ((key >> shift) & 0xffff) as i32)
 }
 
-// Sorted pairs share the first site as a direct index. Keep common neighbors
-// inline and bound the scan for sites with many incident edges. Zero is a
-// vacant slot because IDs start at one and the higher site is positive.
-// Entries never move or expire.
-const INLINE_NEIGHBORS: usize = 12;
+// Sorted pairs share the first site as a direct index. The higher site
+// is positive and fits in u16. Edge IDs remain one-based i32.
+const INLINE_NEIGHBORS: usize = u16::BITS as usize;
+
+#[derive(Clone, Default)]
+struct EdgeNeighbors {
+    sites: [u16; INLINE_NEIGHBORS],
+    ids: [i32; INLINE_NEIGHBORS],
+}
+
+impl EdgeNeighbors {
+    // Occupied slots form a prefix with no duplicates or evictions.
+    // A hit therefore precedes every vacancy. A zero mask returns
+    // INLINE_NEIGHBORS and selects the overflow map.
+    #[inline]
+    fn slot(&self, high: u16) -> usize {
+        let mut mask = 0u16;
+        for (k, &v) in self.sites.iter().enumerate() {
+            mask |= u16::from((v == high) | (v == 0)) << k;
+        }
+        mask.trailing_zeros() as usize
+    }
+}
 
 fn edge_table(rows: impl Iterator<Item = [i32; 4]>, count: usize, sites: usize) -> Edges {
     // Many sites can be hidden. Cap both reservations by the finite
     // cell count and let the map handle sparse, high input indices.
-    let mut by_site = vec![[[0; 2]; INLINE_NEIGHBORS]; sites.min(count)];
+    let mut by_site = vec![EdgeNeighbors::default(); sites.min(count)];
     let mut overflow = HashMap::new();
     let mut vertices = Vec::with_capacity((count + 2 * sites).min(6 * count));
     let mut ids = Vec::with_capacity(count);
-    for mut row in rows {
-        row.sort_unstable();
-        let [a, b, c, d] = row;
+    for row in rows {
+        let [a, b, c, d] = sorted_four(row);
         ids.push(
             [[a, b], [a, c], [a, d], [b, c], [b, d], [c, d]].map(|pair| {
                 let [low, high] = pair;
                 if let Some(entries) = by_site.get_mut(low as usize) {
-                    for [neighbor, id] in entries {
-                        if *neighbor == high {
-                            return *id;
-                        }
-                        if *id == 0 {
+                    let slot = entries.slot(high as u16);
+                    if slot < INLINE_NEIGHBORS {
+                        if entries.ids[slot] == 0 {
                             vertices.push(pair);
-                            *neighbor = high;
-                            *id = vertices.len() as i32;
-                            return *id;
+                            entries.sites[slot] = high as u16;
+                            entries.ids[slot] = vertices.len() as i32;
                         }
+                        return entries.ids[slot];
                     }
                 }
                 *overflow.entry(pair).or_insert_with(|| {
@@ -876,6 +919,79 @@ mod tests {
         let mut keys = rows.map(cell_key);
         keys.sort_unstable();
         assert_eq!(keys.map(cell_sites), expected);
+    }
+
+    #[test]
+    fn output_networks_match_sorted_site_ids_in_every_orientation() {
+        let last = crate::MAX_SITES as u32 - 1;
+        let ids = [0, 1, 32768, last];
+        for a in ids {
+            for b in ids {
+                for c in ids {
+                    for d in ids {
+                        let mut reference = [a, b, c, d];
+                        reference.sort_unstable();
+                        assert_eq!(sorted_four([a, b, c, d]), reference);
+                        assert_eq!(
+                            cell_sites(cell_key([a, b, c, d])),
+                            reference.map(|v| v as i32)
+                        );
+                    }
+                    let mut reference = [a, b, c];
+                    reference.sort_unstable();
+                    assert_eq!(triangle([a, b, c]), reference.map(|v| v as i32));
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn edge_lookup_prefers_a_match_to_a_vacancy_and_detects_overflow() {
+        let mut row = EdgeNeighbors::default();
+        let last = (crate::MAX_SITES - 1) as u16;
+        for i in 0..INLINE_NEIGHBORS {
+            let high = last - i as u16;
+            assert_eq!(row.slot(high), i);
+            row.sites[i] = high;
+            row.ids[i] = i as i32 + 1;
+            for j in 0..=i {
+                assert_eq!(row.slot(last - j as u16), j);
+            }
+        }
+        assert_eq!(row.slot(1), INLINE_NEIGHBORS);
+        assert_eq!(std::mem::size_of::<EdgeNeighbors>(), 96);
+    }
+
+    #[test]
+    fn face_count_excludes_removed_slots_and_counts_each_hull_triangle_once() {
+        let points = [
+            [0.; 3],
+            [10., 0., 0.],
+            [0., 10., 0.],
+            [0., 0., 10.],
+            [1., 1., 1.],
+            [2., 2., 2.],
+            [3., 2.5, 1.],
+        ];
+        let weights = [0., 0., 0., 0., 0., 1000., 0.];
+        let mesh = build::<true, false, false>(&points, &weights, false, None).unwrap();
+        assert!(!mesh.free.is_empty());
+        let count = mesh.finite().count();
+        let hull = mesh.cells.len() - mesh.free.len() - count;
+        let out = Outputs::FACES | Outputs::BOUNDARY_FACES | Outputs::NEIGHBORS;
+        let result = mesh.emit(&points, true, out, 1).unwrap();
+        let adjacent = result.neighbors.unwrap();
+        let table = result.faces.unwrap();
+        let boundary = result.boundary_faces.unwrap();
+        assert_eq!(hull, adjacent.iter().flatten().filter(|&&i| i < 0).count());
+        assert_eq!(boundary.len(), hull);
+        assert_eq!(table.vertices.len(), 2 * count + hull / 2);
+        let mut seen = vec![0; table.vertices.len()];
+        for id in table.ids.iter().flatten() {
+            seen[*id as usize - 1] += 1;
+        }
+        assert_eq!(seen.iter().filter(|&&n| n == 1).count(), hull);
+        assert!(seen.iter().all(|&n| n == 1 || n == 2));
     }
 
     #[test]

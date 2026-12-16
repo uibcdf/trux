@@ -110,10 +110,13 @@ walk, merge and worker timings and measures indexed filters on the same
 schedules. The [dispatch study](dispatch_results.md) measures visits,
 conflict tests and worker placement. It uses previous local completions
 to prioritize independent work. The [mesh filter study](filter_results.md)
-measures serial boundary replay with unchanged retry counts. Next,
-isolate final reciprocal checks from row emission on large weighted
-meshes. Preserve all link checks and exact recovery and measure the
-aggregate CPU cost of any additional parallelism.
+measures serial boundary replay with unchanged retry counts. The
+[emission study](emission_results.md) isolates reciprocal checks and
+row construction on ordinary and weighted meshes and reduces the
+cost of unique faces and edges. Next, measure how much of the weighted
+spatial call is spent in the final serial scan and test splitting it
+across existing workers. Preserve all link checks, canonical order
+and exact recovery. Compare full latency and aggregate CPU time.
 Retain independent CPU, GPU and hybrid evaluations.
 
 | Mode | First experiment | Evidence required to keep it |

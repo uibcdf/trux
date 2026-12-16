@@ -52,16 +52,24 @@ models, interpretation and recovery.
   face. `faces.ids` has shape `(T, 4)`. A gate computed in the order of
   `faces.vertices` can be gathered with `gates[faces.ids - 1]`.
   Each internal triangle is emitted once by the earlier row. Its second
-  owner copies the ID via the reciprocal slot. This is a linear pass.
+  owner copies the ID via the reciprocal slot. Append the four IDs
+  together after gathering neighbors and reciprocal slots. With `T`
+  finite cells and `H` live exterior cells there are `H` hull faces.
+  Exclude the free list when counting exterior cells. Of `4T` incidences,
+  `H` occur once and the others twice, so reserve `2T + H/2` triples.
+  The separate boundary array needs only `H` triples when requested.
 - `edges.vertices` contains unique sorted pairs. For each tetrahedron sort
   its four site indices first, then enumerate `01, 02, 03, 12, 13, 23`.
   `edges.ids` has shape `(T, 6)`. Use the smaller site as an index
-  into a table with twelve slots per site. Each slot stores a larger
-  neighbor and its ID. A hash map handles extra neighbors and any site
-  beyond the table, which has at most `min(n, T)` rows to bound space
-  when many sites are hidden. Slots are filled in order and never evicted,
-  so finding an empty slot proves that the pair is new. All IDs follow
-  first appearance. These columns match the sorted-cell convention in DFND.
+  into a table with at most `min(n, T)` rows to bound space when many
+  sites are hidden. Each row stores 16 larger site indices as unsigned
+  16-bit integers and 16 one-based int32 IDs. The larger index is always
+  positive, so zero marks a vacancy. Set a bit for each match or vacancy
+  and take the lowest set bit. An existing match precedes every vacancy
+  because slots fill in order and entries stay in place. A zero mask or
+  a site beyond the table sends the pair to the overflow hash map. IDs
+  follow first appearance, with columns in the sorted-cell order of DFND.
+  See the [CPU measurements](emission_results.md).
 - Both optional tables use int32 and **one-based first-appearance IDs**.
   Site and cell indices are zero-based. First appearance depends on the
   producer's row order. These IDs do not promise continuity across frames
