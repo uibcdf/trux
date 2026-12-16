@@ -1,0 +1,144 @@
+# Replaying power predicates
+
+These standalone tests exercise one ordinary and weighted predicate on
+recorded queries. See [the measurements](../../devguide/device_results.md)
+for timing boundaries, hardware and limitations. Nothing under this
+directory is linked into the TetraRex extension.
+
+## CPU trace
+
+Start from the repository root. Use a new scratch directory outside the
+checkout on little-endian Linux. The locked Rust sources must be available
+offline. Set CPU affinity according to local authorization. The pinned
+CPU numbers below describe the reference run.
+
+```bash
+set -eu
+work=$(mktemp -d)
+export CARGO_INCREMENTAL=0 PYTHONDONTWRITEBYTECODE=1
+export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1
+export NUMEXPR_NUM_THREADS=1 RAYON_NUM_THREADS=1
+sha256sum --quiet -c devguide/evidence/device.sha256
+python -m pytest --receptor=llm -o cache_dir="$work/pytest" benchmarks/device/test_replay.py
+mkdir "$work/capture"
+cp -R Cargo.toml Cargo.lock src "$work/capture/"
+cp benchmarks/device/probe.rs "$work/capture/src/probe.rs"
+(
+    cd "$work/capture"
+    sed -i '/^        self.filters.power(\[a, b, c, d, q\])$/i\        crate::predicates::probe::record([a, b, c, d, q]);' src/mesh.rs
+    test "$(grep -c 'probe::record' src/mesh.rs)" = 1
+    printf '\n#[path = "probe.rs"]\npub(crate) mod probe;\n' >>src/predicates.rs
+    export CARGO_TARGET_DIR="$work/capture-target"
+    sha256sum src/{mesh,predicates,probe}.rs
+    nice -n 10 taskset -c 12 cargo test --offline --release --lib --locked --no-run -j1
+)
+bin=$(find "$work/capture-target" -type f -executable -name 'tetrarex-*')
+sha256sum "$bin"
+shared=/fast_data_2/MolI/opencastp/local_data
+qn="$shared/columnar-natural-recovery-2026-12-07/8glv-QN-input.npz"
+cna="$shared/whole-analysis-restored-2026-12-03/inputs/5cna-input.npz"
+nice -n 10 taskset -c 10,11,12,13 env RAYON_NUM_THREADS=4 \
+    python benchmarks/device/packets.py "$bin" "$work" --qn "$qn" --cna "$cna" >"$work/cpu.jsonl"
+```
+
+Omit both packet arguments to generate only the two synthetic traces.
+The local molecular packets belong to OpenCASTp. The [generator](packets.py)
+checks their content and the CPU cells against the
+[frozen controls](../../devguide/evidence/controls.jsonl).
+The [probe](probe.rs) captures queries from the serial build only.
+It records five zero-based indices per query in encounter order. Each
+trace stores three little-endian u32 values (site count, query count,
+weighted flag), then four f64 values per site (x, y, z, w), five u32
+indices per query and one exact sign byte per query.
+
+## Device binaries
+
+Build only the engines to be measured. For the reference machine, put
+CUDA 12.9 and AdaptiveCpp 25.10 on PATH and their libraries on the
+loader path. The OpenCL build uses the environment's headers and the
+system loader. Adjust the compiler, sysroot, include directories and
+target architecture for another machine. Retain the strict math flags.
+The instrumented second build changes only how the driver batches work.
+
+```bash
+compile_replay() {
+    local src=$1 out=$2
+    nvcc -std=c++17 -ccbin /opt/apps/gcc/11.4.0/bin/g++ \
+        -Xcompiler "--sysroot=$CONDA_PREFIX/x86_64-conda-linux-gnu/sysroot" \
+        -arch=sm_75 -O3 --fmad=false --ftz=false -DTRX_CUDA -x cu \
+        "$src/replay.cpp" -o "$out/cuda"
+    /usr/bin/g++ -std=c++17 -O3 -ffp-contract=off -DTRX_OPENCL \
+        -idirafter "$CONDA_PREFIX/include" "$src/replay.cpp" \
+        -l:libOpenCL.so.1 -o "$out/opencl"
+    acpp -std=c++17 -O3 -ffp-contract=off --acpp-targets=cuda:sm_75 \
+        -idirafter /opt/apps/cuda/12.2.2/include -DTRX_SYCL \
+        "$src/replay.cpp" -o "$out/sycl"
+    sha256sum "$src/replay.cpp" "$out"/{cuda,opencl,sycl}
+}
+compile_replay "$PWD/benchmarks/device" "$work"
+mkdir "$work/sites"
+cp benchmarks/device/*.{cpp,h,hpp} "$work/sites/"
+patch -d "$work/sites" -p1 <devguide/evidence/device_sites.patch
+compile_replay "$work/sites" "$work/sites"
+```
+
+## Device selection and timing
+
+Use an authorized idle GPU and check current jobs and reservations on
+shared hosts. Set `CUDA_VISIBLE_DEVICES` to its full `GPU-…` UUID.
+Each binary verifies that UUID. The OpenCL runner requires a device
+with `CL_DEVICE_UUID_KHR`. SYCL here explicitly targets the CUDA backend.
+OpenCL receives [the common predicate](power.h) at run time. The other
+two binaries compile it into the program. Keep its digest fixed.
+The scripts use a single GPU throughout a comparison.
+
+```bash
+export ACPP_VISIBILITY_MASK=cuda ACPP_DEBUG_LEVEL=0
+: "${CUDA_VISIBLE_DEVICES:?select an idle GPU by full UUID}"
+trial() {
+    local run=$1 engine=$2 case=$3 cpus=$4 root="$work"
+    local base="$work/$run-$engine-$case"
+    if test "$run" = sites; then root="$work/sites"; fi
+    local active status
+    sleep 2
+    active=$(nvidia-smi -i "$CUDA_VISIBLE_DEVICES" --query-compute-apps=pid --format=csv,noheader)
+    status=$(nvidia-smi -i "$CUDA_VISIBLE_DEVICES" --query-gpu=memory.free,utilization.gpu --format=csv,noheader,nounits)
+    test -z "$active" && test "${status%,*}" -ge 4096 && test "${status#*, }" -le 20 || return 3
+    nice -n 10 taskset -c "$cpus" prlimit --core=0 -- "$root/$engine" \
+        "$work/$case.trace" "$PWD/benchmarks/device/power.h" "$base.raw" >"$base.json"
+}
+for case in stress-plain stress-weighted; do
+    for engine in cuda opencl sycl; do trial first "$engine" "$case" 12; done
+done
+for run in first repeat two twice; do
+    cpus=12
+    if [[ $run == two || $run == twice ]]; then cpus=12,13; fi
+    cases=(5CNA-plain 5CNA-weighted QN-plain QN-weighted)
+    engines=(cuda opencl sycl)
+    if [[ $run == repeat || $run == twice ]]; then
+        cases=(QN-weighted QN-plain 5CNA-weighted 5CNA-plain)
+        engines=(sycl opencl cuda)
+    fi
+    for case in "${cases[@]}"; do
+        for engine in "${engines[@]}"; do trial "$run" "$engine" "$case" "$cpus"; done
+    done
+done
+for case in 5CNA-weighted QN-weighted; do
+    for engine in cuda opencl sycl; do trial sites "$engine" "$case" 12,13; done
+done
+python benchmarks/device/verify.py "$work" --full >"$work/gpu.jsonl"
+python benchmarks/device/verify.py "$work" --sites >"$work/grouped.jsonl"
+```
+
+For synthetic traces only, stop after the first loop and run
+`python benchmarks/device/verify.py "$work"`. Add `--engines opencl` to
+verify a run made only with that binary. A busy check stops the example.
+Resume pending trials only when the device is free. The reference runs
+also used local resource monitoring and allowed GPU utilization to settle
+between processes. The optional `.monitor.json` beside a raw file stores
+`status` and a `peak` pair (RSS in KiB and thread count).
+
+The [verifier](verify.py) recomputes independent integer determinants for
+the synthetic queries, a molecular sample and every unresolved decision.
+Keep the summaries and the source and binary hashes. Remove disposable
+workspaces after checking the records.

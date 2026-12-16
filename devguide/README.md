@@ -27,6 +27,7 @@ with their consumers.
 
 | Where to start | What it covers |
 | --- | --- |
+| [Device power predicates](device_results.md) | CUDA, SYCL and OpenCL replay, transfer costs, insertion dependencies and exact signs |
 | [Parallel regular output](regular_results.md) | Weighted checks, key ranges and complete CPU measurements |
 | [Topology emission](emission_results.md) | Edge lookup, face allocation, weighted checks and complete CPU timings |
 | [Mesh-wide bounds](filter_results.md) | Conservative orientation and power filters, retry costs and complete CPU comparisons |
@@ -47,6 +48,9 @@ with their consumers.
 | [Evaluation](evaluation.md) | Executable tests, benchmarks, reproducibility and independent controls |
 | [Measurements](results.md) | First single-core evidence and what can be inferred from it |
 
+For the parallel regular output study, use
+`8b0177b528f2da91d6e5a536b9e9f6dfa1487417`
+as shown in [the device study](device_results.md#reproduction).
 For the topology emission study, use
 `2dc7ccb1c55871f1a0a3a533b3c363defaa56145`
 as shown in [the weighted output study](regular_results.md#reproduction).

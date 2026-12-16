@@ -136,34 +136,37 @@ throughput without proving lower latency for a single mesh. Never classify
 a CPU build as GPU based on device availability. Use explicit worker
 budgets and only idle, authorized GPU capacity on shared machines.
 
-### Proposed first NVIDIA experiment
+### First device experiment and next decision
 
-Evaluate optional CUDA C++ kernels compiled with `nvcc` and a Rust host
-using the CUDA Driver API. OpenCASTp already uses this arrangement in
-`rust/cuda`. Keep TetraRex CPU builds independent of the CUDA toolkit
-and retain the same prepared-array interface. This is a proposal.
+The [power replay](device_results.md) shares a single FP64 predicate
+between CUDA, OpenCL and SYCL. All three ran on the same NVIDIA GPU.
+Whole-trace throughput is promising, but the serial walk typically
+asks about 40 cells per insertion. Even one device round trip per site
+cost far more than replay on one CPU thread. Keep the walk local.
 The `gpu` and `hybrid` routes remain [unimplemented](profiles.md).
 
-Start with batches of independent candidate cells and orientation or
-power tests during construction. Use both ordinary and weighted inputs.
-Measure how many candidates can be collected before the mesh needs
-their answers. Give each batch a consistent mesh snapshot and recheck
-any affected neighborhoods before committing insertions. Only trust
-signs certified for the actual device arithmetic. Route uncertain signs
-through the existing exact predicates and preserve the tie policy.
+Next, measure how many independent checks can be collected from one
+immutable mesh snapshot. Start with reciprocal interior faces of a
+completed mesh and count unique opposite-site power tests. Verify the
+same decisions independently, including exact ties. Separate any work
+already required by a consumer from optional additional validation.
+A local face check alone cannot certify all hidden sites. Charge packing,
+device setup, transfers, synchronization, CPU exact recovery, output and
+close against the best equivalent CPU implementation. Reject proposals
+that add cost to the complete request.
 
-First measure the hybrid case with Rust workers handling insertion,
-conflicts and exact recovery. Charge all staging, transfers, waits,
-repairs, final output and teardown. Test a separate GPU route with
-resident mesh data and minimal host support only when the device can
-perform construction. Record host work explicitly. A predicate kernel
-alone establishes no GPU triangulation speedup. Compare with the best
-validated CPU schedule for each profile.
+For construction, compare independent regions or frames and resident
+device work. Recheck affected neighborhoods before committing concurrent
+changes. Preserve the tie policy. Identify CPU work in each experiment
+and qualify hybrid construction separately from device construction.
+An experiment with extra cores available only to the driver is still
+a device replay. Keep an optional Rust host and CUDA Driver API path
+under consideration for integration, as used in OpenCASTp.
 
 ### Portability beyond NVIDIA
 
-Design the boundary during the first CUDA experiment. Keep execution
-mode (GPU or hybrid), hardware provider and requested outputs independent.
+Keep execution mode (GPU or hybrid), hardware provider and requested
+outputs independent.
 Keep CUDA contexts, streams, allocators and launch details private to
 the provider. The common Rust layer should describe work in terms of
 site indices, prepared arrays, candidate batches, certified signs and
@@ -176,12 +179,17 @@ Include a CPU-only installation check and a check for an explicitly
 requested unavailable accelerator. Report the selected hardware and
 where work ran. Preserve explicit failures for unsupported requests.
 
-After measuring the NVIDIA GPU and hybrid routes, choose the next
-target by user demand, access to representative hardware and the cost
-of testing it. Consider HIP for AMD, Metal for Apple silicon and SYCL
-for Intel. Before committing to a port, prototype the same ordinary
-and weighted batch on the target. Verify precision and error bounds
-for its compiler and arithmetic, measure the unresolved fraction and
+Use CUDA as a reference and test SYCL first for large independent
+batches where hardware and compilers are available. Keep OpenCL as
+a comparison, especially for transfer and synchronization behavior.
+Reuse the [same cases](../benchmarks/device/README.md) on a non-NVIDIA
+GPU before choosing a portable implementation. The current SYCL runner
+uses CUDA for device identity. Replace this check with a verified
+target-specific selector for each new provider. Consider HIP or Metal
+when user demand and access to hardware justify another implementation.
+Prototype the same ordinary and weighted batches on the target.
+Verify precision and error bounds for its compiler and arithmetic,
+measure the unresolved fraction and
 compare complete calls with the best CPU route on that same machine.
 Qualify GPU and hybrid execution separately for each provider. These
 are candidates for evaluation, with no current device support claim.

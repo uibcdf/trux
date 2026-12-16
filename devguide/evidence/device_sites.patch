@@ -1,0 +1,51 @@
+--- a/replay.cpp
++++ b/replay.cpp
+@@ -74,2 +74,9 @@
+-    const char *names[]={"full","resident","dispatch","chunks"};
+-    constexpr unsigned batch=4096;
++    // Optimistic grouping of consecutive insertion sites. Precompute
++    // boundaries outside the timer. Actual cavity walks have dependencies.
++    const char *names[]={"site1","site8","site32","site128"};
++    const unsigned group[]={1, 8, 32, 128};
++    std::vector<unsigned> offsets{0};
++    for (unsigned i=1; i<n; ++i)
++        if (ids[5*i+4]!=ids[5*(i-1)+4]) offsets.push_back(i);
++    offsets.push_back(n);
++    unsigned runs=static_cast<unsigned>(offsets.size()-1);
+@@ -83,2 +90,2 @@
+-        // First full call, then rotate four schedules after one warm-up each.
+-        for (int r=-1; r<12; ++r) {
++        // First single-site schedule, then rotate four schedules after one warm-up each.
++        for (int r=-1; r<8; ++r) {
+@@ -88,5 +94,0 @@
+-                if (mode==1 || mode==2) {
+-                    device.points(p.data(),sites);
+-                    device.queries(ids.data(),n);
+-                    device.wait();
+-                }
+@@ -94,13 +96,7 @@
+-                if (mode==0 || mode==3) device.points(p.data(),sites);
+-                if (mode==3) {
+-                    for (unsigned i=0; i<n; i+=batch) {
+-                        auto m=std::min(n-i,batch);
+-                        device.queries(ids.data()+5*i,m);
+-                        device.run(m,weighted);
+-                        device.download(output.data()+i,m);
+-                        device.wait();
+-                    }
+-                } else {
+-                    if (mode==0) device.queries(ids.data(),n);
+-                    device.run(n,weighted);
+-                    if (mode!=2) device.download(output.data(),n);
++                device.points(p.data(),sites);
++                for (unsigned j=0; j<runs; j+=group[mode]) {
++                    unsigned i=offsets[j];
++                    unsigned m=offsets[std::min(runs,j+group[mode])]-i;
++                    device.queries(ids.data()+5*i,m);
++                    device.run(m,weighted);
++                    device.download(output.data()+i,m);
+@@ -110,4 +105,0 @@
+-                if (mode==2) {
+-                    device.download(output.data(),n);
+-                    device.wait();
+-                }
