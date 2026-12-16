@@ -1,6 +1,9 @@
 # Reproducing the weighted certificate comparison
 
-See the [study](../../devguide/certificate_results.md). Run from the
+For the [recorded study](../../devguide/certificate_results.md), use
+TetraRex commit `13eab060083a7fe1565170532648e0522846f745`.
+Running the commands below here will use the current CPU filter.
+Run from the
 TetraRex checkout with Bash, the local development environment and
 offline Cargo dependencies. Keep each source tree and target separate.
 The consumer input was a development snapshot. Check its manifest
@@ -11,7 +14,7 @@ study for a changed receiver. No checkout is edited by these commands.
 ## Read the recorded results
 
 ```bash
-sha256sum --quiet -c devguide/evidence/certificate.sha256
+sha256sum --quiet -c devguide/evidence/cofactor.sha256
 python benchmarks/device/report_certificate.py
 ```
 

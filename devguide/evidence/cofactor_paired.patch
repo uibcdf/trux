@@ -1,0 +1,110 @@
+--- a/nvidia.hpp
++++ b/nvidia.hpp
+@@ -92,6 +92,32 @@
+ #endif
+ }
+
++namespace candidate {
++#include "two.h"
++#ifdef TRX_MIXED
++namespace narrow {
++#define TRX_NARROW
++#include "two.h"
++#undef TRX_NARROW
++}
++#endif
++__global__ void classify(const double *p, const unsigned *ids, unsigned char *out,
++                         unsigned n, unsigned weighted) {
++    unsigned i = blockIdx.x * blockDim.x + threadIdx.x;
++    if (i >= n) return;
++#if defined(TRX_PROBE) || defined(TRX_MIXED)
++    auto sign = narrow::trx_power(p, ids + 5*i, weighted);
++#ifdef TRX_MIXED
++    if (!sign) sign = trx_power(p, ids + 5*i, weighted);
++#endif
++    out[i] = sign;
++#else
++    out[i] = trx_power(p, ids + 5*i, weighted);
++#endif
++}
++
++}
++
+ struct Device {
+     double *p;
+     unsigned *ids;
+@@ -112,8 +138,12 @@
+     void download(unsigned char *dst, size_t n) {
+         check(cudaMemcpyAsync(dst, out, n, cudaMemcpyDeviceToHost, stream));
+     }
+-    void run(unsigned n, unsigned weighted) {
+-        classify<<<padded(n)/block,block,0,stream>>>(p,ids,out,n,weighted);
++    void run(unsigned n, unsigned weighted, bool use_two) {
++        if (use_two) {
++            candidate::classify<<<padded(n)/block,block,0,stream>>>(p,ids,out,n,weighted);
++        } else {
++            classify<<<padded(n)/block,block,0,stream>>>(p,ids,out,n,weighted);
++        }
+         check(cudaGetLastError());
+     }
+     void wait() { check(cudaStreamSynchronize(stream)); }
+--- a/replay.cpp
++++ b/replay.cpp
+@@ -71,8 +71,7 @@
+     std::string source((std::istreambuf_iterator<char>(file)), {});
+     require(!source.empty(), "missing predicate source");
+
+-    const char *names[]={"full","resident","dispatch","chunks"};
+-    constexpr unsigned batch=4096;
++    const char *names[]={"full_three","full_two","dispatch_three","dispatch_two"};
+     std::vector<long long> samples[4];
+     auto start=Clock::now();
+     long long setup, cold=0;
+@@ -80,34 +79,28 @@
+         select_device(uuid);
+         Device device(sites,n,source.c_str());
+         setup=ns(start);
+-        // First full call, then rotate four schedules after one warm-up each.
+-        for (int r=-1; r<12; ++r) {
++        // Neighboring slots form a pair. Reverse each pair on odd rounds.
++        // Swap transfer and resident pairs after every two rounds.
++        for (int r=-1; r<24; ++r) {
+             for (unsigned slot=0; slot<4; ++slot) {
+-                unsigned mode=(slot+std::max(r,0))%4;
++                unsigned mode=slot ^ (std::max(r,0)%4);
++                bool full=mode<2;
+                 std::fill(output.begin(),output.end(),255);
+-                if (mode==1 || mode==2) {
++                if (!full) {
+                     device.points(p.data(),sites);
+                     device.queries(ids.data(),n);
+                     device.wait();
+                 }
+                 start=Clock::now();
+-                if (mode==0 || mode==3) device.points(p.data(),sites);
+-                if (mode==3) {
+-                    for (unsigned i=0; i<n; i+=batch) {
+-                        auto m=std::min(n-i,batch);
+-                        device.queries(ids.data()+5*i,m);
+-                        device.run(m,weighted);
+-                        device.download(output.data()+i,m);
+-                        device.wait();
+-                    }
+-                } else {
+-                    if (mode==0) device.queries(ids.data(),n);
+-                    device.run(n,weighted);
+-                    if (mode!=2) device.download(output.data(),n);
+-                    device.wait();
++                if (full) {
++                    device.points(p.data(),sites);
++                    device.queries(ids.data(),n);
+                 }
++                device.run(n,weighted,mode%2);
++                if (full) device.download(output.data(),n);
++                device.wait();
+                 auto elapsed=ns(start);
+-                if (mode==2) {
++                if (!full) {
+                     device.download(output.data(),n);
+                     device.wait();
+                 }

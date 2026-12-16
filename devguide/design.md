@@ -279,7 +279,22 @@ det(x,y,z) h(v) − det(v,y,z) h(x)
                 − det(v,z,x) h(y) − det(v,x,y) h(z)
 ```
 
-A negative value means conflict. For orientation the six absolute
+A negative value means conflict. The [CPU filter](cofactor_results.md)
+computes only `r = y × z` and `s = x × v`. By cyclic permutation,
+`det(v,z,x) = z·s` and `det(v,x,y) = −y·s`. This gives
+
+```text
+(x·r h(v) − v·r h(x)) + (y·s h(z) − z·s h(y))
+```
+
+The same four signed triples appear in the expansion. Each still uses one
+cross and one dot product, and the pairwise final sum shortens the
+longest accumulation chain. Rounding can change the approximate value.
+The absolute bound below covers both associations, including reuse of a
+rounded cross product across terms. It sums absolute errors without
+assuming independence. Integer recovery retains the original expansion.
+
+For orientation the six absolute
 monomials sum to at most `6 ‖x‖∞ ‖y‖∞ ‖z‖∞`. For power let `m` be the
 largest absolute translated coordinate, `D` the largest absolute weight
 difference and `H=3m²+D`. The four triples contribute at most `24 m³ H`.

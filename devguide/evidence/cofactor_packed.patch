@@ -1,0 +1,72 @@
+--- a/src/predicates.rs
++++ b/src/predicates.rs
+@@ -78,11 +78,18 @@
+     triple(&x, &y, &z)
+ }
+
++#[repr(align(32))]
++struct Site {
++    point: Point,
++    weight: f64,
++}
++
+ // A single set of bounds covers every difference in this mesh.
+ // Keep the bounds and the slices they certify together.
+ pub(crate) struct Filters<'a, const WEIGHTED: bool> {
+     p: &'a [Point],
+     w: &'a [f64],
++    packed: Vec<Site>,
+     volume_limit: f64,
+     power_limit: f64,
+ }
+@@ -126,6 +133,11 @@
+         Self {
+             p,
+             w,
++            packed: p
++                .iter()
++                .zip(w)
++                .map(|(&point, &weight)| Site { point, weight })
++                .collect(),
+             volume_limit: volume_error(m, m, m),
+             power_limit: power_bound(m, width),
+         }
+@@ -136,15 +148,22 @@
+     }
+
+     #[inline]
++    fn point(&self, i: u32) -> Point {
++        if WEIGHTED {
++            self.packed[i as usize].point
++        } else {
++            self.p[i as usize]
++        }
++    }
++
++    #[inline]
+     pub(crate) fn orient(&self, ids: [u32; 4]) -> Ordering {
+         let [a, b, c, d] = ids;
+-        let p = self.p;
+-        let (det, [x, y, z]) =
+-            volume_terms([p[a as usize], p[b as usize], p[c as usize], p[d as usize]]);
++        let (det, [x, y, z]) = volume_terms([a, b, c, d].map(|i| self.point(i)));
+         if det.abs() > self.volume_limit || det.abs() > volume_error(span(x), span(y), span(z)) {
+             return det.total_cmp(&0.0);
+         }
+-        recover_volume(p, ids)
++        recover_volume(self.p, ids)
+     }
+
+     // A negative result puts q below the lifted plane of a positive tetrahedron.
+@@ -154,9 +173,9 @@
+         let p = self.p;
+         let weights = self.w;
+         let [a, b, c, d, q] = ids;
+-        let diff = |i: u32| sub(p[i as usize], p[a as usize]);
++        let diff = |i: u32| sub(self.point(i), self.point(a));
+         let (x, y, z, v) = (diff(b), diff(c), diff(d), diff(q));
+-        let delta = |i: usize| weights[a as usize] - weights[ids[i] as usize];
++        let delta = |i: usize| self.packed[a as usize].weight - self.packed[ids[i] as usize].weight;
+         let h = |u, i: usize| {
+             if WEIGHTED {
+                 dot(u, u) + delta(i)

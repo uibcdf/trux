@@ -27,6 +27,7 @@ with their consumers.
 
 | Where to start | What it covers |
 | --- | --- |
+| [Power determinant](cofactor_results.md) | Reusing cross products during CPU construction and comparing the GPU filters |
 | [Weighted certificate](certificate_results.md) | Cost of deferred planes on one, two and four CPU cores and reusable CUDA workspaces |
 | [Construction and face checks](construction_results.md) | Mixed Rust insertion, GPU verification of a fresh mesh and complete timings |
 | [Mixed precision](precision_results.md) | Connectivity after binary32 input rounding and adaptive CUDA power filters |
@@ -51,6 +52,9 @@ with their consumers.
 | [Evaluation](evaluation.md) | Executable tests, benchmarks, reproducibility and independent controls |
 | [Measurements](results.md) | First single-core evidence and what can be inferred from it |
 
+For the weighted certificate study, use
+`13eab060083a7fe1565170532648e0522846f745`
+as shown in [the power study](cofactor_results.md#reproduction).
 For the construction and face study, use
 `85882e7c192067628909ecd67c4d611f2933d944`
 as shown in [the certificate study](certificate_results.md#reproduction).

@@ -164,11 +164,12 @@ impl<'a, const WEIGHTED: bool> Filters<'a, WEIGHTED> {
                 dot(u, u)
             }
         };
+        // A cyclic permutation of a triple product preserves its sign.
+        // The last two cofactors can share x cross v with opposite signs.
         let yz = cross(y, z);
-        let det = dot(x, yz) * h(v, 4)
-            - dot(v, yz) * h(x, 1)
-            - dot(v, cross(z, x)) * h(y, 2)
-            - dot(v, cross(x, y)) * h(z, 3);
+        let xv = cross(x, v);
+        let det = (dot(x, yz) * h(v, 4) - dot(v, yz) * h(x, 1))
+            + (dot(y, xv) * h(z, 3) - dot(z, xv) * h(y, 2));
         // The mesh limit can be loose for widely separated clusters.
         // Keep the local filter before falling back to integer arithmetic.
         if det.abs() > self.power_limit {
@@ -387,6 +388,50 @@ mod tests {
                     f.power([0, 1, 2, 3, 4]),
                     exact_power([p[0], p[1], p[2], p[3], p[4]], [0., 0., 0., 0., -x])
                 );
+            }
+        }
+    }
+
+    #[test]
+    fn power_cofactors_match_exact_signs_in_every_vertex_order() {
+        fn permute(ids: &mut [u32; 5], first: usize, visit: &impl Fn([u32; 5])) {
+            if first == ids.len() {
+                visit(*ids);
+                return;
+            }
+            for i in first..ids.len() {
+                ids.swap(i, first);
+                permute(ids, first + 1, visit);
+                ids.swap(i, first);
+            }
+        }
+
+        // Three orthogonal edges of a rotated cube and its opposite vertex.
+        // Every site plays every role, including the subtraction origin.
+        for offset in [0., 2f64.powi(40)] {
+            let cube = [
+                [0., 0., 0.],
+                [1., 2., 2.],
+                [2., 1., -2.],
+                [-2., 2., -1.],
+                [1., 5., -1.],
+            ]
+            .map(|r| r.map(|a| a + offset));
+            let x = cube[4][0];
+            for value in [x.next_down(), x, x.next_up(), x + 0.25] {
+                let mut points = cube;
+                points[4][0] = value;
+                let plain = Filters::<false>::new(&points, &[]);
+                let w = [0., 0., 0., 0., 2f64.powi(-80)];
+                let weighted = Filters::<true>::new(&points, &w);
+                permute(&mut [0, 1, 2, 3, 4], 0, &|ids| {
+                    let ordered = ids.map(|i| points[i as usize]);
+                    assert_eq!(plain.power(ids), exact_power(ordered, [0.; 5]));
+                    assert_eq!(
+                        weighted.power(ids),
+                        exact_power(ordered, ids.map(|i| w[i as usize]))
+                    );
+                });
             }
         }
     }

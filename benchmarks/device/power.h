@@ -75,10 +75,11 @@ TRX_FN unsigned char trx_power(TRX_GLOBAL const double *p,
     TrxReal limit = (512.0 * 0x1.0p-52) * m * m * m * (3.0 * m * m + width);
 #endif
     TrxVec yz = trx_cross(y,z);
-    TrxReal det = trx_dot(x,yz) * (trx_dot(v,v) + dv)
-               - trx_dot(v,yz) * (trx_dot(x,x) + dx)
-               - trx_dot(v,trx_cross(z,x)) * (trx_dot(y,y) + dy)
-               - trx_dot(v,trx_cross(x,y)) * (trx_dot(z,z) + dz);
+    TrxVec xv = trx_cross(x,v);
+    TrxReal det = (trx_dot(x,yz) * (trx_dot(v,v) + dv)
+                 - trx_dot(v,yz) * (trx_dot(x,x) + dx))
+                + (trx_dot(y,xv) * (trx_dot(z,z) + dz)
+                 - trx_dot(z,xv) * (trx_dot(y,y) + dy));
     if (!(trx_abs(det) > limit)) return 0;
     return det < 0 ? 1 : 2;
 }

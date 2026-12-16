@@ -1,0 +1,45 @@
+--- a/src/spatial.rs
++++ b/src/spatial.rs
+@@ -146,6 +146,8 @@
+         // Build a common coarse mesh, then double the density at each
+         // barrier. Small inputs still exercise one spatial round.
+-        let mut stride = 64;
+-        while stride > 2 && ids.len().div_ceil(stride) < 768 {
++        let minimum: usize = std::env::var("MIN").unwrap().parse().unwrap();
++        let steps: usize = std::env::var("STEPS").unwrap().parse().unwrap();
++        let mut stride: usize = 64;
++        while stride > 2 && ids.len().div_ceil(stride) < minimum {
+             stride /= 2;
+         }
+@@ -156,6 +158,9 @@
+         }
+         let mut lead = 0;
++        let mut nretry = 0;
++        let mut slots = 0;
++        let mut imbalance = 0;
+         while stride > 1 && done < ids.len() {
+-            stride /= 2;
++            stride = (stride >> steps.min(stride.trailing_zeros() as usize)).max(1);
+             let end = ids.len().div_ceil(stride);
+             let mut plans = vec![Vec::new(); workers];
+@@ -163,6 +168,14 @@
+                 plans[owners[q as usize] as usize].push(q);
+             }
++            slots += self.cells.len();
+             let deferred = self.round(sites, &plans, &owners, &mut peers, lead)?;
+             lead = busiest(&plans, &deferred);
++            nretry += deferred.iter().map(Vec::len).sum::<usize>();
++            imbalance += workers * (plans[lead].len() - deferred[lead].len())
++                - deferred
++                    .iter()
++                    .zip(&plans)
++                    .map(|(retry, plan)| plan.len() - retry.len())
++                    .sum::<usize>();
+             for q in deferred.into_iter().flatten() {
+                 self.insert::<W, false>(sites, q)?;
+@@ -170,4 +183,5 @@
+             done = end;
+         }
++        eprintln!("{minimum} {steps} {nretry} {slots} {imbalance}");
+         Ok(())
+     }

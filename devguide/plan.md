@@ -115,10 +115,13 @@ measures serial boundary replay with unchanged retry counts. The
 row construction on ordinary and weighted meshes and reduces the
 cost of unique faces and edges. The [weighted output study](regular_results.md)
 splits reciprocal checks and canonical key preparation across existing
-workers and compares complete requests on two CPU sets. Next, measure
-the remaining cost of deferred insertion and region imbalance on
-weighted meshes. Test whether the work can be distributed more evenly
-while keeping full link checks, exact recovery and canonical ordering.
+workers and compares complete requests on two CPU sets. The
+[power determinant study](cofactor_results.md) reduces arithmetic in
+all CPU constructors, including deferred insertions. Combining density
+levels reduced copying but increased retries. Keep the current barriers.
+Next, measure how much of the deferred flood is spent on repeated
+neighbor visits. Try suppressing immediate backtracking while preserving
+the order of first visits, exact tie diagnostics and reciprocal links.
 Track total CPU time alongside latency.
 Retain independent CPU, GPU and hybrid evaluations.
 
