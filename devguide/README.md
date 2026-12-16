@@ -27,6 +27,7 @@ with their consumers.
 
 | Where to start | What it covers |
 | --- | --- |
+| [Weighted certificate](certificate_results.md) | Cost of deferred planes on one, two and four CPU cores and reusable CUDA workspaces |
 | [Construction and face checks](construction_results.md) | Mixed Rust insertion, GPU verification of a fresh mesh and complete timings |
 | [Mixed precision](precision_results.md) | Connectivity after binary32 input rounding and adaptive CUDA power filters |
 | [Device power predicates](device_results.md) | CUDA, SYCL and OpenCL replay, transfer costs, insertion dependencies and exact signs |
@@ -50,6 +51,9 @@ with their consumers.
 | [Evaluation](evaluation.md) | Executable tests, benchmarks, reproducibility and independent controls |
 | [Measurements](results.md) | First single-core evidence and what can be inferred from it |
 
+For the construction and face study, use
+`85882e7c192067628909ecd67c4d611f2933d944`
+as shown in [the certificate study](certificate_results.md#reproduction).
 For the precision study, use
 `52868f41b0c9ac9b759140bbbbf18d3e25ac6369`
 as shown in [the construction study](construction_results.md#reproduction).

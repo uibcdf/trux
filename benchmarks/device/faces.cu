@@ -1,4 +1,5 @@
-// Standalone benchmark. Use one process and one verified GPU per input.
+// Standalone benchmark. One verified GPU per process. Reuse capacity
+// across inputs, refreshing every active element on each call.
 // The caller supplies validated TetraRex cells with reciprocal neighbors.
 #include <cuda_runtime.h>
 #include <cstring>
@@ -75,15 +76,15 @@ extern "C" int start_faces(const unsigned char *uuid, unsigned size, unsigned co
 
 extern "C" int check_faces(const double *p, const int *c, const int *n, unsigned char *dst,
                            unsigned size, unsigned count, unsigned weighted, unsigned mixed) {
-    if (!out || sites != size || rows != count || weighted > 1 || mixed > 1) return -4;
-    CHECK(cudaMemcpy(xyz,p,sites*32,cudaMemcpyHostToDevice));
-    CHECK(cudaMemcpy(cells,c,rows*16,cudaMemcpyHostToDevice));
-    CHECK(cudaMemcpy(peers,n,rows*16,cudaMemcpyHostToDevice));
-    unsigned blocks = (rows*4+block-1)/block;
-    if (mixed) faces<true><<<blocks,block>>>(xyz,cells,peers,out,sites,rows,weighted);
-    else faces<false><<<blocks,block>>>(xyz,cells,peers,out,sites,rows,weighted);
+    if (!out || size < 5 || size > sites || !count || count > rows || weighted > 1 || mixed > 1) return -4;
+    CHECK(cudaMemcpy(xyz,p,size*32,cudaMemcpyHostToDevice));
+    CHECK(cudaMemcpy(cells,c,count*16,cudaMemcpyHostToDevice));
+    CHECK(cudaMemcpy(peers,n,count*16,cudaMemcpyHostToDevice));
+    unsigned blocks = (count*4+block-1)/block;
+    if (mixed) faces<true><<<blocks,block>>>(xyz,cells,peers,out,size,count,weighted);
+    else faces<false><<<blocks,block>>>(xyz,cells,peers,out,size,count,weighted);
     CHECK(cudaGetLastError());
-    CHECK(cudaMemcpy(dst,out,rows*4,cudaMemcpyDeviceToHost));
+    CHECK(cudaMemcpy(dst,out,count*4,cudaMemcpyDeviceToHost));
     return 0;
 }
 

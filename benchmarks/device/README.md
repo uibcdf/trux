@@ -7,7 +7,8 @@ for timing boundaries, hardware and limitations. Nothing under this
 directory is linked into the TetraRex extension.
 
 See [construction and face checks](construction.md) for the
-follow-up on full mesh requests.
+follow-up on full mesh requests. The [weighted certificate benchmark](certificate.md)
+includes a CPU-only comparison and a hybrid comparison on changing meshes.
 
 ## CPU trace
 
@@ -22,7 +23,7 @@ work=$(mktemp -d)
 export CARGO_INCREMENTAL=0 PYTHONDONTWRITEBYTECODE=1
 export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1
 export NUMEXPR_NUM_THREADS=1 RAYON_NUM_THREADS=1
-sha256sum --quiet -c devguide/evidence/construction.sha256
+sha256sum --quiet -c devguide/evidence/certificate.sha256
 python -m pytest --receptor=llm -o cache_dir="$work/pytest" benchmarks/device
 mkdir "$work/capture"
 cp -R Cargo.toml Cargo.lock src "$work/capture/"

@@ -151,13 +151,15 @@ mesh. Four CPU workers built the mesh. CUDA mixed precision was faster
 than four host workers for that pass on all four fixtures. Whole-call
 results varied. Device setup cost more than the savings on a single call.
 
-Next, compare the face pass against the corresponding portion of
-OpenCASTp's existing plane-based certificate on the same proposals.
-Include slot construction, host-device layout, context reuse and exact
-recovery. Preserve all boundary, incidence and hidden-site checks and
-compare all failure categories. Keep the pass optional for clients that
-only need a mesh. Measure a sequence of changing frames to establish
-when reuse covers initialization.
+The [full certificate experiment](certificate_results.md) compared
+the same changing proposals with OpenCASTp's plane-based method.
+Prioritize direct CPU predicates and on-demand planes in an independent
+consumer trial. Check the original exact certificate, full feature
+outputs and whole-request latency before adoption. Keep the production
+verifier independent of the constructor. The hybrid pass did not repay
+initialization in either four-worker series of 48 calls. Revisit if a
+consumer already has data resident on the device, or for longer
+sequences with a measured benefit over the best host route.
 
 For construction, compare independent regions or frames and resident
 device work. Recheck affected neighborhoods before committing concurrent

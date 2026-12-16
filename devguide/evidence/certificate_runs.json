@@ -1,0 +1,157 @@
+{
+  "sha256": {
+    "standalone": "ca5136ca8450bc7ebb47c6795b45ac00f55d44f20d386319925594e76f42089e",
+    "compare": "8b6682198a3be49d7ab2729e7639876c779c75e31ada61b228ec043f42828fcd",
+    "original-lib/tetrarex/_native.so": "8c277a6728d82599e1420699892e5ed0cd0fc049d823b0a98b02898c59cbbf14",
+    "faces.so": "d0c0da57807369e57b553c0cc9fe003bcb2e4f99268ba61a10f46433e2dac436",
+    "compare/src/regular_mesh_certificate.rs": "2f55f3af6be5ea46ca9c741154c7b65625f8731a5734caa3eef43c8438a625dd",
+    "compare/core/examples/certificate.rs": "34067695259c238ee9b3edf47593a0ab67e3d67af9d2a84f79eb50eb6ea472a7",
+    "standalone/core/examples/certificate.rs": "cea824b2a27a96f8c30b7a3f390fcddb4b5b26d442412af313af3ae28c37b26a"
+  },
+  "runs": {
+    "cpu1": {
+      "cpus": "10",
+      "driver": "standalone",
+      "monitor": {
+        "minimum": [
+          53840992,
+          0.0,
+          0.0,
+          0.33
+        ],
+        "maximum": [
+          56473996,
+          0.0,
+          0.0,
+          1.37
+        ],
+        "peak": [
+          135268,
+          1
+        ],
+        "seconds": 25.67376279599557,
+        "status": 0
+      }
+    },
+    "cpu2": {
+      "cpus": "12,13",
+      "driver": "standalone",
+      "monitor": {
+        "minimum": [
+          56159860,
+          0.0,
+          0.0,
+          0.27
+        ],
+        "maximum": [
+          56608576,
+          0.0,
+          0.0,
+          0.83
+        ],
+        "peak": [
+          169344,
+          3
+        ],
+        "seconds": 22.847293512008036,
+        "status": 0
+      }
+    },
+    "cpu4": {
+      "cpus": "14-17",
+      "driver": "standalone",
+      "monitor": {
+        "minimum": [
+          54706676,
+          0.0,
+          0.0,
+          0.58
+        ],
+        "maximum": [
+          56081844,
+          0.0,
+          0.0,
+          1.94
+        ],
+        "peak": [
+          169320,
+          5
+        ],
+        "seconds": 21.12517626999761,
+        "status": 0
+      }
+    },
+    "primary": {
+      "cpus": "10-13",
+      "driver": "compare",
+      "monitor": {
+        "minimum": [
+          54353704,
+          0.0,
+          0.0,
+          0.02
+        ],
+        "maximum": [
+          56653132,
+          0.0,
+          0.0,
+          1.64
+        ],
+        "peak": [
+          281528,
+          8
+        ],
+        "seconds": 46.81394236399501,
+        "status": 0
+      }
+    },
+    "second": {
+      "cpus": "14-17",
+      "driver": "compare",
+      "monitor": {
+        "minimum": [
+          56223784,
+          0.0,
+          0.0,
+          0.02
+        ],
+        "maximum": [
+          56933060,
+          0.0,
+          0.0,
+          0.21
+        ],
+        "peak": [
+          280880,
+          8
+        ],
+        "seconds": 44.54098639800213,
+        "status": 0
+      }
+    },
+    "serial": {
+      "cpus": "12",
+      "driver": "compare",
+      "monitor": {
+        "minimum": [
+          55493556,
+          0.0,
+          0.0,
+          0.03
+        ],
+        "maximum": [
+          56598040,
+          0.0,
+          0.0,
+          0.09
+        ],
+        "peak": [
+          239860,
+          4
+        ],
+        "seconds": 9.73587028500333,
+        "status": 0
+      }
+    }
+  }
+}
