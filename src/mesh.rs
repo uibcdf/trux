@@ -1,6 +1,6 @@
 //! Direct insertion with a vertex at infinity. Derived from the TetraRex
 //! experiment in OpenCASTp. See devguide/design.md for provenance.
-use crate::predicates::{cross, dot, orient, power, sub};
+use crate::predicates::{Filters, cross, dot, sub};
 use crate::{Edges, Error::*, Faces, Locator, Outputs, Point, Result, Triangulation};
 use rayon::prelude::*;
 use std::cmp::Ordering;
@@ -32,15 +32,21 @@ impl Tet {
 }
 
 struct Sites<'a, const WEIGHTED: bool> {
-    p: &'a [Point],
-    w: &'a [f64],
+    filters: Filters<'a, WEIGHTED>,
     ties: Option<&'a crate::ties::TieLog<'a>>,
 }
 
-impl<const WEIGHTED: bool> Sites<'_, WEIGHTED> {
+impl<'a, const WEIGHTED: bool> Sites<'a, WEIGHTED> {
+    fn new(p: &'a [Point], w: &'a [f64], ties: Option<&'a crate::ties::TieLog<'a>>) -> Self {
+        Self {
+            filters: Filters::new(p, w),
+            ties,
+        }
+    }
+
     #[inline]
     fn side(&self, [a, b, c]: Face, q: u32) -> Ordering {
-        orient(self.p, [a, b, c, q])
+        self.filters.orient([a, b, c, q])
     }
 
     // Return only the sign from the large predicate. Keep the
@@ -48,7 +54,7 @@ impl<const WEIGHTED: bool> Sites<'_, WEIGHTED> {
     #[inline(never)]
     fn power_sign(&self, cell: &Tet, q: u32) -> Ordering {
         let [a, b, c, d] = cell.sites;
-        power::<WEIGHTED>(self.p, self.w, [a, b, c, d, q])
+        self.filters.power([a, b, c, d, q])
     }
 
     #[inline(always)]
@@ -65,7 +71,7 @@ impl<const WEIGHTED: bool> Sites<'_, WEIGHTED> {
         let [a, b, c, d] = cell.sites;
         let ids = [a, b, c, d, q];
         match self.ties {
-            Some(log) if !WEIGHTED => log.resolve(self.p, ids),
+            Some(log) if !WEIGHTED => log.resolve(self.filters.points(), ids),
             _ => Err(PowerTie(ids)),
         }
     }
@@ -80,20 +86,21 @@ impl<const WEIGHTED: bool> Sites<'_, WEIGHTED> {
     }
 
     fn seed(&self) -> Result<[u32; 4]> {
+        let p = self.filters.points();
         let farthest = |score: &dyn Fn(Point) -> f64| {
-            (0..self.p.len())
-                .map(|i| (i as u32, score(sub(self.p[i], self.p[0]))))
+            (0..p.len())
+                .map(|i| (i as u32, score(sub(p[i], p[0]))))
                 .max_by(|a, b| a.1.total_cmp(&b.1))
                 .unwrap()
                 .0
         };
         let b = farthest(&|x| dot(x, x));
-        let u = sub(self.p[b as usize], self.p[0]);
+        let u = sub(p[b as usize], p[0]);
         let c = farthest(&|x| {
             let n = cross(u, x);
             dot(n, n)
         });
-        let n = cross(u, sub(self.p[c as usize], self.p[0]));
+        let n = cross(u, sub(p[c as usize], p[0]));
         let d = farthest(&|x| dot(n, x).abs());
         let volume = self.side([0, b, c], d);
         match volume {
@@ -420,11 +427,7 @@ pub(crate) fn build<const W: bool, const BATCH: bool, const SPATIAL: bool>(
     parallel: bool,
     ties: Option<&crate::ties::TieLog<'_>>,
 ) -> Result<Mesh> {
-    let s = Sites::<W> {
-        p: points,
-        w: weights,
-        ties,
-    };
+    let s = Sites::<W>::new(points, weights, ties);
     let seed = s.seed()?;
     let capacity = 7 * points.len();
     let mut mesh = Mesh::empty(points.len(), capacity);
@@ -440,7 +443,7 @@ pub(crate) fn build<const W: bool, const BATCH: bool, const SPATIAL: bool>(
         mesh.boundary.push((face, k as u32));
     }
     mesh.cone::<W, false>(&s, FAR)?;
-    let mut ids: Vec<_> = (0..s.p.len() as u32)
+    let mut ids: Vec<_> = (0..points.len() as u32)
         .filter(|i| !seed.contains(i))
         .collect();
     if SPATIAL && ids.len() > 256 {
@@ -756,11 +759,7 @@ mod tests {
         p.extend((0..=BLOCK).map(|i| [1. + i as f64 / 256., 1., 1.]));
         let mut w = vec![-100.; p.len()];
         w[..4].fill(0.);
-        let sites = Sites::<true> {
-            p: &p,
-            w: &w,
-            ties: None,
-        };
+        let sites = Sites::<true>::new(&p, &w, None);
         let schedule: Vec<_> = (4..p.len() as u32).collect();
         // All added sites are hidden. Inject a flat tetrahedron into the
         // first buffer and require the same rejection at both barriers.
@@ -780,11 +779,7 @@ mod tests {
     fn full_orientation_buffer_checks_overflow_inline() {
         let points = [[0.; 3], [1., 0., 0.], [0., 1., 0.], [0., 0., 1.]];
         let mut mesh = build::<false, false, false>(&points, &[], false, None).unwrap();
-        let sites = Sites::<false> {
-            p: &points,
-            w: &[],
-            ties: None,
-        };
+        let sites = Sites::<false>::new(&points, &[], None);
         mesh.checks.resize(CHECKS, [0, 1, 2, 3]);
         mesh.boundary.push(([0, 2, 1], 0));
         assert_eq!(

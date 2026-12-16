@@ -1,0 +1,23 @@
+--- a/src/spatial.rs
++++ b/src/spatial.rs
+@@ -156,4 +156,6 @@
+         }
+         let mut lead = 0;
++        let mut retry_ns = 0;
++        let mut count = 0;
+         while stride > 1 && done < ids.len() {
+             stride /= 2;
+@@ -165,9 +167,13 @@
+             let deferred = self.round(sites, &plans, &owners, &mut peers, lead)?;
+             lead = busiest(&plans, &deferred);
++            count += deferred.iter().map(Vec::len).sum::<usize>();
++            let start = std::time::Instant::now();
+             for q in deferred.into_iter().flatten() {
+                 self.insert::<W, false>(sites, q)?;
+             }
++            retry_ns += start.elapsed().as_nanos();
+             done = end;
+         }
++        eprintln!(r#"{{"deferred":{count},"ns":{retry_ns}}}"#);
+         Ok(())
+     }

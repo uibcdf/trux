@@ -1,0 +1,19 @@
+--- a/src/predicates.rs
++++ b/src/predicates.rs
+@@ -139,12 +139,12 @@
+     pub(crate) fn orient(&self, ids: [u32; 4]) -> Ordering {
+         let [a, b, c, d] = ids;
+         let p = self.p;
+-        let (det, [x, y, z]) =
+-            volume_terms([p[a as usize], p[b as usize], p[c as usize], p[d as usize]]);
+-        if det.abs() > self.volume_limit || det.abs() > volume_error(span(x), span(y), span(z)) {
++        let (det, _) = volume_terms([p[a as usize], p[b as usize], p[c as usize], p[d as usize]]);
++        if det.abs() > self.volume_limit {
+             return det.total_cmp(&0.0);
+         }
+-        recover_volume(p, ids)
++        // Recompute only on the cold path to keep the walk compact.
++        orient(p, ids)
+     }
+
+     // A negative result puts q below the lifted plane of a positive tetrahedron.

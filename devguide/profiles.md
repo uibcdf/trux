@@ -74,7 +74,9 @@ indexing. Exterior points have four -1 indices and four zero weights.
 Projection to the nearest hull point belongs to the consumer.
 
 The [locator](../src/locator.rs) walks through reciprocal neighbors,
-using the same filtered oriented volumes as the constructor. A negative
+using the constructor's local orientation bounds. Query points can
+lie outside the [mesh-wide bounds](design.md#mesh-wide-bounds), so
+the locator always computes bounds for the actual tuple. A negative
 subvolume selects an exit face. Crossing the convex hull establishes an
 exterior point. If the walk reaches its step limit the locator checks
 the remaining geometry by exhaustive search. Inside a cell, normalized

@@ -40,14 +40,24 @@ fn span(x: Point) -> f64 {
 }
 
 #[inline]
-pub(crate) fn volume_bound([a, b, c, d]: [Point; 4]) -> (f64, f64) {
+fn volume_terms([a, b, c, d]: [Point; 4]) -> (f64, [Point; 3]) {
     let [x, y, z] = [b, c, d].map(|p| sub(p, a));
-    let det = dot(cross(x, y), z);
-    let bound = (64.0 * f64::EPSILON) * span(x) * span(y) * span(z);
-    (det, bound)
+    (dot(cross(x, y), z), [x, y, z])
 }
 
 #[inline]
+fn volume_error(x: f64, y: f64, z: f64) -> f64 {
+    (64.0 * f64::EPSILON) * x * y * z
+}
+
+#[inline]
+pub(crate) fn volume_bound(points: [Point; 4]) -> (f64, f64) {
+    let (det, [x, y, z]) = volume_terms(points);
+    (det, volume_error(span(x), span(y), span(z)))
+}
+
+// Also used by the symbolic tie resolver without a mesh-wide limit.
+#[cold]
 pub(crate) fn orient(p: &[Point], ids: [u32; 4]) -> Ordering {
     let [a, b, c, d] = ids;
     let (det, bound) = volume_bound([p[a as usize], p[b as usize], p[c as usize], p[d as usize]]);
@@ -68,43 +78,121 @@ pub(crate) fn exact_volume([a, b, c, d]: [Point; 4]) -> BigInt {
     triple(&x, &y, &z)
 }
 
-// A negative result puts q below the lifted plane of a positive tetrahedron.
-// Ordinary mode eliminates weight loads and arithmetic at compile time.
+// A single set of bounds covers every difference in this mesh.
+// Keep the bounds and the slices they certify together.
+pub(crate) struct Filters<'a, const WEIGHTED: bool> {
+    p: &'a [Point],
+    w: &'a [f64],
+    volume_limit: f64,
+    power_limit: f64,
+}
+
 #[inline]
-pub(crate) fn power<const WEIGHTED: bool>(p: &[Point], weights: &[f64], ids: [u32; 5]) -> Ordering {
-    let [a, b, c, d, q] = ids;
-    let diff = |i: u32| sub(p[i as usize], p[a as usize]);
-    let (x, y, z, v) = (diff(b), diff(c), diff(d), diff(q));
-    let delta = |i: usize| weights[a as usize] - weights[ids[i] as usize];
-    let h = |u, i: usize| {
-        if WEIGHTED {
-            dot(u, u) + delta(i)
+fn power_bound(m: f64, weight_span: f64) -> f64 {
+    let height = 3.0 * m * m + weight_span;
+    (512.0 * f64::EPSILON) * m * m * m * height
+}
+
+impl<'a, const WEIGHTED: bool> Filters<'a, WEIGHTED> {
+    // Validated, nonempty input. Extremal differences dominate every
+    // translated component, including after binary64 rounding. The error
+    // bounds use monotone operations on these nonnegative magnitudes.
+    pub(crate) fn new(p: &'a [Point], w: &'a [f64]) -> Self {
+        debug_assert!(if WEIGHTED {
+            w.len() == p.len()
         } else {
-            dot(u, u)
+            w.is_empty()
+        });
+        let mut lo = p[0];
+        let mut hi = p[0];
+        for point in p {
+            for i in 0..3 {
+                lo[i] = lo[i].min(point[i]);
+                hi[i] = hi[i].max(point[i]);
+            }
         }
-    };
-    let yz = cross(y, z);
-    let det = dot(x, yz) * h(v, 4)
-        - dot(v, yz) * h(x, 1)
-        - dot(v, cross(z, x)) * h(y, 2)
-        - dot(v, cross(x, y)) * h(z, 3);
-    let m = max_magnitude(
-        max_magnitude(span(x), span(y)),
-        max_magnitude(span(z), span(v)),
-    );
-    let mut height = 3.0 * m * m;
-    if WEIGHTED {
-        let magnitude = |i: usize| delta(i).abs();
-        height += max_magnitude(
-            max_magnitude(magnitude(1), magnitude(2)),
-            max_magnitude(magnitude(3), magnitude(4)),
+        let m = span(sub(hi, lo));
+        let width = if WEIGHTED {
+            let mut min = w[0];
+            let mut max = w[0];
+            for &weight in w {
+                min = min.min(weight);
+                max = max.max(weight);
+            }
+            max - min
+        } else {
+            0.
+        };
+        Self {
+            p,
+            w,
+            volume_limit: volume_error(m, m, m),
+            power_limit: power_bound(m, width),
+        }
+    }
+
+    pub(crate) fn points(&self) -> &'a [Point] {
+        self.p
+    }
+
+    #[inline]
+    pub(crate) fn orient(&self, ids: [u32; 4]) -> Ordering {
+        let [a, b, c, d] = ids;
+        let p = self.p;
+        let (det, [x, y, z]) =
+            volume_terms([p[a as usize], p[b as usize], p[c as usize], p[d as usize]]);
+        if det.abs() > self.volume_limit || det.abs() > volume_error(span(x), span(y), span(z)) {
+            return det.total_cmp(&0.0);
+        }
+        recover_volume(p, ids)
+    }
+
+    // A negative result puts q below the lifted plane of a positive tetrahedron.
+    // Ordinary mode eliminates weight loads and arithmetic at compile time.
+    #[inline]
+    pub(crate) fn power(&self, ids: [u32; 5]) -> Ordering {
+        let p = self.p;
+        let weights = self.w;
+        let [a, b, c, d, q] = ids;
+        let diff = |i: u32| sub(p[i as usize], p[a as usize]);
+        let (x, y, z, v) = (diff(b), diff(c), diff(d), diff(q));
+        let delta = |i: usize| weights[a as usize] - weights[ids[i] as usize];
+        let h = |u, i: usize| {
+            if WEIGHTED {
+                dot(u, u) + delta(i)
+            } else {
+                dot(u, u)
+            }
+        };
+        let yz = cross(y, z);
+        let det = dot(x, yz) * h(v, 4)
+            - dot(v, yz) * h(x, 1)
+            - dot(v, cross(z, x)) * h(y, 2)
+            - dot(v, cross(x, y)) * h(z, 3);
+        // The mesh limit can be loose for widely separated clusters.
+        // Keep the local filter before falling back to integer arithmetic.
+        if det.abs() > self.power_limit {
+            return det.total_cmp(&0.0);
+        }
+        let m = max_magnitude(
+            max_magnitude(span(x), span(y)),
+            max_magnitude(span(z), span(v)),
         );
+        let width = if WEIGHTED {
+            let magnitude = |i: usize| delta(i).abs();
+            max_magnitude(
+                max_magnitude(magnitude(1), magnitude(2)),
+                max_magnitude(magnitude(3), magnitude(4)),
+            )
+        } else {
+            0.
+        };
+        let bound = power_bound(m, width);
+        if det.abs() > bound {
+            return det.total_cmp(&0.0);
+        }
+        recover_power::<WEIGHTED>(p, weights, ids)
     }
-    let bound = (512.0 * f64::EPSILON) * m * m * m * height;
-    if det.abs() > bound {
-        return det.total_cmp(&0.0);
-    }
-    recover_power::<WEIGHTED>(p, weights, ids)
 }
 
 // Gather the original bits for exact evaluation only when the filter
@@ -210,10 +298,96 @@ mod tests {
             let weights = ids.map(|i| w[i as usize]);
             let [a, b, c, d, _] = ids;
             let [x, y, z, v, _] = points;
-            assert_eq!(orient(&p, [a, b, c, d]), sign(exact_volume([x, y, z, v])));
-            assert_eq!(power::<false>(&p, &[], ids), exact_power(points, [0.; 5]));
-            assert_eq!(power::<true>(&p, &w, ids), exact_power(points, weights));
+            let expected = sign(exact_volume([x, y, z, v]));
+            assert_eq!(orient(&p, [a, b, c, d]), expected);
+            assert_eq!(
+                Filters::<false>::new(&p, &[]).orient([a, b, c, d]),
+                expected
+            );
+            assert_eq!(
+                Filters::<false>::new(&p, &[]).power(ids),
+                exact_power(points, [0.; 5])
+            );
+            assert_eq!(
+                Filters::<true>::new(&p, &w).power(ids),
+                exact_power(points, weights)
+            );
             ids.rotate_left(1);
+        }
+    }
+
+    #[test]
+    fn mesh_limits_dominate_local_bounds_even_at_the_range_endpoints() {
+        let tiny = 2f64.powi(-100);
+        let huge = 2f64.powi(100);
+        for scale in [tiny, 1., huge] {
+            let p = [
+                [0., -0., scale],
+                [scale, 0., 0.],
+                [-scale, scale, 0.],
+                [0., -scale, 0.],
+                [0., 0., -scale],
+            ];
+            let w = [-scale, scale, 0., -0., scale];
+            let plain = Filters::<false>::new(&p, &[]);
+            let weighted = Filters::<true>::new(&p, &w);
+            let width = 2. * scale;
+            assert_eq!(weighted.volume_limit, volume_error(width, width, width));
+            assert_eq!(plain.volume_limit, weighted.volume_limit);
+            assert_eq!(weighted.power_limit, power_bound(width, width));
+            assert_eq!(plain.power_limit, power_bound(width, 0.));
+            assert!(weighted.power_limit.is_normal() && plain.power_limit.is_normal());
+            let mut ids = [0, 1, 2, 3, 4];
+            for _ in 0..5 {
+                let [a, b, c, d, _] = ids;
+                let pts = ids.map(|i| p[i as usize]);
+                let [x, y, z, v, _] = pts;
+                assert!(volume_bound([x, y, z, v]).1 <= weighted.volume_limit);
+                let m = pts.iter().map(|&u| span(sub(u, x))).fold(0., f64::max);
+                let dw = w
+                    .iter()
+                    .map(|t| (t - w[a as usize]).abs())
+                    .fold(0., f64::max);
+                assert!(power_bound(m, dw) <= weighted.power_limit);
+                assert!(power_bound(m, 0.) <= plain.power_limit);
+                assert_eq!(
+                    weighted.orient([a, b, c, d]),
+                    sign(exact_volume([x, y, z, v]))
+                );
+                assert_eq!(
+                    weighted.power(ids),
+                    exact_power(pts, ids.map(|i| w[i as usize]))
+                );
+                assert_eq!(plain.power(ids), exact_power(pts, [0.; 5]));
+                ids.rotate_left(1);
+            }
+        }
+    }
+
+    #[test]
+    fn tight_and_loose_mesh_limits_give_the_same_signs() {
+        // A distant unused site forces the local checks on the same tuples.
+        let huge = 2f64.powi(100);
+        let cut = 64. * f64::EPSILON;
+        for x in [cut.next_down(), cut, cut.next_up(), -cut, 0.] {
+            let p = [
+                [0.; 3],
+                [1., 0., 0.],
+                [0., 1., 0.],
+                [0., 0., x],
+                [1.; 3],
+                [huge; 3],
+            ];
+            let w = [0., 0., 0., 0., -x, huge];
+            for n in [5, 6] {
+                let f = Filters::<true>::new(&p[..n], &w[..n]);
+                let sign = sign(exact_volume([p[0], p[1], p[2], p[3]]));
+                assert_eq!(f.orient([0, 1, 2, 3]), sign);
+                assert_eq!(
+                    f.power([0, 1, 2, 3, 4]),
+                    exact_power([p[0], p[1], p[2], p[3], p[4]], [0., 0., 0., 0., -x])
+                );
+            }
         }
     }
 
@@ -226,10 +400,13 @@ mod tests {
         almost[3][2] = 1.0f64.next_up();
         assert_eq!(orient(&almost, [0, 1, 2, 3]), Greater);
         let cube = [[0.; 3], [1., 0., 0.], [0., 1., 0.], [0., 0., 1.], [1.; 3]];
-        assert_eq!(power::<false>(&cube, &[], [0, 1, 2, 3, 4]), Equal);
+        assert_eq!(
+            Filters::<false>::new(&cube, &[]).power([0, 1, 2, 3, 4]),
+            Equal
+        );
         for (w, sign) in [(2f64.powi(-100), Less), (-2f64.powi(-100), Greater)] {
             assert_eq!(
-                power::<true>(&cube, &[0., 0., 0., 0., w], [0, 1, 2, 3, 4]),
+                Filters::<true>::new(&cube, &[0., 0., 0., 0., w]).power([0, 1, 2, 3, 4]),
                 sign
             );
         }

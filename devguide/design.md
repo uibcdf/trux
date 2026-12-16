@@ -228,9 +228,8 @@ accept an empty weight slice and use zero weights in recovery.
 For the error bounds, each magnitude is an absolute difference of
 validated inputs, at most 2¹⁰¹. Absolute value maps both zeros to +0.
 A pairwise comparison therefore returns the same bits as `f64::max`.
-The reduction groups independent maxima in pairs. Products, sums,
-acceptance thresholds and the exact predicates retain their previous
-definitions. See the [paired CPU measurements](predicate_results.md).
+The local reduction groups independent maxima in pairs. See the
+[indexed predicate measurements](predicate_results.md).
 
 Assume ordinary round-to-nearest operations without reassociation or
 fast-math. Let `u = 2⁻⁵³` and `ε = 2u`. Relative to vertex `a`, write
@@ -253,6 +252,37 @@ by `γₖ = ku/(1−ku)` gives leading coefficients below `61u` and `577u`.
 Allowing for the rounding of the bounds themselves, the implemented
 thresholds are `64ε ‖x‖∞ ‖y‖∞ ‖z‖∞` and `512ε m³ H`. These thresholds
 choose arithmetic precision. They do not define geometric equality.
+
+### Mesh-wide bounds
+
+Each constructor computes two upper bounds before selecting the seed.
+Let `M` be the largest of the three coordinate ranges and `D*` the
+range of the weights, or zero for ordinary input. Compute each range
+by subtracting the minimum from the maximum in binary64. Every signed
+difference has absolute value at most the corresponding range, even
+after rounding. This follows from monotone subtraction with respect
+to the first operand and symmetry of round-to-nearest about zero.
+In particular this uses the same translated coordinates as the local
+filter, including when the coordinates have a large common offset.
+
+Apply the same error formulas with `M` in place of each coordinate
+span and `D*` in place of the local weight difference. Multiplication
+and addition are monotone on these finite nonnegative operands. Using
+the same evaluation order gives thresholds at least as large as the
+local ones, including their rounding. Thus a strict pass against a
+mesh threshold would also pass the original filter with the same sign.
+On equality or a smaller magnitude, apply the local filter and retain
+integer recovery if that filter is also inconclusive. The local tests
+reuse the determinant and translated vectors. This avoids a second
+determinant evaluation when a distant site makes both limits loose.
+
+The immutable slices and their limits stay together for the common
+prefix, local workers, deferred insertions and block verification.
+No worker needs a separate scan. Queries supplied later to a locator
+can lie outside this box and keep the local test. Symbolic cofactors
+also keep that test. See the [mesh filter measurements](filter_results.md).
+
+### Exact recovery
 
 Nonzero input magnitudes must lie between 2⁻¹⁰⁰ and 2¹⁰⁰. Within that
 range positions are multiples of 2⁻¹⁵². Degree-five expressions stay

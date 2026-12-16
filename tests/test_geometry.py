@@ -127,6 +127,35 @@ def test_integer_oracle_hidden_seed_and_reordered_atoms(offset):
         )
 
 
+@pytest.mark.parametrize("weighted", [False, True])
+def test_mesh_limits_with_distant_site_against_integer_oracle(weighted):
+    # The last site makes the mesh bounds very loose within the cluster.
+    # Preserve every bit of the inputs in the independent lifted determinant.
+    points = [
+        [1, 1, 1],
+        [0, 0, 0],
+        [8, 0, 0],
+        [0, 7, 0],
+        [0, 0, 6],
+        [5, 1, 1],
+        [2, 4, 3],
+        [3, 2, 6],
+        [2**80, 2**79, -(2**78)],
+    ]
+    weights = [-100, 4, 1, 6, 2, -3, 1, 5, 2**100] if weighted else [0] * len(points)
+    expected = list(lower_facets(points, weights))
+    assert any(8 not in cell for cell in expected)
+    mesh = trx.triangulate(
+        np.array(points, dtype=float),
+        weights=np.array(weights, dtype=float) if weighted else None,
+    )
+    np.testing.assert_array_equal(canonical(mesh.simplices), expected)
+    if weighted:
+        np.testing.assert_array_equal(
+            mesh.hidden, np.setdiff1d(np.arange(len(points)), expected)
+        )
+
+
 def test_coplanar_hull_insertion_and_single_tetrahedron():
     for p in [
         CORNERS,

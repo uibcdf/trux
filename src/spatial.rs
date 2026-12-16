@@ -136,9 +136,9 @@ impl Mesh {
         // tail. Growth and the hard cell limit are checked separately.
         let capacity = 7 * (ids.len().div_ceil(2) + ids.len().div_ceil(2 * workers));
         let mut peers: Vec<_> = (1..workers)
-            .map(|_| Self::empty(sites.p.len(), capacity))
+            .map(|_| Self::empty(sites.filters.points().len(), capacity))
             .collect();
-        let mut owners = vec![0u8; sites.p.len()];
+        let mut owners = vec![0u8; sites.filters.points().len()];
         for (i, &id) in ids.iter().enumerate() {
             // Ranges start at floor(k*n/workers), in the same order as split().
             owners[id as usize] = (((i + 1) * workers - 1) / ids.len()) as u8;
@@ -340,11 +340,7 @@ mod tests {
         // must return its own deferred sites, even if it goes first.
         let plans = [vec![4], vec![], vec![6], vec![5]];
         let owners = [1, 1, 1, 1, 0, 3, 2];
-        let sites = Sites::<false> {
-            p: &p,
-            w: &[],
-            ties: None,
-        };
+        let sites = Sites::<false>::new(&p, &[], None);
         let pool = rayon::ThreadPoolBuilder::new()
             .num_threads(1)
             .build()
@@ -421,11 +417,7 @@ mod tests {
         ];
         let mut base = build::<false, false, false>(&p[..4], &[], false, None).unwrap();
         base.local = super::super::LocalEdges::new(p.len());
-        let sites = Sites::<false> {
-            p: &p,
-            w: &[],
-            ties: None,
-        };
+        let sites = Sites::<false>::new(&p, &[], None);
         // Own the finite seed, but none of its exterior neighbors.
         let before = base.cells.clone();
         let assignment = [0, 1, 1, 1, 1];
@@ -455,11 +447,7 @@ mod tests {
             [2., 1., 1.],
         ];
         let weights = [0., 0., 0., 0., 0., -100.];
-        let sites = Sites::<true> {
-            p: &p,
-            w: &weights,
-            ties: None,
-        };
+        let sites = Sites::<true>::new(&p, &weights, None);
         let pool = rayon::ThreadPoolBuilder::new()
             .num_threads(1)
             .build()

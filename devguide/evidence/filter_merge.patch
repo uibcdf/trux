@@ -1,0 +1,47 @@
+--- a/src/spatial.rs
++++ b/src/spatial.rs
+@@ -187,8 +187,9 @@
+         let (assignment, ()) = rayon::join(
+             || {
+                 self.cells
+-                    .iter()
++                    .par_iter()
+                     .zip(&self.marks)
++                    .with_min_len(4096)
+                     .map(|(tet, mark)| {
+                         if mark & REMOVED == 0 {
+                             owner(tet, owners)
+@@ -278,16 +279,25 @@
+             tet.links = tet.links.map(|v| v + u32::from(v >= split) * (4 * delta));
+             tet
+         };
+-        for (id, &region) in assignment.iter().enumerate() {
+-            if region != 0 && region != u8::MAX {
+-                let i = region as usize - 1;
+-                self.cells[id] = relocate(peers[i].cells[id], offsets[i]);
+-            }
+-        }
++        self.cells[..prefix]
++            .par_iter_mut()
++            .zip(assignment)
++            .with_min_len(4096)
++            .enumerate()
++            .for_each(|(id, (tet, &region))| {
++                if region != 0 && region != u8::MAX {
++                    let i = region as usize - 1;
++                    *tet = relocate(peers[i].cells[id], offsets[i]);
++                }
++            });
+         self.cells.reserve(end - self.cells.len());
+         for (peer, delta) in peers.iter().zip(offsets) {
+-            self.cells
+-                .extend(peer.cells[prefix..].iter().map(|&tet| relocate(tet, delta)));
++            self.cells.par_extend(
++                peer.cells[prefix..]
++                    .par_iter()
++                    .with_min_len(4096)
++                    .map(|&tet| relocate(tet, delta)),
++            );
+             self.free.extend(
+                 peer.free
+                     .iter()

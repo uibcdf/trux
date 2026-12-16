@@ -27,6 +27,7 @@ with their consumers.
 
 | Where to start | What it covers |
 | --- | --- |
+| [Mesh-wide bounds](filter_results.md) | Conservative orientation and power filters, retry costs and complete CPU comparisons |
 | [Insertion costs](insertion_results.md) | Deferred work, local rank assignment, power signs and matched timings across CPU schedules |
 | [Directed links](links_results.md) | Cavity assembly, full CPU timings and the boundary ordering experiment |
 | [Exact ties and diagnostics](ties.md) | Strict witnesses, symbolic subdivision, independent checks and repeated-frame probe |
@@ -44,6 +45,9 @@ with their consumers.
 | [Evaluation](evaluation.md) | Executable tests, benchmarks, reproducibility and independent controls |
 | [Measurements](results.md) | First single-core evidence and what can be inferred from it |
 
+For the insertion study, use
+`b79315c4c80df09e25b3921123e976547e9fbcae`
+as shown in [the filter study](filter_results.md#reproduction).
 For the directed-link study and earlier reports, start from
 [the frozen source](https://git.uibcdf.org/MolI/tetrarex/src/commit/d3a2ea11f91469c58c4dd87c29cf0f2a5f9ad766).
 The [reproduction instructions](insertion_results.md#reproduction)

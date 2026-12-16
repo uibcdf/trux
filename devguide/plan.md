@@ -109,10 +109,11 @@ votes. The [predicate study](predicate_results.md) separates partition,
 walk, merge and worker timings and measures indexed filters on the same
 schedules. The [dispatch study](dispatch_results.md) measures visits,
 conflict tests and worker placement. It uses previous local completions
-to prioritize independent work. Next, separate the costs of serial
-boundary replay and final reciprocal checks on large weighted meshes.
-Preserve exact recovery and measure the aggregate CPU cost of any
-additional parallelism.
+to prioritize independent work. The [mesh filter study](filter_results.md)
+measures serial boundary replay with unchanged retry counts. Next,
+isolate final reciprocal checks from row emission on large weighted
+meshes. Preserve all link checks and exact recovery and measure the
+aggregate CPU cost of any additional parallelism.
 Retain independent CPU, GPU and hybrid evaluations.
 
 | Mode | First experiment | Evidence required to keep it |
