@@ -6,7 +6,7 @@ import json
 from pathlib import Path
 
 import numpy as np
-import tetrarex as trx
+import trux as trx
 
 from benchmarks.device.audit_faces import checked, cpu, device, digest, gpu
 from benchmarks.device.verify import lifted_sign

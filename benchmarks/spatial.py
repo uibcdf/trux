@@ -10,7 +10,7 @@ from statistics import median
 from time import perf_counter_ns, process_time_ns
 
 import numpy as np
-import tetrarex as trx
+import trux as trx
 from compare_outputs import load_baseline
 from profiles import buffers
 from topology import canonical, digest, verify
@@ -121,9 +121,7 @@ def measure(packet, profile, old, cpus, peak):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("packet", type=Path)
-    parser.add_argument(
-        "--baseline", type=Path, help="previous tetrarex package directory"
-    )
+    parser.add_argument("--baseline", type=Path, help="previous trux package directory")
     parser.add_argument("--profiles", choices=PROFILES, nargs="+", default=["regular"])
     parser.add_argument("--peak", choices=tuple(ROUTES))
     args = parser.parse_args()

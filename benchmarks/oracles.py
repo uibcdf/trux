@@ -5,7 +5,7 @@ import json
 from pathlib import Path
 
 import numpy as np
-import tetrarex as trx
+import trux as trx
 from scipy.spatial import ConvexHull, Delaunay
 from topology import canonical, digest
 

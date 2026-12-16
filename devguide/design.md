@@ -33,7 +33,7 @@ scale. For the two named wrappers, Python callers must prepare **nm** for the or
 PyUnitWizard's `get_value` with an explicit `to_unit` of `"nm"`,
 `"angstrom"` or `"angstrom**2"` as appropriate before constructing
 contiguous buffers. No inference, rescaling or unit policy change occurs
-inside TetraRex. All outputs are dimensionless. TopoMT and OpenCASTp own
+inside T-Rux. All outputs are dimensionless. TopoMT and OpenCASTp own
 their input selection, frame identity, quantity checks, atom maps, radius
 models, interpretation and recovery.
 

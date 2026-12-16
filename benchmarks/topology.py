@@ -10,7 +10,7 @@ from time import perf_counter_ns
 
 import numpy as np
 import scipy
-import tetrarex as trx
+import trux as trx
 from scipy.spatial import Delaunay
 
 LOCAL_FACES = np.array([[1, 2, 3], [0, 2, 3], [0, 1, 3], [0, 1, 2]])
@@ -129,7 +129,7 @@ def main():
     if args.rounds < 1:
         ap.error("rounds must be positive")
     points = points_from(args)
-    methods = {"qhull": reference, "tetrarex": candidate}
+    methods = {"qhull": reference, "trux": candidate}
     hashes = {}
     checks = set()
     samples = {name: [] for name in methods}

@@ -1,4 +1,4 @@
-//! Benchmark-only verification of trusted TetraRex connectivity.
+//! Benchmark-only verification of trusted T-Rux connectivity.
 //! Compiled in a disposable PyO3 build under the predicates module.
 use super::{Filters, recover_power};
 use crate::Point;

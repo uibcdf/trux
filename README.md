@@ -1,12 +1,17 @@
-# TetraRex
+# T-Rux
 
-<img src="devguide/trusty.png" width="200" alt="Trusty, the TetraRex mascot">
+<img src="devguide/trusty.png" width="200" alt="Trusty, the T-Rux mascot">
 
-TetraRex builds ordinary and weighted 3D Delaunay meshes in Rust. This
+T-Rux builds ordinary and weighted 3D Delaunay meshes in Rust. This
 private development version has a NumPy interface and runs on CPU.
 Its first design target is the connectivity required by TopoMT's DFND
 graph. It also supplies canonical weighted tetrahedra for OpenCASTp and reusable
 3D point location for interpolation experiments.
+
+The project was previously called TetraRex. Use `import trux as trx`
+in Python and `t_rux` in Rust with the Cargo package `t-rux`.
+The [migration notes](devguide/README.md#project-name) cover previous
+builds and recorded results.
 
 ## Local development
 
@@ -41,7 +46,7 @@ stable during the call.
 
 ```python
 import numpy as np
-import tetrarex as trx
+import trux as trx
 
 points = np.random.default_rng(42).normal(size=(200, 3))
 cells = trx.triangulate(points).simplices
@@ -86,7 +91,7 @@ output selection. The call returns in input order.
 
 ```python
 import numpy as np
-import tetrarex as trx
+import trux as trx
 
 rng = np.random.default_rng(70)
 first = rng.normal(size=(200, 3))
@@ -107,7 +112,7 @@ See [time and memory per pair](devguide/pair_results.md).
 
 ```python
 import numpy as np
-import tetrarex as trx
+import trux as trx
 
 centers_nm = np.array(
     [
@@ -147,7 +152,7 @@ Delaunay you can explicitly choose a coordinated symbolic subdivision.
 from itertools import product
 
 import numpy as np
-import tetrarex as trx
+import trux as trx
 
 cube = np.array(list(product((-1.0, 1.0), repeat=3)))
 assert trx.supports_site_count(len(cube))

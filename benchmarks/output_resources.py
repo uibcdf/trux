@@ -8,7 +8,7 @@ from pathlib import Path
 from time import process_time_ns
 
 import numpy as np
-import tetrarex as trx
+import trux as trx
 
 
 def main():

@@ -1,5 +1,5 @@
 [package]
-name = "tetrarex"
+name = "t-rux"
 version = "0.1.0-dev.0"
 edition = "2024"
 rust-version = "1.88"

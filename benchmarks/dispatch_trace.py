@@ -7,7 +7,7 @@ from pathlib import Path
 
 
 def probe(packets):
-    import tetrarex as trx
+    import trux as trx
     from spatial import identify
     from two_cpu import digest, read
 

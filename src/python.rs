@@ -134,7 +134,7 @@ type Selected<'py> = (
     Option<PyLocator>,
 );
 
-#[pyclass(frozen, name = "Locator", module = "tetrarex._native")]
+#[pyclass(frozen, name = "Locator", module = "trux._native")]
 struct PyLocator(Locator);
 
 #[pymethods]

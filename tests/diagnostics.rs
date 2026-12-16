@@ -1,4 +1,4 @@
-use tetrarex::{Error, Execution, Outputs, supports_site_count, triangulate, triangulate_symbolic};
+use t_rux::{Error, Execution, Outputs, supports_site_count, triangulate, triangulate_symbolic};
 
 #[test]
 fn category_contract() {

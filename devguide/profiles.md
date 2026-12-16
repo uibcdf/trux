@@ -1,6 +1,6 @@
 # Output profiles and the NumPy boundary
 
-The [Python entry point](../python/tetrarex/__init__.py) takes one array
+The [Python entry point](../python/trux/__init__.py) takes one array
 for ordinary 3D Delaunay. Only regular geometry needs a second array.
 Geometry, requested outputs and CPU thread count are independent choices.
 Profiles are conveniences for common combinations. There is no consumer
@@ -8,7 +8,7 @@ dispatch in the [Rust core](../src/request.rs).
 
 ## Requests
 
-Use `import tetrarex as trx` in Python. For example, `trx.triangulate(p)`
+Use `import trux as trx` in Python. For example, `trx.triangulate(p)`
 builds the ordinary mesh from prepared coordinates.
 
 | Request | What is built for the caller |

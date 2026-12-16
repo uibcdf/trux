@@ -1,14 +1,14 @@
 # Reproducing the power determinant tests
 
 See the [results](../../devguide/cofactor_results.md). Run from the
-TetraRex root with Bash on Linux. Choose authorized cores and a free
+T-Rux root with Bash on Linux. Choose authorized cores and a free
 device before running anything expensive on a shared host. The reference
 used the OpenCASTp process monitor with physical cores on one socket.
 
 ## Stored measurements
 
 ```bash
-sha256sum --quiet -c devguide/evidence/flood.sha256
+sha256sum --quiet -c devguide/evidence/trux.sha256
 python benchmarks/cofactors.py devguide/evidence/cofactor_{first,second}.jsonl \
     --device devguide/evidence/cofactor_paired.jsonl
 ```
@@ -16,6 +16,9 @@ python benchmarks/cofactors.py devguide/evidence/cofactor_{first,second}.jsonl \
 ## CPU builds and paired runs
 
 Follow the [evaluation environment](../../devguide/evaluation.md).
+For the recorded comparison use [the original revision](https://git.uibcdf.org/MolI/trux/src/commit/ffc02c2092501f17d1659197ca7e8bf12384e9bf)
+and its commands. The following comparison uses the current package
+against the historical baseline.
 Use separate source trees and Cargo targets for all variants. Start
 with a new directory. These are the original core masks.
 
@@ -27,7 +30,7 @@ export CARGO_INCREMENTAL=0 CARGO_BUILD_JOBS=2 PYTHONDONTWRITEBYTECODE=1
 export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1
 export NUMEXPR_NUM_THREADS=1 RAYON_NUM_THREADS=1
 for variant in original stage; do
-    mkdir -p "$work/$variant" "$work/$variant-lib/tetrarex"
+    mkdir "$work/$variant"
 done
 git archive "$prior" | tar -x -C "$work/original"
 cp -R Cargo.toml Cargo.lock src python "$work/stage/"
@@ -35,12 +38,19 @@ for variant in original stage; do
     (
         cd "$work/$variant"
         export CARGO_TARGET_DIR="$work/$variant-target"
-        lib="$work/$variant-lib/tetrarex"
+        package=trux
+        crate=t_rux
+        if test "$variant" = original; then
+            package=tetrarex
+            crate=tetrarex
+        fi
+        lib="$work/$variant-lib/$package"
+        mkdir -p "$lib"
         sha256sum src/*.rs
         taskset -c 10,11 cargo build --locked --offline --release --features python
-        native=$(find "$CARGO_TARGET_DIR" -path '*/release/libtetrarex.so' -type f)
+        native=$(find "$CARGO_TARGET_DIR" -path "*/release/lib${crate}.so" -type f)
         cp "$native" "$lib/_native.so"
-        cp python/tetrarex/*.py "$lib/"
+        cp "python/$package/"*.py "$lib/"
         sha256sum "$lib/"*
     )
 done

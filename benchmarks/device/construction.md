@@ -16,7 +16,7 @@ work=$(mktemp -d)
 export CARGO_INCREMENTAL=0 PYTHONDONTWRITEBYTECODE=1
 export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1
 export NUMEXPR_NUM_THREADS=1 RAYON_NUM_THREADS=1
-sha256sum --quiet -c devguide/evidence/flood.sha256
+sha256sum --quiet -c devguide/evidence/trux.sha256
 shared=/fast_data_2/MolI/opencastp/local_data
 chains="$shared/columnar-natural-recovery-2026-12-07"
 inputs="$shared/whole-analysis-restored-2026-12-03/inputs"
@@ -34,12 +34,12 @@ build_variant() (
     export PYTHONPATH="$work/$1-lib"
     sha256sum src/*.rs
     nice -n 10 taskset -c 10,11 cargo build --offline --locked --release --features python -j2
-    native=$(find "$CARGO_TARGET_DIR" -path '*/release/libtetrarex.so')
-    mkdir -p "$PYTHONPATH/tetrarex"
-    cp "$native" "$PYTHONPATH/tetrarex/_native.so"
-    cp python/tetrarex/*.py "$PYTHONPATH/tetrarex/"
-    sha256sum "$PYTHONPATH/tetrarex/"*
-    python -c 'import tetrarex as trx; print(trx._native.__file__)'
+    native=$(find "$CARGO_TARGET_DIR" -path '*/release/libt_rux.so')
+    mkdir -p "$PYTHONPATH/trux"
+    cp "$native" "$PYTHONPATH/trux/_native.so"
+    cp python/trux/*.py "$PYTHONPATH/trux/"
+    sha256sum "$PYTHONPATH/trux/"*
+    python -c 'import trux as trx; print(trx._native.__file__)'
 )
 build_variant original
 build_variant mixed
@@ -52,7 +52,7 @@ four python benchmarks/oracles.py --seeds 360 --two-cpu --spatial 2 4 \
     --case QN "$qn" --case 5CNA "$cna" --case 2HGR "$inputs/2hgr-input.npz" \
     --case IH "$chains/8glv-IH-input.npz"
 for packet in "$cna" "$qn"; do
-    options=("$packet" --baseline "$work/original-lib/tetrarex" --rounds 8 --identical)
+    options=("$packet" --baseline "$work/original-lib/trux" --rounds 8 --identical)
     four python benchmarks/regions.py "${options[@]}" --profiles connectivity regular --threads 1 2 4
     for engine in cpu_dual cpu; do
         four python benchmarks/regions.py "${options[@]}" --profiles regular --threads 2 --execution "$engine"

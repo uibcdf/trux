@@ -7,7 +7,7 @@ from pathlib import Path
 from statistics import median
 from time import perf_counter_ns, process_time_ns
 
-import tetrarex as trx
+import trux as trx
 from compare_outputs import load_baseline
 from profiles import buffers
 from spatial import PROFILES, check, identify

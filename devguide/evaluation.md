@@ -16,7 +16,8 @@ export CARGO_TARGET_DIR="$work/cargo" CARGO_BUILD_JOBS=2
 export OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
 export RAYON_NUM_THREADS=1 NUMEXPR_NUM_THREADS=1
 export RUFF_CACHE_DIR="$work/ruff" PYTHONDONTWRITEBYTECODE=1
-sha256sum Cargo.toml Cargo.lock src/*.rs python/tetrarex/*.py
+sha256sum --quiet -c devguide/evidence/trux.sha256
+sha256sum Cargo.toml Cargo.lock src/*.rs python/trux/*.py
 cargo fmt --check
 cargo clippy --features python --lib --locked -- -D warnings
 cargo clippy --tests --locked -- -D warnings
@@ -26,14 +27,13 @@ ruff format --check .
 CARGO_TARGET_DIR="$work/receiver-target" python -m pip install \
   --no-deps --no-build-isolation --target "$work/receiver" .
 export PYTHONPATH="$work/receiver"
-python -c 'import tetrarex as trx; print(trx._native.__file__)'
-sha256sum "$work"/receiver/tetrarex/*so
+python -c 'import trux as trx; print(trx._native.__file__)'
+sha256sum "$work"/receiver/trux/*so
 python -m pytest --receptor=llm -o cache_dir="$work/pytest" tests/test_geometry.py tests/test_profiles.py
 ```
 
-For source iteration the measured path used `cargo build --locked
---release --features python` and paired the resulting `libtetrarex.so`
-as `tetrarex/_native.so` with `python/tetrarex/__init__.py` in a
+For source iteration use `cargo build --locked --release --features python`
+and place the resulting `libt_rux.so` at `trux/_native.so` with `python/trux/__init__.py` in a
 scratch import directory. Set `PYTHONPATH` to its parent in place of
 the installed receiver. Use the correct target triple directory when
 the toolchain supplies a default target. Remove disposable builds,
@@ -87,7 +87,7 @@ for packet in "$a" "$b"; do
 done
 ```
 
-- Raw includes oriented simplices and neighbors. TetraRex also fills
+- Raw includes oriented simplices and neighbors. T-Rux also fills
   reciprocal slots internally. The other levels request reciprocal slots
   and one or both unique tables. NumPy builds the reference tables by
   sorting keys, calling `unique` and reindexing by first occurrence.

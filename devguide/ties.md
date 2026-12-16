@@ -1,6 +1,6 @@
 # Ordinary Delaunay ties and mesh diagnostics
 
-**15 December 2026 · [TetraRex #1](https://git.uibcdf.org/MolI/tetrarex/issues/1)**
+**15 December 2026 · [T-Rux #1](https://git.uibcdf.org/MolI/trux/issues/1)**
 
 The default still rejects a tested exact power tie. All 68 accepted
 TopoMT controls kept their SciPy cell supports. The other nine now have
@@ -11,7 +11,7 @@ The consumer owns the fallback decision.
 
 ## Strict diagnostics
 
-Use `import tetrarex as trx`. For example, on prepared nm coordinates
+Use `import trux as trx` with the [current package](README.md#project-name). For example, on prepared nm coordinates
 with a local-to-global site map `atoms`, a caller can record a failure
 without parsing a message or changing the input.
 

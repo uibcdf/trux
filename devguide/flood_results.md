@@ -100,6 +100,10 @@ prepared packet digest matched. No consumer changes were required.
 
 ## Reproduction
 
+Use the [pre-rename revision](https://git.uibcdf.org/MolI/trux/src/commit/41513df5c14e5adc81cb6192d80c263df68bd6cf)
+for this entire section, including the linked build commands.
+Its source, manifest and test binaries use the historical name.
+
 The prior build and [power determinant manifest](evidence/cofactor.sha256)
 belong to `ffc02c2092501f17d1659197ca7e8bf12384e9bf`. The recorded
 source builds used Python 3.14.10 and Rust 1.100.0. The native digests

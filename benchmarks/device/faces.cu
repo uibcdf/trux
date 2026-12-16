@@ -1,6 +1,6 @@
 // Standalone benchmark. One verified GPU per process. Reuse capacity
 // across inputs, refreshing every active element on each call.
-// The caller supplies validated TetraRex cells with reciprocal neighbors.
+// The caller supplies validated T-Rux cells with reciprocal neighbors.
 #include <cuda_runtime.h>
 #include <cstring>
 

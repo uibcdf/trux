@@ -11,7 +11,7 @@ from time import perf_counter_ns as now
 from time import process_time_ns
 
 import numpy as np
-import tetrarex as trx
+import trux as trx
 
 from benchmarks.device.verify import lifted_sign
 

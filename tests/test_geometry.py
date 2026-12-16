@@ -5,7 +5,7 @@ from itertools import combinations, product
 
 import numpy as np
 import pytest
-import tetrarex as trx
+import trux as trx
 from scipy.spatial import ConvexHull, Delaunay
 
 CORNERS = np.array([[0.0, 0, 0], [6.0, 0, 0], [0.0, 6, 0], [0.0, 0, 6]])
@@ -323,8 +323,11 @@ def test_strict_power_witness(call):
 
 
 def test_structured_diagnostics_and_limits():
+    assert trx.__name__ == "trux"
+    assert trx._native.__name__ == "trux._native"
+    assert trx._native.Locator.__module__ == trx._native.__name__
     info = trx.provider_info()
-    assert info.provider == "tetrarex" and info.version == trx.__version__
+    assert info.provider == "trux" and info.version == trx.__version__
     assert len(info.native_sha256) == 64
     assert info.limits.max_sites == 40000
     assert [trx.supports_site_count(i) for i in (3, 4, np.int64(40000), 40001)] == [

@@ -1,4 +1,4 @@
-"""Compare the two keys from the TopoMT replay across two TetraRex builds."""
+"""Compare the two keys from the TopoMT replay across two T-Rux builds."""
 
 import argparse
 import json
@@ -6,7 +6,7 @@ from hashlib import sha256
 from pathlib import Path
 
 import numpy as np
-import tetrarex as trx
+import trux as trx
 from compare_outputs import load_baseline
 from profiles import buffers
 from ties import PACKET

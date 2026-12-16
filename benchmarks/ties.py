@@ -1,4 +1,4 @@
-"""Replay the prepared ordinary controls from TetraRex issue 1 (four CPUs)."""
+"""Replay the prepared ordinary controls from T-Rux issue 1 (four CPUs)."""
 
 import argparse
 import json
@@ -9,7 +9,7 @@ from math import gcd
 
 import numpy as np
 import scipy
-import tetrarex as trx
+import trux as trx
 from scipy.spatial import Delaunay
 from topology import canonical, digest, verify
 

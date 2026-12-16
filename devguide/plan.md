@@ -41,7 +41,7 @@ decision on adoption. This work can proceed independently of TopoMT.
 On 15 December 2026 we deferred integration while TopoMT evaluates its
 scientific concepts. TopoMT remains a primary design target. Continue
 standalone tests and benchmarks of ordinary Delaunay, reciprocal slots,
-faces and edges in TetraRex. Treat the current DFND layout as a working
+faces and edges in T-Rux. Treat the current DFND layout as a working
 example that may change.
 
 Revisit the adapter when the TopoMT team has settled the relevant geometry,

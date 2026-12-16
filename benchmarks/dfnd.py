@@ -10,14 +10,14 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 import numpy as np
-import tetrarex as trx
 import topomt.delaunay_mesh as module
+import trux as trx
 from topomt.dfnd.graph import DelaunayFlowNetwork
 
 
 def build(points, radii, candidate):
     # Substitute only the ordinary triangulation call in this process.
-    # Bypass method credit symmetrically to avoid attributing TetraRex to Qhull.
+    # Bypass method credit symmetrically to avoid attributing T-Rux to Qhull.
     seen = []
 
     def receive(method, func, *args, **kwargs):
@@ -81,11 +81,11 @@ def main():
             np.ascontiguousarray(data[k][: args.sites], dtype=float)
             for k in ("points", "radii")
         )
-    times = {"qhull": [], "tetrarex": []}
+    times = {"qhull": [], "trux": []}
     expected = None
     for r in range(-1, args.rounds):
         for name in list(times) if r % 2 == 0 else list(reversed(times)):
-            graph, elapsed = build(points, radii, name == "tetrarex")
+            graph, elapsed = build(points, radii, name == "trux")
             result = normalized(graph)
             if expected is None:
                 expected = result

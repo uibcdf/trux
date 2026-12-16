@@ -11,11 +11,11 @@ from pathlib import Path
 from time import perf_counter_ns
 
 import numpy as np
-import tetrarex as trx
+import trux as trx
 from topology import digest, verify
 
 ROOT = Path(__file__).resolve().parents[1]
-MESH_SHA = "6419bf717070f9d7aad74c9d131ab493bae02e2572dbccd5d9956e32413f6b0d"
+MESH_SHA = "c0af02afb73f7a7a39fc016396f47c79b54d6a30fcaf58e8ea2b7d29a79188c5"
 
 
 def sha(path):
@@ -69,7 +69,7 @@ def build(directory):
             Path(f)
             for row in map(json.loads, proc.stdout.splitlines())
             if row.get("reason") == "compiler-artifact"
-            and row["target"]["name"] == "tetrarex"
+            and row["target"]["name"] == "t_rux"
             for f in row["filenames"]
             if f.endswith(".so")
         ]

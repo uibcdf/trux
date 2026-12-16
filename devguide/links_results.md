@@ -99,7 +99,7 @@ timings use the unchanged insertion schedule.
 ## TopoMT receiving control
 
 The [TopoMT experiment](https://git.uibcdf.org/MolI/topomt/src/commit/ed2c062cbdefba1988612a0c31bad954de2ac0de/devguide/DFND/tetrarex_symbolic_replay.md)
-used [the reference commit](https://git.uibcdf.org/MolI/tetrarex/src/commit/2886290cf693c70728250f48364abc4e24bf4e77).
+used [the reference commit](https://git.uibcdf.org/MolI/trux/src/commit/2886290cf693c70728250f48364abc4e24bf4e77).
 For each of the 77 inputs we [compared](../benchmarks/tie_keys.py) the
 old and new source extensions using both coordinate order and original
 selected indices as persistent keys. We repeated the nine tied cases

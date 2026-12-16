@@ -8,7 +8,7 @@ from statistics import median
 from time import perf_counter_ns, process_time_ns
 
 import numpy as np
-import tetrarex as trx
+import trux as trx
 from compare_outputs import load_baseline
 from spatial import ROUTES, identify
 from two_cpu import digest, read

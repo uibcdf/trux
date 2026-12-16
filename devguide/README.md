@@ -1,8 +1,32 @@
-# TetraRex developer guide
+# T-Rux developer guide
+
+## Project name
+
+On 16 December 2026 the TetraRex project became
+[T-Rux](https://git.uibcdf.org/MolI/trux). Trusty is still the mascot.
+The Forgejo repository retains its history and issue numbers.
+Update existing clones by replacing the final `tetrarex.git` in the
+origin URL with `trux.git`, keeping the same host and transport.
+
+- Rebuild the package and replace `import tetrarex as trx` with
+  `import trux as trx`. The Python distribution, module and provider
+  identifier are all `trux`. There is no compatibility module.
+- Use the Cargo package `t-rux` and the Rust crate path `t_rux`.
+  The compiled Python extension is `trux._native`.
+- Consumers comparing provider reports should keep the name and native
+  digest recorded by each build. The rename changes provider identity.
+  Numeric layouts, unit conventions, tie policies and profiles are unchanged.
+
+The [current source manifest](evidence/trux.sha256) covers this rename.
+For the [cavity study](flood_results.md) use the final
+[pre-rename commit](https://git.uibcdf.org/MolI/trux/src/commit/41513df5c14e5adc81cb6192d80c263df68bd6cf).
+Historical commands use the package, file names and manifests of the
+revision under test. Run those commands from the indicated revision
+in a separate tree. Existing measurement files keep their original keys.
 
 ## Purpose
 
-TetraRex is a small computational geometry library for repeated 3D
+T-Rux is a small computational geometry library for repeated 3D
 triangulations. It should minimize the time and memory needed to get
 **usable connectivity** into a scientific calculation. The first target is
 [TopoMT](https://git.uibcdf.org/MolI/topomt), especially DFND.
@@ -81,7 +105,7 @@ For the insertion study, use
 `b79315c4c80df09e25b3921123e976547e9fbcae`
 as shown in [the filter study](filter_results.md#reproduction).
 For the directed-link study and earlier reports, start from
-[the frozen source](https://git.uibcdf.org/MolI/tetrarex/src/commit/d3a2ea11f91469c58c4dd87c29cf0f2a5f9ad766).
+[the frozen source](https://git.uibcdf.org/MolI/trux/src/commit/d3a2ea11f91469c58c4dd87c29cf0f2a5f9ad766).
 The [reproduction instructions](insertion_results.md#reproduction)
 show how to recover it using Git. Each historical manifest belongs to
 the revision where it was recorded.
@@ -113,5 +137,5 @@ the revision where it was recorded.
   Python metadata records a target range. The measurements identify the
   one interpreter actually exercised.
 
-Trusty is the original TetraRex mascot from the OpenCASTp experiment.
+Trusty is the original T-Rux mascot from the OpenCASTp experiment.
 The [illustration](trusty.png) is separate from the numerical fixtures.

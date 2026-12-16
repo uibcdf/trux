@@ -4,7 +4,7 @@ These standalone tests exercise one ordinary and weighted predicate on
 recorded queries. See [the first device measurements](../../devguide/device_results.md)
 and [the precision comparison](../../devguide/precision_results.md)
 for timing boundaries, hardware and limitations. Nothing under this
-directory is linked into the TetraRex extension.
+directory is linked into the T-Rux extension.
 
 See [construction and face checks](construction.md) for the
 follow-up on full mesh requests. The [weighted certificate benchmark](certificate.md)
@@ -23,7 +23,7 @@ work=$(mktemp -d)
 export CARGO_INCREMENTAL=0 PYTHONDONTWRITEBYTECODE=1
 export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1
 export NUMEXPR_NUM_THREADS=1 RAYON_NUM_THREADS=1
-sha256sum --quiet -c devguide/evidence/flood.sha256
+sha256sum --quiet -c devguide/evidence/trux.sha256
 python -m pytest --receptor=llm -o cache_dir="$work/pytest" benchmarks/device
 mkdir "$work/capture"
 cp -R Cargo.toml Cargo.lock src "$work/capture/"
@@ -37,7 +37,7 @@ cp benchmarks/device/probe.rs "$work/capture/src/probe.rs"
     sha256sum src/{mesh,predicates,probe}.rs
     nice -n 10 taskset -c 12 cargo test --offline --release --lib --locked --no-run -j1
 )
-bin=$(find "$work/capture-target" -type f -executable -name 'tetrarex-*')
+bin=$(find "$work/capture-target" -type f -executable -name 't_rux-*')
 sha256sum "$bin"
 shared=/fast_data_2/MolI/opencastp/local_data
 qn="$shared/columnar-natural-recovery-2026-12-07/8glv-QN-input.npz"

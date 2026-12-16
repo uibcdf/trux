@@ -9,7 +9,7 @@ from pathlib import Path
 from time import perf_counter_ns, process_time_ns
 
 import numpy as np
-import tetrarex as trx
+import trux as trx
 from profiles import buffers, validate
 from topology import canonical, digest, verify
 
@@ -94,7 +94,7 @@ def measure(builds, points, radii, profile, rounds):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
-        "--baseline", type=Path, required=True, help="old tetrarex directory"
+        "--baseline", type=Path, required=True, help="old trux directory"
     )
     parser.add_argument("--angstrom-npz", type=Path, required=True)
     parser.add_argument("--rounds", type=int, default=12)

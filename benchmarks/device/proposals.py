@@ -7,7 +7,7 @@ import struct
 from pathlib import Path
 
 import numpy as np
-import tetrarex as trx
+import trux as trx
 
 
 def sha(data):

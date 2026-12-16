@@ -8,7 +8,7 @@ from pathlib import Path
 from time import perf_counter_ns, process_time_ns
 
 import numpy as np
-import tetrarex as trx
+import trux as trx
 
 PROFILES = ("minimal", "connectivity", "topology", "regular", "interpolation", "custom")
 ROUTES = ("serial", "general", "pair", "dual")

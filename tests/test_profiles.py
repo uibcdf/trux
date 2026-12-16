@@ -5,7 +5,7 @@ from itertools import combinations
 
 import numpy as np
 import pytest
-import tetrarex as trx
+import trux as trx
 from scipy.spatial import ConvexHull, Delaunay
 
 POINTS = np.array(

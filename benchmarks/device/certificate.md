@@ -1,10 +1,10 @@
 # Reproducing the weighted certificate comparison
 
 For the [recorded study](../../devguide/certificate_results.md), use
-TetraRex commit `13eab060083a7fe1565170532648e0522846f745`.
+T-Rux commit `13eab060083a7fe1565170532648e0522846f745`.
 Running the commands below here will use the current CPU filter.
 Run from the
-TetraRex checkout with Bash, the local development environment and
+T-Rux checkout with Bash, the local development environment and
 offline Cargo dependencies. Keep each source tree and target separate.
 The consumer input was a development snapshot. Check its manifest
 before creating any copies. A clean checkout of the base commit alone
@@ -14,7 +14,7 @@ study for a changed receiver. No checkout is edited by these commands.
 ## Read the recorded results
 
 ```bash
-sha256sum --quiet -c devguide/evidence/flood.sha256
+sha256sum --quiet -c devguide/evidence/trux.sha256
 python benchmarks/device/report_certificate.py
 ```
 
@@ -34,16 +34,16 @@ export CARGO_INCREMENTAL=0 CARGO_BUILD_JOBS=2 PYTHONDONTWRITEBYTECODE=1
 export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1
 export NUMEXPR_NUM_THREADS=1 RAYON_NUM_THREADS=1
 export PYTHONPATH="$work/original-lib"
-mkdir -p "$work/original" "$PYTHONPATH/tetrarex" "$work/proposals"
+mkdir -p "$work/original" "$PYTHONPATH/trux" "$work/proposals"
 cp -R Cargo.toml Cargo.lock src python "$work/original/"
 (
     cd "$work/original"
     export CARGO_TARGET_DIR="$work/original-target"
     taskset -c 10,11 cargo build --offline --locked --release --features python
-    lib=$(find "$CARGO_TARGET_DIR" -path '*/release/libtetrarex.so' -type f)
-    cp "$lib" "$PYTHONPATH/tetrarex/_native.so"
-    cp python/tetrarex/*.py "$PYTHONPATH/tetrarex/"
-    sha256sum "$PYTHONPATH/tetrarex/"*
+    lib=$(find "$CARGO_TARGET_DIR" -path '*/release/libt_rux.so' -type f)
+    cp "$lib" "$PYTHONPATH/trux/_native.so"
+    cp python/trux/*.py "$PYTHONPATH/trux/"
+    sha256sum "$PYTHONPATH/trux/"*
 )
 shared=/fast_data_2/MolI/opencastp/local_data
 chains="$shared/columnar-natural-recovery-2026-12-07"

@@ -1,4 +1,4 @@
-"""TetraRex numerical kernels for prepared, contiguous float64 arrays."""
+"""T-Rux numerical kernels for prepared, contiguous float64 arrays."""
 
 from collections.abc import Iterable
 from functools import cache
@@ -36,7 +36,7 @@ def provider_info() -> ProviderInfo:
     with open(_native.__file__, "rb") as binary:
         digest = file_digest(binary, "sha256").hexdigest()
     return ProviderInfo(
-        "tetrarex",
+        "trux",
         __version__,
         digest,
         Limits(
