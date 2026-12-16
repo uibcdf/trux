@@ -130,10 +130,15 @@ and the two-thread pipeline. Both predicates read the sign bit after
 a strict error test. The [walk study](walk_results.md) reuses
 differences and cross products during construction. Its phase timings
 showed no stable size threshold for a separate four-worker schedule.
-Next, compare elapsed time per spatial job, the time each worker waits
-for the last job, and the cost of replaying deferred sites. Repeat on
-both core sets and keep the current partition and replay order as
-controls. Require savings on complete calls before changing dispatch.
+The [job study](jobs_results.md) measures per-worker completion and
+replay. Keep the two-region join and the current four-region iterator.
+A narrower projected interval with nearby directions lowered four-worker
+retries by 2.99% but saved only 0.06% on complete weighted calls.
+Next, measure how often an attempted insertion reaches a foreign
+cell immediately, after testing the seed or after a longer flood.
+Count abandoned power tests and walk visits by round before attempting
+to reuse work. Preserve exact recovery, first errors, tie witnesses and
+region order. Repeat full calls with both timing orders and CPU sets.
 Retain independent CPU, GPU and hybrid evaluations.
 
 | Mode | First experiment | Evidence required to keep it |

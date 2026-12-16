@@ -1,0 +1,49 @@
+--- a/src/spatial.rs
++++ b/src/spatial.rs
+@@ -157,0 +158 @@
++        let mut metrics = Vec::new();
+@@ -165,4 +166,9 @@
+-            let deferred = self.round(sites, &plans, &owners, &mut peers, lead)?;
+-            lead = busiest(&plans, &deferred);
+-            for q in deferred.into_iter().flatten() {
+-                self.insert::<W, false>(sites, q)?;
++            let (deferred, clocks, jobs) = self.round(sites, &plans, &owners, &mut peers, lead)?;
++            let next = busiest(&plans, &deferred);
++            let mut replay = Vec::with_capacity(workers);
++            for pending in &deferred {
++                let start = std::time::Instant::now();
++                for &q in pending {
++                    self.insert::<W, false>(sites, q)?;
++                }
++                replay.push(start.elapsed().as_nanos());
+@@ -169,0 +176,2 @@
++            metrics.push((lead, clocks, jobs, replay, deferred));
++            lead = next;
+@@ -171,0 +180,3 @@
++        for (lead, clocks, jobs, replay, deferred) in metrics {
++            eprintln!("[{},{:?},{:?},{:?},{:?}]", lead, clocks, jobs, replay, deferred);
++        }
+@@ -184 +195,2 @@
+-    ) -> Result<Vec<Vec<u32>>> {
++    ) -> Result<(Vec<Vec<u32>>, [u128; 3], Vec<[u128; 4]>)> {
++        let prep = std::time::Instant::now();
+@@ -219,0 +232,2 @@
++        let prep_ns = prep.elapsed().as_nanos();
++        let launch = std::time::Instant::now();
+@@ -222 +236,7 @@
+-            .map(|(i, mesh)| mesh.region(sites, &plans[i], i as u8, &assignment))
++            .map(|(i, mesh)| {
++                let worker = rayon::current_thread_index().unwrap();
++                let start = launch.elapsed().as_nanos();
++                let result = mesh.region(sites, &plans[i], i as u8, &assignment);
++                let stop = launch.elapsed().as_nanos();
++                (result, [plans[i].len() as u128, worker as u128, start, stop])
++            })
+@@ -225,0 +246,2 @@
++        let local_ns = launch.elapsed().as_nanos();
++        let (results, jobs): (Vec<_>, Vec<_>) = results.into_iter().unzip();
+@@ -226,0 +249 @@
++        let merge = std::time::Instant::now();
+@@ -230 +253 @@
+-        Ok(deferred)
++        Ok((deferred, [prep_ns, local_ns, merge.elapsed().as_nanos()], jobs))

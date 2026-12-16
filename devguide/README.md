@@ -52,6 +52,7 @@ with their consumers.
 
 | Where to start | What it covers |
 | --- | --- |
+| [Spatial jobs](jobs_results.md) | Per-worker waits, cut directions, deferred insertions and direct two-region dispatch |
 | [Constructor walk](walk_results.md) | Shared face calculations, exact exit checks and spatial phase timings |
 | [Orientation checks](orientation_results.md) | Grouped checks, certified signs, error order and CPU timing |
 | [Cone assembly](cone_results.md) | Reusing local ranks, choosing the edge table and testing the 64-vertex limit |
@@ -82,6 +83,9 @@ with their consumers.
 | [Evaluation](evaluation.md) | Executable tests, benchmarks, reproducibility and independent controls |
 | [Measurements](results.md) | First single-core evidence and what can be inferred from it |
 
+For the constructor walk study, use
+`9171f3b38b05c6587763d923bf21509232b1920a`
+as shown in [the spatial jobs study](jobs_results.md#reproduction).
 For the orientation study, use
 `53ab799fb5f604d6caad2a9ed4c1f84491894d1b`
 as shown in [the walk study](walk_results.md#reproduction).

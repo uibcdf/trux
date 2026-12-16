@@ -226,12 +226,16 @@ comes first. Each remaining level approximately doubles the density.
 
 The first spatial level submits region zero first. At subsequent levels,
 estimate the work in each region from the previous level's planned sites
-minus its deferred sites. Hidden sites count as locally resolved. Swap
-the region with the highest count into the first dispatch position,
-breaking ties by lowest region ID. Rayon controls task placement. Restore
-the original order before propagating errors or replaying deferred sites.
-Only the order of independent jobs changes. The partition, site order
-within each job and merge order stay fixed. See the [measurements](dispatch_results.md).
+minus its deferred sites. Hidden sites count as locally resolved. Offer
+the region with the highest count first, breaking ties by lowest
+region ID. Rayon controls task placement. [Two regions](jobs_results.md)
+use a single Rayon join on the destination and its peer. If the peer
+leads, invert the returned pair before inspecting errors. Four regions
+keep the [indexed parallel iterator](dispatch_results.md) and undo the
+priority swap after collection. Both paths report the lowest region
+error first. The partition, site order within each region, merge order
+and replay order stay fixed. This optimization applies to
+`cpu_spatial` only. The `cpu_dual` pipeline is independent.
 
 1. Region zero uses the destination mesh. While its peers copy the
    prefix, classify each live slot once. A finite cell belongs to the

@@ -16,7 +16,7 @@ work=$(mktemp -d)
 export CARGO_INCREMENTAL=0 PYTHONDONTWRITEBYTECODE=1
 export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1
 export NUMEXPR_NUM_THREADS=1 RAYON_NUM_THREADS=1
-sha256sum --quiet -c devguide/evidence/walk.sha256
+sha256sum --quiet -c devguide/evidence/jobs.sha256
 shared=/fast_data_2/MolI/opencastp/local_data
 chains="$shared/columnar-natural-recovery-2026-12-07"
 inputs="$shared/whole-analysis-restored-2026-12-03/inputs"

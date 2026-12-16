@@ -1,0 +1,29 @@
+--- a/src/spatial.rs
++++ b/src/spatial.rs
+@@ -281,4 +281,9 @@
+-        for (id, &region) in assignment.iter().enumerate() {
+-            if region != 0 && region != u8::MAX {
+-                let i = region as usize - 1;
+-                self.cells[id] = relocate(peers[i].cells[id], offsets[i]);
++        let restore = |(chunk, cells): (usize, &mut [Tet])| {
++            let start = chunk * BLOCK;
++            for (j, dst) in cells.iter_mut().enumerate() {
++                let id = start + j;
++                let region = assignment[id];
++                if region != 0 && region != u8::MAX {
++                    let i = region as usize - 1;
++                    *dst = relocate(peers[i].cells[id], offsets[i]);
++                }
+@@ -285,0 +291,12 @@
++        };
++        const BLOCK: usize = 8192;
++        if prefix >= 2 * BLOCK {
++            self.cells[..prefix]
++                .par_chunks_mut(BLOCK)
++                .enumerate()
++                .for_each(restore);
++        } else {
++            self.cells[..prefix]
++                .chunks_mut(BLOCK)
++                .enumerate()
++                .for_each(restore);

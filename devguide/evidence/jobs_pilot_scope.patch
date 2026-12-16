@@ -1,0 +1,25 @@
+--- a/src/spatial.rs
++++ b/src/spatial.rs
+@@ -220,4 +220,12 @@
+-        let mut results = jobs
+-            .into_par_iter()
+-            .map(|(i, mesh)| mesh.region(sites, &plans[i], i as u8, &assignment))
+-            .collect::<Vec<_>>();
++        let mut results = vec![None; jobs.len()];
++        rayon::scope(|scope| {
++            let mut pending = jobs.into_iter().zip(&mut results);
++            let ((i, mesh), first) = pending.next().unwrap();
++            for ((j, peer), slot) in pending {
++                let assignment = &assignment;
++                scope.spawn(move |_| {
++                    *slot = Some(peer.region(sites, &plans[j], j as u8, assignment));
++                });
++            }
++            *first = Some(mesh.region(sites, &plans[i], i as u8, &assignment));
++        });
+@@ -226 +234,4 @@
+-        let deferred = results.into_iter().collect::<Result<Vec<_>>>()?;
++        let deferred = results
++            .into_iter()
++            .map(Option::unwrap)
++            .collect::<Result<Vec<_>>>()?;

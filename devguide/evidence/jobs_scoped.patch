@@ -1,0 +1,79 @@
+--- a/src/spatial.rs
++++ b/src/spatial.rs
+@@ -213,13 +213,21 @@
+-        // Offer the estimated heaviest region first to the worker that
+-        // classified the prefix. Actual task placement belongs to Rayon.
+-        let mut jobs: Vec<_> = std::iter::once(&mut *self)
+-            .chain(peers.iter_mut())
+-            .enumerate()
+-            .collect();
+-        jobs.swap(0, lead);
+-        let mut results = jobs
+-            .into_par_iter()
+-            .map(|(i, mesh)| mesh.region(sites, &plans[i], i as u8, &assignment))
+-            .collect::<Vec<_>>();
+-        // Restore region order before selecting any error or replaying sites.
+-        results.swap(0, lead);
++        // Publish all other regions directly, then work on the estimated
++        // heaviest one here. No worker needs to split a range of jobs.
++        // Each job owns its mesh and its result slot until the scope ends.
++        let mut results = vec![Err(Inconsistent("missing region result")); plans.len()];
++        rayon::scope(|scope| {
++            let meshes = std::iter::once(&mut *self).chain(peers.iter_mut());
++            let mut first = None;
++            for (i, (mesh, slot)) in meshes.zip(&mut results).enumerate() {
++                let assignment = &assignment;
++                let mut run = move || {
++                    *slot = mesh.region(sites, &plans[i], i as u8, assignment);
++                };
++                if i == lead {
++                    first = Some(run);
++                } else {
++                    scope.spawn(move |_| run());
++                }
++            }
++            first.expect("lead region is in the plan")();
++        });
++        // Slots stay in region order for both error selection and replay.
+@@ -355,0 +364,41 @@
++        }
++    }
++
++    #[test]
++    fn each_lead_keeps_local_and_deferred_sites_in_their_regions() {
++        let p = [
++            [0., 0., 0.],
++            [6., 0., 0.],
++            [0., 6., 0.],
++            [0., 0., 6.],
++            [1., 1., 1.],
++            [2., 1., 1.],
++            [1., 2., 1.],
++            [1., 1., 2.],
++        ];
++        let sites = Sites::<false>::new(&p, &[], None);
++        for workers in [2, 4] {
++            let pool = rayon::ThreadPoolBuilder::new()
++                .num_threads(workers)
++                .build()
++                .unwrap();
++            let plans: Vec<_> = (0..workers).map(|i| vec![4 + i as u32]).collect();
++            for owner in 0..workers {
++                let mut expected = plans.clone();
++                expected[owner].clear();
++                let owners = [owner as u8; 8];
++                for lead in 0..workers {
++                    let mut base = build::<false, false, false>(&p[..4], &[], false, None).unwrap();
++                    base.local = super::super::LocalEdges::new(p.len());
++                    let mut peers: Vec<_> = (1..workers).map(|_| Mesh::empty(p.len(), 0)).collect();
++                    let deferred = pool
++                        .install(|| base.round(&sites, &plans, &owners, &mut peers, lead))
++                        .unwrap();
++                    assert_eq!(deferred, expected);
++                    assert_eq!(base.finite().count(), 4);
++                    for (id, tet) in base.finite() {
++                        assert!(tet.sites.contains(&(4 + owner as u32)));
++                        base.check_links(id, tet).unwrap();
++                    }
++                }
++            }

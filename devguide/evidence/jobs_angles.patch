@@ -1,0 +1,31 @@
+--- a/src/spatial.rs
++++ b/src/spatial.rs
+@@ -68 +68,5 @@
+-    for dir in AXES {
++    let mode=std::env::var("TRUX_PILOT").unwrap();
++    let div = match mode.as_str() {
++        "narrow"|"fine" => 40, "wide"|"widefine" => 10, "broad"=>6, _=>20
++    };
++    let mut score_dir = |dir: Point| {
+@@ -76 +80 @@
+-        let radius = (sample.len() / 20).max(1).min((sample.len() - 1) / 2);
++        let radius = (sample.len() / div).max(1).min((sample.len() - 1) / 2);
+@@ -83,3 +87,15 @@
+-        if score > best {
+-            normal = dir;
+-            best = score;
++        score
++    };
++    for dir in AXES {
++        let score = score_dir(dir);
++        if score > best { normal = dir; best = score; }
++    }
++    if matches!(mode.as_str(), "refine"|"fine"|"widefine"|"fan"|"small") {
++        let origin = normal;
++        for axis in if mode == "fan" { &AXES[..] } else { &AXES[..3] } {
++            for sign in [-1.0,1.0] {
++                let step = if mode == "small" { 0.25 } else { 0.5 };
++                let dir = std::array::from_fn(|j| origin[j]+sign*step*axis[j]);
++                let score = score_dir(dir);
++                if score > best { normal = dir; best = score; }
++            }

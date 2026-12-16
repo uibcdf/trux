@@ -1,0 +1,22 @@
+--- a/src/spatial.rs
++++ b/src/spatial.rs
+@@ -220,4 +220,15 @@
+-        let mut results = jobs
+-            .into_par_iter()
+-            .map(|(i, mesh)| mesh.region(sites, &plans[i], i as u8, &assignment))
+-            .collect::<Vec<_>>();
++        let mut results = if jobs.len() == rayon::current_num_threads() {
++            let tasks: Vec<_> = jobs.into_iter().map(std::sync::Mutex::new).collect();
++            let root = rayon::current_thread_index().unwrap_or(0);
++            let mut done = rayon::broadcast(|ctx| {
++                let j = (ctx.index() + tasks.len() - root) % tasks.len();
++                let (i, mesh) = &mut *tasks[j].lock().unwrap();
++                mesh.region(sites, &plans[*i], *i as u8, &assignment)
++            });
++            done.rotate_left(root);
++            done
++        } else {
++            jobs.into_iter()
++                .map(|(i, mesh)| mesh.region(sites, &plans[i], i as u8, &assignment))
++                .collect()
++        };

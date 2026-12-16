@@ -1,0 +1,25 @@
+--- a/src/spatial.rs
++++ b/src/spatial.rs
+@@ -68 +68 @@
+-    for dir in AXES {
++    let mut score_dir = |dir: Point| {
+@@ -76 +76 @@
+-        let radius = (sample.len() / 20).max(1).min((sample.len() - 1) / 2);
++        let radius = (sample.len() / 40).max(1).min((sample.len() - 1) / 2);
+@@ -82,0 +83,4 @@
++        score
++    };
++    for dir in AXES {
++        let score = score_dir(dir);
+@@ -85,0 +90,11 @@
++        }
++    }
++    let origin = normal;
++    for axis in &AXES[..3] {
++        for sign in [-1.0, 1.0] {
++            let dir = std::array::from_fn(|j| origin[j] + sign * 0.5 * axis[j]);
++            let score = score_dir(dir);
++            if score > best {
++                normal = dir;
++                best = score;
++            }

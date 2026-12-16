@@ -16,7 +16,7 @@ export CARGO_TARGET_DIR="$work/cargo" CARGO_BUILD_JOBS=2
 export OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
 export RAYON_NUM_THREADS=1 NUMEXPR_NUM_THREADS=1
 export RUFF_CACHE_DIR="$work/ruff" PYTHONDONTWRITEBYTECODE=1
-sha256sum --quiet -c devguide/evidence/walk.sha256
+sha256sum --quiet -c devguide/evidence/jobs.sha256
 sha256sum Cargo.toml Cargo.lock src/*.rs python/trux/*.py
 cargo fmt --check
 cargo clippy --features python --lib --locked -- -D warnings
@@ -43,6 +43,7 @@ test environments and caches after retaining the relevant evidence.
 
 | Risk | Control |
 | --- | --- |
+| Region priority or wait accounting | Exercise every lead and owner at two and four workers. Run [worker diagnostics](../benchmarks/test_jobs.py) for missing, overlapping and repeated jobs. |
 | Wrong first exit during insertion | Compare all entry slots with exact face signs, including cancellation and a loose mesh bound. Compare finite steps to the indexed walk during [trace replay](walk_results.md#correctness). |
 | Wrong lifted orientation or sign | Rust sign tests at a plane and a power tie, perturbations on either side, independent integer enumeration of supporting four-site planes in Python |
 | Wrong adjacency or ID convention | Enumerate opposite triples and sorted pairs, reconstruct ownership, compare both directions, hull sentinels, IDs and optional output selection |
