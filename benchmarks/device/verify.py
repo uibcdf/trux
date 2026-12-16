@@ -63,7 +63,8 @@ def verify(work, cpu, engines, runs):
     if not stress:
         # A run of queries on one inserted site is an optimistic ceiling.
         # The next cell to visit may itself depend on the preceding sign.
-        edges = np.flatnonzero(q[1:, 4] != q[:-1, 4]) + 1
+        column = cpu.get("query_column", 4)
+        edges = np.flatnonzero(q[1:, column] != q[:-1, column]) + 1
         sizes = np.diff(np.r_[0, edges, len(q)])
         by_site = {
             "runs": len(sizes),

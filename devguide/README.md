@@ -52,6 +52,7 @@ with their consumers.
 
 | Where to start | What it covers |
 | --- | --- |
+| [OpenCL precision](opencl_results.md) | Single, double and mixed filters, CUDA controls and query order on molecular traces |
 | [Power tests during insertion](retry_results.md) | Repeated work, query-relative determinants and paired CPU measurements |
 | [Execution and precision matrix](mode_results.md) | Output subsets, tie policies, paired meshes and experimental CPU and CUDA power filters |
 | [Spatial jobs](jobs_results.md) | Per-worker waits, cut directions, deferred insertions and direct two-region dispatch |
@@ -85,6 +86,9 @@ with their consumers.
 | [Evaluation](evaluation.md) | Executable tests, benchmarks, reproducibility and independent controls |
 | [Measurements](results.md) | First single-core evidence and what can be inferred from it |
 
+For the CPU power and initial precision matrix studies, use
+`6c3d86d1910dcac78825bcbb4f7c1c694c29dc37`.
+The [OpenCL follow-up](opencl_results.md) extends their device checks.
 For the spatial jobs study, use
 `77213d6227235138d5d26d45290ed7dc35b0e5d4`
 as shown in [the power test study](retry_results.md#reproduction).

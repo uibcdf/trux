@@ -2,7 +2,9 @@
 // Input is validated xyzw and five zero-based site indices.
 // 0 requests exact recovery. 1 is negative and 2 is positive.
 #ifdef __OPENCL_C_VERSION__
+#ifndef TRX_SINGLE
 #pragma OPENCL EXTENSION cl_khr_fp64 : enable
+#endif
 #pragma OPENCL FP_CONTRACT OFF
 #define TRX_GLOBAL __global
 #define TRX_FN static inline
@@ -18,8 +20,8 @@
 // Mixed precision narrows only after the differences. Single precision
 // requires binary32 input with its own reference signs.
 #ifdef TRX_SINGLE
-#if defined(TRX_NARROW) || defined(TRX_MIXED) || defined(TRX_PROBE) || defined(TRX_SYCL) || defined(__OPENCL_C_VERSION__)
-#error "single requires a separate host or CUDA replay"
+#if defined(TRX_NARROW) || defined(TRX_MIXED) || defined(TRX_PROBE) || defined(TRX_SYCL)
+#error "single requires a separate replay"
 #endif
 typedef float TrxInput;
 #else
@@ -93,10 +95,27 @@ TRX_FN unsigned char trx_power(TRX_GLOBAL const TrxInput *p,
     return det < 0 ? 1 : 2;
 }
 
-#ifdef __OPENCL_C_VERSION__
-__kernel void classify(__global const double *points, __global const uint *ids,
-                       __global uchar *out, uint n, uint weighted) {
+#if defined(__OPENCL_C_VERSION__) && !defined(TRX_BODY_ONLY)
+#if defined(TRX_SINGLE)
+#define TRX_ENTRY classify_single
+#elif defined(TRX_MIXED)
+#define TRX_ENTRY classify_mixed
+#elif defined(TRX_NARROW)
+#define TRX_ENTRY classify_probe
+#else
+#define TRX_ENTRY classify
+#endif
+__kernel void TRX_ENTRY(__global const TrxInput *points, __global const uint *ids,
+                        __global uchar *out, uint n, uint weighted) {
     size_t i = get_global_id(0);
-    if (i < n) out[i] = trx_power(points, ids + 5*i, weighted);
+    if (i >= n) return;
+    __global const uint *query = ids + 5*i;
+#ifdef TRX_MIXED
+    uchar sign = trx_power32(points, query, weighted);
+    if (!sign) sign = trx_power(points, query, weighted);
+    out[i] = sign;
+#else
+    out[i] = trx_power(points, query, weighted);
+#endif
 }
 #endif

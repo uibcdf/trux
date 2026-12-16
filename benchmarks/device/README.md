@@ -12,6 +12,8 @@ includes a CPU-only comparison and a hybrid comparison on changing meshes.
 
 The [precision matrix](../../devguide/mode_results.md) also tests a
 standalone CUDA binary32 filter on packets with their own exact signs.
+The [OpenCL matrix](../../devguide/opencl_results.md#reproduction) tests
+all three precisions and a diagnostic first pass on the same controls.
 The full constructor still accepts binary64 arrays.
 
 ## CPU trace
@@ -27,7 +29,7 @@ work=$(mktemp -d)
 export CARGO_INCREMENTAL=0 PYTHONDONTWRITEBYTECODE=1
 export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1
 export NUMEXPR_NUM_THREADS=1 RAYON_NUM_THREADS=1
-sha256sum --quiet -c devguide/evidence/retry.sha256
+sha256sum --quiet -c devguide/evidence/opencl.sha256
 python -m pytest --receptor=llm -o cache_dir="$work/pytest" benchmarks/device
 mkdir "$work/capture"
 cp -R Cargo.toml Cargo.lock src "$work/capture/"

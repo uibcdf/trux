@@ -68,6 +68,11 @@ prediction for molecular input or as a proof of the binary32 bound.
 
 ## Device power decisions
 
+The [OpenCL follow-up](opencl_results.md) extends the initial FP64
+comparison below to single and mixed arithmetic, with independent checks
+on the same four stress packets and on ordinary and weighted molecular
+traces. Use its reproduction commands for the full OpenCL matrix.
+
 The [packets](evidence/retry_packets.jsonl) mix 1,024 random five-site
 problems per geometry, the earlier [adversarial sets](../benchmarks/device/packets.py)
 and all 45 QN [rounding witnesses](precision_results.md).

@@ -212,6 +212,13 @@ Retain full double precision as a candidate for small batches. Test
 orientation, cavity decisions, ties and final connectivity separately
 before using mixed precision during construction.
 
+The [OpenCL matrix](opencl_results.md) now exercises single, double and
+mixed power decisions. The query-first order reduced FP32 deferrals on
+all four molecular traces. Keep both orders in the replay controls.
+Measure the mixed pass on a resident workload with independent queries
+and include exact repair, synchronization and all client costs. Do not
+choose a constructor route from predicate timings.
+
 ### Portability beyond NVIDIA
 
 Keep execution mode (GPU or hybrid), hardware provider and requested

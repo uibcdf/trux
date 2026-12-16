@@ -2,11 +2,60 @@
 #include <CL/cl.h>
 #include <CL/cl_ext.h>
 
+#if defined(TRX_SINGLE) + defined(TRX_MIXED) + defined(TRX_PROBE) > 1
+#error "select one OpenCL filter"
+#endif
+
+#if defined(TRX_SINGLE)
+using SiteValue = float;
+constexpr auto backend = "opencl-single";
+constexpr auto entry = "classify_single";
+#else
+using SiteValue = double;
+#if defined(TRX_MIXED)
+constexpr auto backend = "opencl-mixed";
+constexpr auto entry = "classify_mixed";
+#elif defined(TRX_PROBE)
+constexpr auto backend = "opencl-probe";
+constexpr auto entry = "classify_probe";
+#else
 constexpr auto backend = "opencl";
+constexpr auto entry = "classify";
+#endif
+#endif
+
+static std::string kernel_source(const char *body) {
+#if defined(TRX_MIXED)
+    // OpenCL C has no namespaces. Give the first pass private names,
+    // then compile the same scalar body again for FP64 and one kernel.
+    std::string first = "#define TRX_NARROW\n#define TRX_BODY_ONLY\n";
+    std::string end = "\n#undef TRX_NARROW\n#undef TRX_BODY_ONLY\n";
+    for (std::string name : {"TrxInput", "TrxReal", "TrxVec", "trx_sub", "trx_dot",
+                             "trx_cross", "trx_abs", "trx_max", "trx_span", "trx_power"}) {
+        first += "#define " + name + " " + name + "32\n";
+        end += "#undef " + name + "\n";
+    }
+    return first + body + end + "#define TRX_MIXED\n" + body;
+#elif defined(TRX_SINGLE)
+    return std::string("#define TRX_SINGLE\n") + body;
+#elif defined(TRX_PROBE)
+    return std::string("#define TRX_NARROW\n") + body;
+#else
+    return body;
+#endif
+}
+
 static cl_device_id selected = nullptr;
 
 static void check(cl_int code) {
     if (code != CL_SUCCESS) throw std::runtime_error("OpenCL error " + std::to_string(code));
+}
+
+static void check_precision(cl_device_id id, cl_device_info field, const char *error) {
+    cl_device_fp_config caps = 0;
+    check(clGetDeviceInfo(id, field, sizeof caps, &caps, nullptr));
+    constexpr auto required = CL_FP_ROUND_TO_NEAREST | CL_FP_DENORM;
+    require((caps & required) == required, error);
 }
 
 static void select_device(const unsigned char *uuid) {
@@ -25,9 +74,12 @@ static void select_device(const unsigned char *uuid) {
             if (clGetDeviceInfo(id, CL_DEVICE_UUID_KHR, sizeof key, key, nullptr) != CL_SUCCESS ||
                 std::memcmp(uuid, key, sizeof key)) continue;
             require(selected == nullptr, "ambiguous OpenCL UUID");
-            cl_device_fp_config caps = 0;
-            check(clGetDeviceInfo(id, CL_DEVICE_DOUBLE_FP_CONFIG, sizeof caps, &caps, nullptr));
-            require(caps & CL_FP_ROUND_TO_NEAREST, "expected FP64 round-to-nearest");
+#if defined(TRX_SINGLE) || defined(TRX_MIXED) || defined(TRX_PROBE)
+            check_precision(id, CL_DEVICE_SINGLE_FP_CONFIG, "need round-to-nearest and FP32 denormals");
+#endif
+#ifndef TRX_SINGLE
+            check_precision(id, CL_DEVICE_DOUBLE_FP_CONFIG, "need round-to-nearest and FP64 denormals");
+#endif
             selected = id;
         }
     }
@@ -47,7 +99,9 @@ struct Device {
         check(err);
         stream = clCreateCommandQueue(context, selected, 0, &err);
         check(err);
-        program = clCreateProgramWithSource(context, 1, &source, nullptr, &err);
+        const auto text = kernel_source(source);
+        const char *code = text.c_str();
+        program = clCreateProgramWithSource(context, 1, &code, nullptr, &err);
         check(err);
         err = clBuildProgram(program, 1, &selected, "-cl-std=CL1.2", nullptr, nullptr);
         if (err != CL_SUCCESS) {
@@ -58,9 +112,9 @@ struct Device {
             std::cerr << text.data() << '\n';
             check(err);
         }
-        kernel = clCreateKernel(program, "classify", &err);
+        kernel = clCreateKernel(program, entry, &err);
         check(err);
-        p = clCreateBuffer(context, CL_MEM_READ_ONLY, sites*32, nullptr, &err);
+        p = clCreateBuffer(context, CL_MEM_READ_ONLY, sites*4*sizeof(SiteValue), nullptr, &err);
         check(err);
         ids = clCreateBuffer(context, CL_MEM_READ_ONLY, count*20, nullptr, &err);
         check(err);
@@ -70,8 +124,8 @@ struct Device {
         check(clSetKernelArg(kernel, 1, sizeof ids, &ids));
         check(clSetKernelArg(kernel, 2, sizeof out, &out));
     }
-    void points(const double *src, size_t n) {
-        check(clEnqueueWriteBuffer(stream, p, CL_FALSE, 0, n*32, src, 0, nullptr, nullptr));
+    void points(const SiteValue *src, size_t n) {
+        check(clEnqueueWriteBuffer(stream, p, CL_FALSE, 0, n*4*sizeof(SiteValue), src, 0, nullptr, nullptr));
     }
     void queries(const unsigned *src, size_t n) {
         check(clEnqueueWriteBuffer(stream, ids, CL_FALSE, 0, n*20, src, 0, nullptr, nullptr));
