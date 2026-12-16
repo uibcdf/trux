@@ -1,0 +1,14 @@
+{"run": "cpu-cna-plain", "minimum": [55101868, 0.0, 0.0, 0.5], "maximum": [55468752, 0.0, 0.0, 1.13], "peak": [90424, 5], "seconds": 8.454613996000262, "status": 0}
+{"run": "cpu-cna-weighted", "minimum": [55275568, 0.0, 0.0, 0.22], "maximum": [55597060, 0.0, 0.0, 0.5], "peak": [91488, 5], "seconds": 8.1547505199851, "status": 0}
+{"run": "cpu-qn-plain", "minimum": [55372568, 0.0, 0.0, 3.07], "maximum": [55596064, 0.0, 0.0, 5.73], "peak": [91240, 5], "seconds": 8.568565860012313, "status": 0}
+{"run": "cpu-qn-weighted", "minimum": [55367180, 0.0, 0.0, 1.38], "maximum": [55607728, 0.0, 0.0, 3.07], "peak": [93040, 5], "seconds": 8.721801375999348, "status": 0}
+{"run": "qn-plain", "minimum": [54947604, 0.0, 0.0, 0.04], "maximum": [56186252, 0.0, 0.0, 0.43], "peak": [190748, 4], "seconds": 36.06078683398664, "status": 0}
+{"run": "qn-weighted", "minimum": [55621336, 0.0, 0.0, 0.0], "maximum": [56300960, 0.0, 0.0, 0.17], "peak": [190288, 4], "seconds": 35.858515395986615, "status": 0}
+{"run": "cna-plain", "minimum": [55697692, 0.0, 0.0, 0.0], "maximum": [56478948, 0.0, 0.0, 0.0], "peak": [190552, 4], "seconds": 34.076747101004, "status": 0}
+{"run": "cna-weighted", "minimum": [55580952, 0.0, 0.0, 0.0], "maximum": [56313084, 0.0, 0.0, 0.0], "peak": [191840, 4], "seconds": 34.578342408989556, "status": 0}
+{"run": "rational", "minimum": [55379460, 0.0, 0.0, 2.25], "maximum": [55776972, 0.0, 0.0, 2.75], "peak": [170896, 4], "seconds": 2.6007197209983133, "status": 0}
+{"run": "ball", "minimum": [54957100, 0.0, 0.0, 0.3], "maximum": [55637436, 0.0, 0.0, 0.37], "peak": [170516, 4], "seconds": 3.3103540129959583, "status": 0}
+{"run": "compact", "minimum": [55261660, 0.0, 0.0, 0.55], "maximum": [55609772, 0.0, 0.0, 0.67], "peak": [170676, 4], "seconds": 3.133007877971977, "status": 0}
+{"run": "memcheck", "minimum": [55659320, 0.0, 0.0, 0.16], "maximum": [55852632, 0.0, 0.0, 0.2], "peak": [260812, 15], "seconds": 3.50412884898833, "status": 0, "summary": "ERROR SUMMARY: 0 errors"}
+{"run": "synccheck", "minimum": [55657980, 0.0, 0.0, 0.09], "maximum": [56098344, 0.0, 0.0, 0.13], "peak": [260588, 15], "seconds": 3.612831506994553, "status": 0, "summary": "ERROR SUMMARY: 0 errors"}
+{"run": "racecheck", "minimum": [55065336, 0.0, 0.0, 0.2], "maximum": [55952260, 0.0, 0.0, 5.63], "peak": [565644, 34], "seconds": 7.291086208977504, "status": 0, "summary": "RACECHECK SUMMARY: 0 hazards displayed (0 errors, 0 warnings)"}

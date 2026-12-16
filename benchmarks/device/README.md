@@ -3,6 +3,8 @@
 The [resident constructor](../../devguide/resident_results.md) builds
 independent small meshes directly on CUDA and compares them with one,
 two and four CPU workers. Its entry points are private benchmarks.
+See [conservative exclusion and grouping](../../devguide/exclusion_results.md)
+for the optional scan variants and their independent checks.
 
 ## Replaying power predicates
 
@@ -35,7 +37,7 @@ work=$(mktemp -d)
 export CARGO_INCREMENTAL=0 PYTHONDONTWRITEBYTECODE=1
 export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1
 export NUMEXPR_NUM_THREADS=1 RAYON_NUM_THREADS=1
-sha256sum --quiet -c devguide/evidence/resident.sha256
+sha256sum --quiet -c devguide/evidence/exclusion.sha256
 python -m pytest --receptor=llm -o cache_dir="$work/pytest" benchmarks/device
 mkdir "$work/capture"
 cp -R Cargo.toml Cargo.lock src "$work/capture/"

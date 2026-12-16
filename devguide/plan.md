@@ -194,10 +194,12 @@ under consideration for integration, as used in OpenCASTp.
 
 The [resident CUDA experiment](resident_results.md) now builds independent
 small meshes with oriented cells and hidden sites. Retain the CPU path
-for individual requests. Before scaling up, reduce the full scan per
-insertion, measure conservative rejections and FP64 retries on QN, and
-repeat the whole-batch comparison. Keep a native CPU control and separate
-validation for adjacency, large meshes and any concurrent hybrid route.
+for individual requests. [Cached spheres and compact queues](exclusion_results.md)
+reduced power evaluations and retries on QN and 5CNA. The prototype
+still inspects every slot. Next compare spatial indexing or a local
+frontier against this scan while checking every exclusion independently.
+Keep a native CPU control and separate validation for adjacency, large
+meshes and any concurrent hybrid route.
 
 ### Input and arithmetic precision
 

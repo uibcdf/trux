@@ -19,8 +19,18 @@ namespace single {
 #undef TRX_SINGLE
 }
 
+#ifdef TRX_BALL
+#include "exclusion.cuh"
+#endif
+
 namespace {
 constexpr unsigned far_site = 1023, dead = 1024;
+#if defined(TRX_QUEUE) && !defined(TRX_BALL)
+#error "the compact scan requires enclosures"
+#endif
+#ifdef TRX_QUEUE
+constexpr unsigned max_slots = 12 * 512;
+#endif
 constexpr unsigned cavity = 96, buckets = 512;
 constexpr unsigned reversed = 1u << 30, paired = 1u << 31;
 enum Failure : unsigned { flat = 1, uncertain = 2, overflow = 4, topology = 8, duplicate = 16 };
@@ -106,12 +116,22 @@ __device__ bool failed(Frame *s, unsigned reason) {
 
 template<class T, bool Mixed>
 __global__ void insert(const T *points, unsigned n, bool weighted, unsigned begin,
-                       unsigned end, uint4 *cells, unsigned capacity, Frame *states) {
+                       unsigned end, uint4 *cells, unsigned capacity, Frame *states, void *scratch) {
     unsigned tid = threadIdx.x;
     const T *p = points + blockIdx.x * n * 4;
     uint4 *mesh = cells + blockIdx.x * capacity;
     Frame *s = states + blockIdx.x;
+#ifdef TRX_BALL
+    using F = Scalar<T,Mixed>;
+    auto *balls = static_cast<Ball<F> *>(scratch) + blockIdx.x * capacity;
+#endif
     __shared__ unsigned removed[cavity], table[buckets], count, added;
+#ifdef TRX_QUEUE
+    // The queues grow from opposite ends and jointly hold at most one
+    // index per live cell. The host enforces capacity <= max_slots.
+    __shared__ unsigned short pending[max_slots];
+    __shared__ unsigned hull, finite;
+#endif
     if (s->failed) return;
     unsigned size = s->size;
     __syncthreads();
@@ -122,7 +142,15 @@ __global__ void insert(const T *points, unsigned n, bool weighted, unsigned begi
             return;
         }
         uint4 seed = sign > 0 ? make_uint4(0,1,2,3) : make_uint4(1,0,2,3);
-        if (!tid) mesh[0] = seed;
+        if (!tid) {
+            mesh[0] = seed;
+#ifdef TRX_BALL
+            balls[0] = enclosure<F>(p, seed, weighted);
+#ifdef TRX_AUDIT
+            if (n == 5) record_seed(balls[0], p + 16, weighted);
+#endif
+#endif
+        }
         if (tid < 4) {
             uint3 f = face(seed, tid);
             mesh[tid+1] = make_uint4(f.y, f.x, f.z, far_site);
@@ -131,7 +159,12 @@ __global__ void insert(const T *points, unsigned n, bool weighted, unsigned begi
     }
 
     for (unsigned q = begin; q < end; ++q) {
-        if (!tid) count = added = 0;
+        if (!tid) {
+            count = added = 0;
+#ifdef TRX_QUEUE
+            hull = finite = 0;
+#endif
+        }
         for (unsigned i = tid; i < buckets; i += blockDim.x) table[i] = 0;
         __syncthreads();
         unsigned bad = 0;
@@ -139,16 +172,36 @@ __global__ void insert(const T *points, unsigned n, bool weighted, unsigned begi
             if (p[4*i] == p[4*q] && p[4*i+1] == p[4*q+1] && p[4*i+2] == p[4*q+2])
                 bad |= duplicate;
         }
+#ifdef TRX_QUEUE
+        for (unsigned i = tid; i < size; i += blockDim.x) {
+            uint4 t = mesh[i];
+            if (t.w == dead) continue;
+            if (far_slot(t) < 4) {
+                pending[atomicAdd(&hull, 1u)] = i;
+            } else if (!reject_cell(balls[i], p, t, q, weighted)) {
+                pending[max_slots - 1 - atomicAdd(&finite, 1u)] = i;
+            }
+        }
+        __syncthreads();
+        for (unsigned j = tid; j < hull + finite; j += blockDim.x) {
+            unsigned i = pending[j < hull ? j : max_slots - 1 - (j-hull)];
+            uint4 t = mesh[i];
+            unsigned k = far_slot(t);
+#else
         for (unsigned i = tid; i < size; i += blockDim.x) {
             uint4 t = mesh[i];
             if (t.w == dead) continue;
             unsigned k = far_slot(t);
+#endif
             bool conflict;
             if (k < 4) {
                 int sign = side(p, face(t,k), q);
                 if (!sign) bad |= flat;
                 conflict = sign > 0;
             } else {
+#if defined(TRX_BALL) && !defined(TRX_QUEUE)
+                if (reject_cell(balls[i], p, t, q, weighted)) continue;
+#endif
                 unsigned sign = power<T,Mixed>(p, t, q, weighted, s);
                 if (!sign) bad |= uncertain;
                 conflict = sign == 1;
@@ -184,6 +237,16 @@ __global__ void insert(const T *points, unsigned n, bool weighted, unsigned begi
         // A weighted insertion can remove a formerly visible site.
         for (unsigned i = made + tid; i < holes; i += blockDim.x)
             mesh[removed[i]] = make_uint4(0,0,0,dead);
+#ifdef TRX_BALL
+        // Compute enclosures with adjacent threads after scattering the cone.
+        if (q + 1 < n) {
+            for (unsigned pos = tid; pos < made; pos += blockDim.x) {
+                unsigned index = pos < holes ? removed[pos] : size + pos - holes;
+                uint4 t = mesh[index];
+                if (far_slot(t) == 4) balls[index] = enclosure<F>(p, t, weighted);
+            }
+        }
+#endif
         if (made > holes) size += made - holes;
         __syncthreads();
     }
@@ -224,18 +287,23 @@ cudaError_t construct(const void *src, unsigned batch, unsigned n, bool weighted
     size_t sites = sizeof(T) * batch * n * 4;
     size_t bytes = sizeof(uint4) * batch * capacity;
     size_t header = sizeof(Frame) * batch + sizeof(unsigned);
+    // Enclosures die before packing. Reuse their memory for the output.
+    size_t scratch = bytes;
+#ifdef TRX_BALL
+    scratch = sizeof(Ball<Scalar<T,Mixed>>) * batch * capacity;
+#endif
     char *storage = nullptr;
-    cudaError_t status = cudaMalloc(&storage, sites + 2 * bytes + header);
+    cudaError_t status = cudaMalloc(&storage, sites + bytes + scratch + header);
     if (status != cudaSuccess) return status;
     auto *mesh = reinterpret_cast<uint4 *>(storage + sites);
     auto *dense = mesh + batch * capacity;
-    auto *frames = reinterpret_cast<Frame *>(dense + batch * capacity);
+    auto *frames = reinterpret_cast<Frame *>(storage + sites + bytes + scratch);
     auto *total = reinterpret_cast<unsigned *>(frames + batch);
     status = cudaMemcpy(storage, src, sites, cudaMemcpyHostToDevice);
     if (status == cudaSuccess) status = cudaMemset(frames, 0, header);
     for (unsigned q = 4; status == cudaSuccess && (q < n || q == 4); q += step) {
         insert<T,Mixed><<<batch,128>>>(reinterpret_cast<const T *>(storage), n,
-                                      weighted, q, std::min(n,q+step), mesh, capacity, frames);
+                                      weighted, q, std::min(n,q+step), mesh, capacity, frames, dense);
         status = cudaGetLastError();
     }
     if (status == cudaSuccess) {
