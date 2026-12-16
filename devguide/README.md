@@ -1,0 +1,73 @@
+# TetraRex developer guide
+
+## Purpose
+
+TetraRex is a small computational geometry library for repeated 3D
+triangulations. It should minimize the time and memory needed to get
+**usable connectivity** into a scientific calculation. The first target is
+[TopoMT](https://git.uibcdf.org/MolI/topomt), especially DFND.
+[OpenCASTp](https://git.uibcdf.org/MolI/opencastp) needs a second output
+contract for weighted sites. A speedup matters only if the receiving
+calculation still answers the same scientific question.
+
+[TopoMT adoption is deferred](plan.md#3-topomt--adoption-deferred)
+while the team evaluates the scientific concepts. The next consumer
+validation targets OpenCASTp. Standalone geometry work continues for
+both consumers across the [planned execution modes](plan.md#5-execution-modes).
+The reusable 3D locator is also a candidate for LinDelInt. That consumer
+retains interpolation semantics and exterior point projection.
+
+A successful TopoMT integration would supply the input tetrahedra, the
+neighbors on the other side of each face, the reciprocal slots, and
+on request a unique face and edge inventory. DFND could compute a gate
+once per unique face and index it from either adjacent cell. That removes
+repeated geometric indexing from individual analyses. Molecular input,
+radii, gates, solvent, pocket definitions and downstream identities stay
+with their consumers.
+
+| Where to start | What it covers |
+| --- | --- |
+| [Exact ties and diagnostics](ties.md) | Strict witnesses, symbolic subdivision, independent checks and repeated-frame probe |
+| [Output profiles](profiles.md) | Fast array inputs, selectable outputs, reuse, thread budget and storage ownership |
+| [Spatial construction](spatial_results.md) | Parallel cavity insertion, comparison with previous schedules and memory costs |
+| [Spatial task dispatch](dispatch_results.md) | Work per region, execution order, worker timing and complete CPU calls |
+| [Indexed predicates](predicate_results.md) | CPU savings, exact recovery, worker timing and matched outputs |
+| [Region comparison](region_results.md) | Partition choice, deferred insertions, peak memory and latency on matching CPUs |
+| [Two CPU threads](pair_results.md) | Independent meshes, load balance, memory and single-mesh experiments |
+| [Constructor measurements](constructor_results.md) | Cavity traversal, local ranks and paired measurements across six profiles |
+| [Output optimizations](output_results.md) | Paired single-core times, peak memory and exact comparisons for the current output code |
+| [Profile measurements](profile_results.md) | Latency and output bytes on one CPU core and initial multiworker observations |
+| [Design](design.md) | Geometry, units, data flow, API conventions, exact predicates, limits and failure policy |
+| [Plan](plan.md) | Implementation sequence, separate CPU and GPU routes, decision criteria and open risks |
+| [Evaluation](evaluation.md) | Executable tests, benchmarks, reproducibility and independent controls |
+| [Measurements](results.md) | First single-core evidence and what can be inferred from it |
+
+## Boundaries and status
+
+- The CPU constructor supports profiles and independent output flags.
+  The library builds independently of its consumers. SciPy/Qhull
+  remains a permanent independent reference. Its broader hull API,
+  options, higher dimensions and historical numbering are outside scope.
+- The Rust API is a numerical boundary. The Python extension takes
+  prepared NumPy arrays. It has no molecular preparation, runtime engine
+  selection, network access, unit policy, or global worker pool. The
+  only runtime Python dependency is NumPy. Rust uses num-bigint and
+  num-traits for exact recovery and Rayon for bounded parallel work. SciPy, Pytest Receptor and Ruff
+  belong to development. TopoMT is needed only for the optional DFND
+  experiment. Revisit ArgDigest, SMonitor, DepDigest and PyUnitWizard
+  adoption when adding a public convenience API, diagnostics, optional
+  engines or quantity conversion. Adoption also needs correct scientific
+  attribution for the executed provider.
+- Integration is experimental. No consumer default, automatic retry,
+  public package, license conclusion, supported platform matrix or
+  scientific certification follows from these checks.
+- [MolI #104](https://git.uibcdf.org/MolI/MolI/issues/104) and
+  [MolSysSuite #143](https://git.uibcdf.org/MolI/MolSysSuite/issues/143)
+  track classification and admission. Once registered, reconcile this
+  existing source tree with the official starter, synchronized guides,
+  dependency graph, testing policy and approved capability set. The
+  Python metadata records a target range. The measurements identify the
+  one interpreter actually exercised.
+
+Trusty is the original TetraRex mascot from the OpenCASTp experiment.
+The [illustration](trusty.png) is separate from the numerical fixtures.

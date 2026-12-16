@@ -1,0 +1,68 @@
+{"sites": 36193, "weighted": false, "threads": 2, "plans": [565, 566], "deferred": [166, 115]}
+{"sites": 36193, "weighted": false, "threads": 2, "plans": [1131, 1131], "deferred": [230, 181]}
+{"sites": 36193, "weighted": false, "threads": 2, "plans": [2262, 2262], "deferred": [354, 220]}
+{"sites": 36193, "weighted": false, "threads": 2, "plans": [4524, 4523], "deferred": [497, 363]}
+{"sites": 36193, "weighted": false, "threads": 2, "plans": [9047, 9047], "deferred": [732, 523]}
+{"sites": 36193, "weighted": true, "threads": 2, "plans": [565, 566], "deferred": [168, 114]}
+{"sites": 36193, "weighted": true, "threads": 2, "plans": [1131, 1131], "deferred": [234, 179]}
+{"sites": 36193, "weighted": true, "threads": 2, "plans": [2262, 2262], "deferred": [352, 218]}
+{"sites": 36193, "weighted": true, "threads": 2, "plans": [4524, 4523], "deferred": [489, 359]}
+{"sites": 36193, "weighted": true, "threads": 2, "plans": [9047, 9047], "deferred": [729, 518]}
+{"sites": 36193, "weighted": false, "threads": 4, "plans": [283, 282, 283, 283], "deferred": [158, 120, 141, 62]}
+{"sites": 36193, "weighted": false, "threads": 4, "plans": [565, 566, 565, 566], "deferred": [218, 206, 213, 74]}
+{"sites": 36193, "weighted": false, "threads": 4, "plans": [1131, 1131, 1131, 1131], "deferred": [385, 299, 286, 122]}
+{"sites": 36193, "weighted": false, "threads": 4, "plans": [2262, 2262, 2261, 2262], "deferred": [556, 418, 437, 166]}
+{"sites": 36193, "weighted": false, "threads": 4, "plans": [4524, 4523, 4524, 4523], "deferred": [814, 711, 694, 235]}
+{"sites": 36193, "weighted": true, "threads": 4, "plans": [283, 282, 283, 283], "deferred": [162, 120, 140, 62]}
+{"sites": 36193, "weighted": true, "threads": 4, "plans": [565, 566, 565, 566], "deferred": [220, 207, 210, 73]}
+{"sites": 36193, "weighted": true, "threads": 4, "plans": [1131, 1131, 1131, 1131], "deferred": [381, 296, 281, 123]}
+{"sites": 36193, "weighted": true, "threads": 4, "plans": [2262, 2262, 2261, 2262], "deferred": [549, 415, 435, 170]}
+{"sites": 36193, "weighted": true, "threads": 4, "plans": [4524, 4523, 4524, 4523], "deferred": [828, 692, 690, 227]}
+{"sites": 36045, "weighted": false, "threads": 2, "plans": [563, 563], "deferred": [145, 97]}
+{"sites": 36045, "weighted": false, "threads": 2, "plans": [1126, 1127], "deferred": [250, 181]}
+{"sites": 36045, "weighted": false, "threads": 2, "plans": [2253, 2252], "deferred": [336, 240]}
+{"sites": 36045, "weighted": false, "threads": 2, "plans": [4505, 4505], "deferred": [525, 362]}
+{"sites": 36045, "weighted": false, "threads": 2, "plans": [9010, 9010], "deferred": [742, 519]}
+{"sites": 36045, "weighted": true, "threads": 2, "plans": [563, 563], "deferred": [143, 102]}
+{"sites": 36045, "weighted": true, "threads": 2, "plans": [1126, 1127], "deferred": [246, 181]}
+{"sites": 36045, "weighted": true, "threads": 2, "plans": [2253, 2252], "deferred": [343, 240]}
+{"sites": 36045, "weighted": true, "threads": 2, "plans": [4505, 4505], "deferred": [527, 356]}
+{"sites": 36045, "weighted": true, "threads": 2, "plans": [9010, 9010], "deferred": [732, 502]}
+{"sites": 36045, "weighted": false, "threads": 4, "plans": [282, 281, 282, 281], "deferred": [140, 109, 115, 43]}
+{"sites": 36045, "weighted": false, "threads": 4, "plans": [563, 563, 563, 564], "deferred": [256, 179, 223, 87]}
+{"sites": 36045, "weighted": false, "threads": 4, "plans": [1126, 1127, 1126, 1126], "deferred": [361, 292, 293, 101]}
+{"sites": 36045, "weighted": false, "threads": 4, "plans": [2253, 2252, 2253, 2252], "deferred": [532, 452, 485, 117]}
+{"sites": 36045, "weighted": false, "threads": 4, "plans": [4505, 4505, 4505, 4505], "deferred": [831, 633, 657, 251]}
+{"sites": 36045, "weighted": true, "threads": 4, "plans": [282, 281, 282, 281], "deferred": [144, 104, 121, 43]}
+{"sites": 36045, "weighted": true, "threads": 4, "plans": [563, 563, 563, 564], "deferred": [253, 179, 224, 87]}
+{"sites": 36045, "weighted": true, "threads": 4, "plans": [1126, 1127, 1126, 1126], "deferred": [366, 292, 292, 99]}
+{"sites": 36045, "weighted": true, "threads": 4, "plans": [2253, 2252, 2253, 2252], "deferred": [532, 459, 475, 125]}
+{"sites": 36045, "weighted": true, "threads": 4, "plans": [4505, 4505, 4505, 4505], "deferred": [815, 648, 640, 257]}
+{"sites": 19223, "weighted": false, "threads": 2, "plans": [601, 600], "deferred": [173, 121]}
+{"sites": 19223, "weighted": false, "threads": 2, "plans": [1201, 1201], "deferred": [249, 145]}
+{"sites": 19223, "weighted": false, "threads": 2, "plans": [2402, 2403], "deferred": [377, 238]}
+{"sites": 19223, "weighted": false, "threads": 2, "plans": [4805, 4804], "deferred": [570, 404]}
+{"sites": 19223, "weighted": true, "threads": 2, "plans": [601, 600], "deferred": [173, 122]}
+{"sites": 19223, "weighted": true, "threads": 2, "plans": [1201, 1201], "deferred": [249, 146]}
+{"sites": 19223, "weighted": true, "threads": 2, "plans": [2402, 2403], "deferred": [379, 243]}
+{"sites": 19223, "weighted": true, "threads": 2, "plans": [4805, 4804], "deferred": [567, 384]}
+{"sites": 19223, "weighted": false, "threads": 4, "plans": [300, 301, 300, 300], "deferred": [173, 136, 180, 112]}
+{"sites": 19223, "weighted": false, "threads": 4, "plans": [601, 600, 601, 600], "deferred": [258, 215, 240, 140]}
+{"sites": 19223, "weighted": false, "threads": 4, "plans": [1201, 1201, 1202, 1201], "deferred": [423, 320, 411, 246]}
+{"sites": 19223, "weighted": false, "threads": 4, "plans": [2402, 2403, 2402, 2402], "deferred": [654, 491, 623, 363]}
+{"sites": 19223, "weighted": true, "threads": 4, "plans": [300, 301, 300, 300], "deferred": [173, 139, 180, 112]}
+{"sites": 19223, "weighted": true, "threads": 4, "plans": [601, 600, 601, 600], "deferred": [268, 213, 243, 142]}
+{"sites": 19223, "weighted": true, "threads": 4, "plans": [1201, 1201, 1202, 1201], "deferred": [429, 317, 410, 252]}
+{"sites": 19223, "weighted": true, "threads": 4, "plans": [2402, 2403, 2402, 2402], "deferred": [658, 487, 610, 356]}
+{"sites": 7232, "weighted": false, "threads": 2, "plans": [452, 451], "deferred": [189, 129]}
+{"sites": 7232, "weighted": false, "threads": 2, "plans": [903, 904], "deferred": [287, 225]}
+{"sites": 7232, "weighted": false, "threads": 2, "plans": [1807, 1807], "deferred": [438, 329]}
+{"sites": 7232, "weighted": true, "threads": 2, "plans": [452, 451], "deferred": [185, 124]}
+{"sites": 7232, "weighted": true, "threads": 2, "plans": [903, 904], "deferred": [285, 235]}
+{"sites": 7232, "weighted": true, "threads": 2, "plans": [1807, 1807], "deferred": [436, 332]}
+{"sites": 7232, "weighted": false, "threads": 4, "plans": [226, 226, 226, 225], "deferred": [160, 146, 137, 112]}
+{"sites": 7232, "weighted": false, "threads": 4, "plans": [452, 451, 452, 452], "deferred": [258, 223, 233, 193]}
+{"sites": 7232, "weighted": false, "threads": 4, "plans": [903, 904, 903, 904], "deferred": [424, 330, 376, 316]}
+{"sites": 7232, "weighted": true, "threads": 4, "plans": [226, 226, 226, 225], "deferred": [158, 140, 134, 110]}
+{"sites": 7232, "weighted": true, "threads": 4, "plans": [452, 451, 452, 452], "deferred": [249, 232, 232, 195]}
+{"sites": 7232, "weighted": true, "threads": 4, "plans": [903, 904, 903, 904], "deferred": [411, 337, 387, 316]}

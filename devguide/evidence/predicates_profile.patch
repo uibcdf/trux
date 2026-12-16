@@ -1,0 +1,162 @@
+--- a/src/mesh.rs
++++ b/src/mesh.rs
+@@ -182,8 +182,9 @@
+ const _: () = assert!(crate::MAX_SITES <= FOREIGN as usize);
+
+ pub(crate) struct Mesh {
+     cells: Vec<Tet>,
++    times: [u64; 3],
+     free: Vec<u32>,
+     stack: Vec<u32>,
+     boundary: Vec<(Face, u32)>,
+     local: LocalEdges,
+@@ -197,8 +198,9 @@
+ impl Mesh {
+     fn empty(n: usize, capacity: usize) -> Self {
+         Self {
+             cells: Vec::with_capacity(capacity),
++            times: [0; 3],
+             free: Vec::new(),
+             stack: Vec::new(),
+             boundary: Vec::new(),
+             local: LocalEdges::new(n),
+@@ -307,9 +309,11 @@
+         &mut self,
+         s: &Sites<W>,
+         q: u32,
+     ) -> Result<bool> {
++        let t = std::time::Instant::now();
+         let seed = self.locate(s, q)?;
++        self.times[0] += t.elapsed().as_nanos() as u64;
+         // A deferred or hidden local site creates no cone. Keep its
+         // containing finite cell as the next walk hint in that case.
+         if LOCAL && !self.cells[seed as usize].sites.contains(&FAR) {
+             self.start = seed;
+@@ -368,9 +372,11 @@
+         }
+         if self.boundary.is_empty() {
+             return Err(Inconsistent("empty cavity boundary"));
+         }
++        let t = std::time::Instant::now();
+         self.cone::<W, BATCH>(s, q)?;
++        self.times[1] += t.elapsed().as_nanos() as u64;
+         Ok(true)
+     }
+ }
+
+@@ -400,8 +406,9 @@
+     mesh.cone::<W, false>(&s, FAR)?;
+     let mut ids: Vec<_> = (0..s.p.len() as u32)
+         .filter(|i| !seed.contains(i))
+         .collect();
++    let clock = std::time::Instant::now();
+     if SPATIAL && ids.len() > 256 {
+         spatial::split(&mut ids, points, rayon::current_num_threads(), 0);
+     } else {
+         order::<SPATIAL>(&mut ids, points, 0, parallel);
+@@ -412,8 +419,9 @@
+             .rev()
+             .flat_map(|bit| ids.iter().skip(1 << bit).step_by(2 << bit)),
+     );
+     if SPATIAL {
++        eprintln!("order {}", clock.elapsed().as_nanos());
+         mesh.insert_spatial(&s, &ids, schedule.copied())?;
+     } else if BATCH {
+         let mut ordered = Vec::with_capacity(ids.len());
+         ordered.extend(schedule.copied());
+--- a/src/spatial.rs
++++ b/src/spatial.rs
+@@ -115,8 +115,9 @@
+         sites: &Sites<W>,
+         ids: &[u32],
+         schedule: impl Iterator<Item = u32>,
+     ) -> Result<()> {
++        let t = std::time::Instant::now();
+         let workers = rayon::current_num_threads();
+         // Reserve once for the largest expected prefix and one local
+         // tail. Growth and the hard cell limit are checked separately.
+         let capacity = 7 * (ids.len().div_ceil(2) + ids.len().div_ceil(2 * workers));
+@@ -138,19 +139,23 @@
+         let mut done = ids.len().div_ceil(stride);
+         for q in schedule.by_ref().take(done) {
+             self.insert::<W, false>(sites, q)?;
+         }
++        eprintln!("common {} {:?}", t.elapsed().as_nanos(), self.times);
+         while stride > 1 && done < ids.len() {
+             stride /= 2;
+             let end = ids.len().div_ceil(stride);
+             let mut plans = vec![Vec::new(); workers];
+             for q in schedule.by_ref().take(end - done) {
+                 plans[owners[q as usize] as usize].push(q);
+             }
+             let deferred = self.round(sites, &plans, &owners, &mut peers)?;
++            self.times = [0; 3];
++            let t = std::time::Instant::now();
+             for q in deferred.into_iter().flatten() {
+                 self.insert::<W, false>(sites, q)?;
+             }
++            eprintln!("replay {} {:?}", t.elapsed().as_nanos(), self.times);
+             done = end;
+         }
+         Ok(())
+     }
+@@ -165,8 +170,9 @@
+         peers: &mut [Mesh],
+     ) -> Result<Vec<Vec<u32>>> {
+         debug_assert_eq!(plans.len(), peers.len() + 1);
+         // Classify the original cells while the other workers copy them.
++        let t = std::time::Instant::now();
+         let (assignment, ()) = rayon::join(
+             || {
+                 self.cells
+                     .iter()
+@@ -190,8 +196,10 @@
+             },
+         );
+         // Slots freed before this round have no owner. Keep them
+         // out of all local free lists until the merge.
++        let prepare = t.elapsed().as_nanos();
++        let t = std::time::Instant::now();
+         let mut saved = std::mem::take(&mut self.free);
+         let meshes: Vec<_> = std::iter::once(&mut *self)
+             .chain(peers.iter_mut())
+             .collect();
+@@ -204,9 +212,17 @@
+             .into_iter()
+             .collect::<Result<Vec<_>>>()?;
+         saved.append(&mut self.free);
+         self.free = saved;
++        let local = t.elapsed().as_nanos();
++        let t = std::time::Instant::now();
+         self.merge(peers, &assignment)?;
++        let merge = t.elapsed().as_nanos();
++        let times: Vec<_> = std::iter::once(&*self)
++            .chain(peers.iter())
++            .map(|m| m.times)
++            .collect();
++        eprintln!("round {} {} {} {:?}", prepare, local, merge, times);
+         Ok(deferred)
+     }
+
+     fn region<const W: bool>(
+@@ -221,8 +237,10 @@
+             assignment
+                 .iter()
+                 .map(|&id| if id == region { FRESH } else { FOREIGN }),
+         );
++        self.times = [0; 3];
++        let t = std::time::Instant::now();
+         let mut deferred = Vec::new();
+         for &q in plan {
+             let first = self.free.len();
+             if !self.try_insert::<W, false, true>(sites, q)? {
+@@ -235,8 +253,9 @@
+                 self.free.truncate(first);
+                 deferred.push(q);
+             }
+         }
++        self.times[2] = t.elapsed().as_nanos() as u64;
+         Ok(deferred)
+     }
+
+     fn merge(&mut self, peers: &[Mesh], assignment: &[u8]) -> Result<()> {

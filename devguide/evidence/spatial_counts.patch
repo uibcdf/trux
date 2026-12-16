@@ -1,0 +1,17 @@
+--- a/src/spatial.rs
++++ b/src/spatial.rs
+@@ -75,6 +75,14 @@
+                 .collect::<Vec<_>>()
+                 .into_iter()
+                 .collect::<Result<Vec<_>>>()?;
++            eprintln!(
++                r#"{{"sites": {}, "weighted": {}, "threads": {}, "plans": {:?}, "deferred": {:?}}}"#,
++                sites.p.len(),
++                W,
++                workers,
++                plans.iter().map(Vec::len).collect::<Vec<_>>(),
++                regions.iter().map(|r| r.deferred.len()).collect::<Vec<_>>()
++            );
+             self.merge(sites, regions, &owners)?;
+             done = end;
+         }

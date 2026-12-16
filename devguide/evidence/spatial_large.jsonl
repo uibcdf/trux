@@ -1,0 +1,6 @@
+{"sites": 3074, "weighted": false, "workers": [2, 4], "cells": 13695, "canonical": "5bb804dce16f9235abb55f7ca1c23d29d2fd44829aad77ba3f494ec5994310d1"}
+{"sites": 3074, "weighted": true, "workers": [2, 4], "cells": 13431, "canonical": "550259eaa29a58d34d9d51b0a957f9e5b532093ca9cdde58ea53ab9e83afbe3e"}
+{"sites": 12285, "weighted": false, "workers": [2, 4], "cells": 78286, "canonical": "75c88cf38ea7b5a19f40a50cce6e8a9fc1df66fe2520e5246cf6aae054c8dc0f"}
+{"sites": 12285, "weighted": true, "workers": [2, 4], "cells": 72343, "canonical": "444e16f690a6d3c297c1a8e188d5cc4541d7b2db29eedd9e66cb33ecc3826f57"}
+{"sites": 40000, "weighted": false, "workers": [2, 4], "cells": 269734, "canonical": "6bbe6d8008919ac80c02935584134e0bc11193f4d6ee63dc5b890c5b8189d892"}
+{"sites": 40000, "weighted": true, "workers": [2, 4], "cells": 263541, "canonical": "1e730743fc11dd170e68cc0f38baab9a9b7e7f01176ac2152f23c0ca3785e04f"}

@@ -1,0 +1,587 @@
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -6,7 +6,5 @@
+ mod request;
+ pub use locator::{Locations, Locator};
+-pub use request::{
+-    Outputs, Triangulation, triangulate, triangulate_dual, triangulate_pair, triangulate_spatial,
+-};
++pub use request::{Outputs, Triangulation, triangulate, triangulate_dual, triangulate_pair};
+ mod predicates;
+ #[cfg(feature = "python")]
+--- a/src/mesh.rs
++++ b/src/mesh.rs
+@@ -6,7 +6,4 @@
+ use std::cmp::Ordering;
+ use std::collections::HashMap;
+-
+-#[path = "spatial.rs"]
+-mod spatial;
+
+ type Face = [u32; 3];
+@@ -95,13 +92,8 @@
+ // A depth-first spatial partition keeps successive point locations local.
+ // IDs always refer to the original arrays, including after reordering.
+-fn order<const SPATIAL: bool>(ids: &mut [u32], points: &[Point], axis: usize, parallel: bool) {
++fn order(ids: &mut [u32], points: &[Point], axis: usize, parallel: bool) {
+     if ids.len() < 2 {
+         return;
+     }
+-    let axis = if SPATIAL && ids.len() > 256 {
+-        spatial::longest_axis(ids, points)
+-    } else {
+-        axis
+-    };
+     let m = ids.len() / 2;
+     ids.select_nth_unstable_by(m, |a, b| {
+@@ -114,10 +106,10 @@
+     if parallel && m >= 512 {
+         rayon::join(
+-            || order::<SPATIAL>(left, points, next, true),
+-            || order::<SPATIAL>(right, points, next, true),
++            || order(left, points, next, true),
++            || order(right, points, next, true),
+         );
+     } else {
+-        order::<SPATIAL>(left, points, next, false);
+-        order::<SPATIAL>(right, points, next, false);
++        order(left, points, next, false);
++        order(right, points, next, false);
+     }
+ }
+@@ -177,8 +169,5 @@
+ const REMOVED: u32 = 1 << 31;
+ const FRESH: u32 = REMOVED - 1;
+-// A spatial worker may walk through an unowned prefix cell, but
+-// must stop before testing or replacing it in a cavity.
+-const FOREIGN: u32 = FRESH - 1;
+-const _: () = assert!(crate::MAX_SITES <= FOREIGN as usize);
++const _: () = assert!(crate::MAX_SITES <= FRESH as usize);
+
+ pub(crate) struct Mesh {
+@@ -196,18 +185,4 @@
+
+ impl Mesh {
+-    fn empty(n: usize, capacity: usize) -> Self {
+-        Self {
+-            cells: Vec::with_capacity(capacity),
+-            free: Vec::new(),
+-            stack: Vec::new(),
+-            boundary: Vec::new(),
+-            local: LocalEdges::new(n),
+-            edges: HashMap::new(),
+-            marks: Vec::with_capacity(capacity),
+-            start: 0,
+-            checks: Vec::new(),
+-        }
+-    }
+-
+     fn connect(&mut self, a: u32, b: u32) {
+         self.cells[(a / 4) as usize].links[(a % 4) as usize] = b;
+@@ -299,14 +274,4 @@
+
+     fn insert<const W: bool, const BATCH: bool>(&mut self, s: &Sites<W>, q: u32) -> Result<()> {
+-        self.try_insert::<W, BATCH, false>(s, q).map(|_| ())
+-    }
+-
+-    // Only a spatial flood can defer (false). Until cone() the only
+-    // mutable state is scratch, marks and the tail of the free list.
+-    fn try_insert<const W: bool, const BATCH: bool, const LOCAL: bool>(
+-        &mut self,
+-        s: &Sites<W>,
+-        q: u32,
+-    ) -> Result<bool> {
+         let seed = self.locate(s, q)?;
+         let first = self.free.len();
+@@ -317,7 +282,4 @@
+                 continue;
+             }
+-            if LOCAL && self.marks[index] == FOREIGN {
+-                return Ok(false);
+-            }
+             let tet = self.cells[index];
+             // For a query in a hull supporting plane, use the
+@@ -327,11 +289,5 @@
+                     Ordering::Greater => true,
+                     Ordering::Less => false,
+-                    Ordering::Equal => {
+-                        let other = (tet.links[k] / 4) as usize;
+-                        if LOCAL && self.marks[other] == FOREIGN {
+-                            return Ok(false);
+-                        }
+-                        s.conflict(self.cells[other], q)?
+-                    }
++                    Ordering::Equal => s.conflict(self.cells[(tet.links[k] / 4) as usize], q)?,
+                 }
+             } else {
+@@ -349,5 +305,5 @@
+             // A weighted site above the lower envelope can be hidden.
+             return if W {
+-                Ok(true)
++                Ok(())
+             } else {
+                 Err(Inconsistent("missing ordinary site"))
+@@ -365,10 +321,9 @@
+             return Err(Inconsistent("empty cavity boundary"));
+         }
+-        self.cone::<W, BATCH>(s, q)?;
+-        Ok(true)
+-    }
+-}
+-
+-pub(crate) fn build<const W: bool, const BATCH: bool, const SPATIAL: bool>(
++        self.cone::<W, BATCH>(s, q)
++    }
++}
++
++pub(crate) fn build<const W: bool, const BATCH: bool>(
+     points: &[Point],
+     weights: &[f64],
+@@ -381,5 +336,15 @@
+     let seed = s.seed()?;
+     let capacity = 7 * points.len();
+-    let mut mesh = Mesh::empty(points.len(), capacity);
++    let mut mesh = Mesh {
++        cells: Vec::with_capacity(capacity),
++        free: Vec::new(),
++        stack: Vec::new(),
++        boundary: Vec::new(),
++        local: LocalEdges::new(points.len()),
++        edges: HashMap::new(),
++        marks: Vec::with_capacity(capacity),
++        start: 0,
++        checks: Vec::new(),
++    };
+     let interior = Tet {
+         sites: seed,
+@@ -397,6 +362,6 @@
+         .filter(|i| !seed.contains(i))
+         .collect();
+-    order::<SPATIAL>(&mut ids, points, 0, parallel);
+-    // Every schedule uses the same sparse-to-dense levels.
++    order(&mut ids, points, 0, parallel);
++    // Use the same sparse-to-dense schedule for both constructors.
+     let schedule = ids.iter().step_by(64).chain(
+         (0..6)
+@@ -404,7 +369,5 @@
+             .flat_map(|bit| ids.iter().skip(1 << bit).step_by(2 << bit)),
+     );
+-    if SPATIAL {
+-        mesh.insert_spatial(&s, &ids, schedule.copied())?;
+-    } else if BATCH {
++    if BATCH {
+         let mut ordered = Vec::with_capacity(ids.len());
+         ordered.extend(schedule.copied());
+@@ -715,5 +678,5 @@
+             .unwrap();
+         for len in [1, BLOCK, BLOCK + 1] {
+-            let mut mesh = build::<true, false, false>(&p[..4], &w[..4], false).unwrap();
++            let mut mesh = build::<true, false>(&p[..4], &w[..4], false).unwrap();
+             mesh.checks.push([0, 1, 2, 0]);
+             let result = pool.install(|| mesh.insert_blocks(&sites, &schedule[..len]));
+@@ -725,5 +688,5 @@
+     fn full_orientation_buffer_checks_overflow_inline() {
+         let points = [[0.; 3], [1., 0., 0.], [0., 1., 0.], [0., 0., 1.]];
+-        let mut mesh = build::<false, false, false>(&points, &[], false).unwrap();
++        let mut mesh = build::<false, false>(&points, &[], false).unwrap();
+         let sites = Sites::<false> { p: &points, w: &[] };
+         mesh.checks.resize(CHECKS, [0, 1, 2, 3]);
+@@ -774,5 +737,5 @@
+         // The last insertion in the spatial schedule displaces two sites.
+         let weights = [0., 0., 0., 0., 0., 1000., 0.];
+-        let mesh = build::<true, false, false>(&points, &weights, false).unwrap();
++        let mesh = build::<true, false>(&points, &weights, false).unwrap();
+         assert!(!mesh.free.is_empty());
+         assert_eq!(mesh.marks.len(), mesh.cells.len());
+--- a/src/request.rs
++++ b/src/request.rs
+@@ -108,5 +108,5 @@
+     threads: usize,
+ ) -> Result<Triangulation> {
+-    execute::<false, false>(points, weights, outputs, threads)
++    execute::<false>(points, weights, outputs, threads)
+ }
+
+@@ -119,23 +119,8 @@
+     outputs: Outputs,
+ ) -> Result<Triangulation> {
+-    execute::<true, false>(points, weights, outputs, 2)
+-}
+-
+-/// Experimental: insert independent spatial regions concurrently on
+-/// two or four workers. The canonical regular layout is unchanged.
+-/// Oriented cells, local IDs and tie handling can depend on the order.
+-pub fn triangulate_spatial(
+-    points: &[Point],
+-    weights: Option<&[f64]>,
+-    outputs: Outputs,
+-    threads: usize,
+-) -> Result<Triangulation> {
+-    if !matches!(threads, 2 | 4) {
+-        return Err(Error::Invalid("cpu_spatial requires threads=2 or 4"));
+-    }
+-    execute::<false, true>(points, weights, outputs, threads)
+-}
+-
+-fn execute<const BATCH: bool, const SPATIAL: bool>(
++    execute::<true>(points, weights, outputs, 2)
++}
++
++fn execute<const BATCH: bool>(
+     points: &[Point],
+     weights: Option<&[f64]>,
+@@ -155,6 +140,6 @@
+     let run = || {
+         let mesh = match weights {
+-            None => mesh::build::<false, BATCH, SPATIAL>(points, &[], threads > 1)?,
+-            Some(w) => mesh::build::<true, BATCH, SPATIAL>(points, w, threads > 1)?,
++            None => mesh::build::<false, BATCH>(points, &[], threads > 1)?,
++            Some(w) => mesh::build::<true, BATCH>(points, w, threads > 1)?,
+         };
+         mesh.emit(points, weights.is_some(), outputs, threads)
+--- a/src/python.rs
++++ b/src/python.rs
+@@ -3,5 +3,5 @@
+ use crate::{
+     Error, Locator, MAX_SITES, Outputs, Point, Tables, delaunay, regular, triangulate,
+-    triangulate_dual, triangulate_pair, triangulate_spatial,
++    triangulate_dual, triangulate_pair,
+ };
+ use numpy::{
+@@ -140,5 +140,5 @@
+ // Borrow the two C-contiguous buffers only for the synchronous call.
+ // Python remains attached. The locator owns all data it retains.
+-#[pyfunction(name="triangulate", signature=(points, weights, mask, threads, dual=false, spatial=false))]
++#[pyfunction(name="triangulate", signature=(points, weights, mask, threads, dual=false))]
+ fn selected<'py>(
+     py: Python<'py>,
+@@ -148,15 +148,9 @@
+     threads: usize,
+     dual: bool,
+-    spatial: bool,
+ ) -> PyResult<Selected<'py>> {
+     let points = point_slice(&points, true)?;
+     let weights = weights.as_ref().map(weight_slice).transpose()?;
+     let out = Outputs::from_mask(mask).map_err(err)?;
+-    let result = if spatial {
+-        if dual {
+-            return Err(PyValueError::new_err("choose one CPU schedule"));
+-        }
+-        triangulate_spatial(points, weights, out, threads)
+-    } else if dual {
++    let result = if dual {
+         if threads != 2 {
+             return Err(PyValueError::new_err("cpu_dual requires threads=2"));
+--- a/python/tetrarex/__init__.py
++++ b/python/tetrarex/__init__.py
+@@ -153,10 +153,7 @@
+     With execution="cpu_dual" and threads=2 a second worker verifies
+     orientations alongside ordered insertion. All checks finish before
+-    return. Experimental execution="cpu_spatial" with threads=2 or 4
+-    constructs disjoint cavities concurrently. Its insertion order can
+-    change oriented row order, local IDs and ambiguous cases. Unavailable
+-    execution modes fail explicitly.
+-    """
+-    if execution not in ("cpu", "cpu_dual", "cpu_spatial"):
++    return. Unavailable execution modes fail explicitly.
++    """
++    if execution not in ("cpu", "cpu_dual"):
+         if execution in ("gpu", "hybrid"):
+             raise NotImplementedError(
+@@ -168,12 +165,5 @@
+     mask = _selection(profile, outputs, weights is not None)
+     return _result(
+-        _native.triangulate(
+-            points,
+-            weights,
+-            mask,
+-            threads,
+-            execution == "cpu_dual",
+-            execution == "cpu_spatial",
+-        )
++        _native.triangulate(points, weights, mask, threads, execution == "cpu_dual")
+     )
+
+--- a/src/spatial.rs
++++ /dev/null
+@@ -1,280 +0,0 @@
+-//! Snapshot one partially built mesh per spatial region. A worker writes
+-//! only its own prefix slots and a private tail. The merge is in region
+-//! order, independent of task completion order.
+-use super::{FAR, FOREIGN, FRESH, LIMIT, Mesh, REMOVED, Sites, Tet};
+-use crate::{Error::*, Point, Result};
+-use rayon::prelude::*;
+-
+-pub(super) fn longest_axis(ids: &[u32], points: &[Point]) -> usize {
+-    let mut lo = [f64::INFINITY; 3];
+-    let mut hi = [f64::NEG_INFINITY; 3];
+-    for &id in ids {
+-        let p = points[id as usize];
+-        for k in 0..3 {
+-            lo[k] = lo[k].min(p[k]);
+-            hi[k] = hi[k].max(p[k]);
+-        }
+-    }
+-    (0..3)
+-        .max_by(|&i, &j| (hi[i] - lo[i]).total_cmp(&(hi[j] - lo[j])))
+-        .unwrap()
+-}
+-
+-struct Region {
+-    mesh: Mesh,
+-    deferred: Vec<u32>,
+-    offset: u32,
+-}
+-
+-// Every cone puts its incoming site last. The initial exterior cells
+-// have infinity last and a finite first vertex. Ownership is fixed for
+-// the whole round, even when a slot is reused.
+-fn owner(tet: &Tet, owners: &[u8]) -> usize {
+-    let id = if tet.sites[3] == FAR {
+-        tet.sites[0]
+-    } else {
+-        tet.sites[3]
+-    };
+-    owners[id as usize] as usize
+-}
+-
+-impl Mesh {
+-    pub(super) fn insert_spatial<const W: bool>(
+-        &mut self,
+-        sites: &Sites<W>,
+-        ids: &[u32],
+-        schedule: impl Iterator<Item = u32>,
+-    ) -> Result<()> {
+-        let workers = rayon::current_num_threads();
+-        let mut owners = vec![0u8; sites.p.len()];
+-        for (i, &id) in ids.iter().enumerate() {
+-            owners[id as usize] = (i * workers / ids.len()) as u8;
+-        }
+-        // Build a common coarse mesh, then double the density at each
+-        // barrier. Small inputs still exercise one spatial round.
+-        let mut stride = 64;
+-        while stride > 2 && ids.len().div_ceil(stride) < 768 {
+-            stride /= 2;
+-        }
+-        let mut schedule = schedule;
+-        let mut done = ids.len().div_ceil(stride);
+-        for q in schedule.by_ref().take(done) {
+-            self.insert::<W, false>(sites, q)?;
+-        }
+-        while stride > 1 && done < ids.len() {
+-            stride /= 2;
+-            let end = ids.len().div_ceil(stride);
+-            let mut plans = vec![Vec::new(); workers];
+-            for q in schedule.by_ref().take(end - done) {
+-                plans[owners[q as usize] as usize].push(q);
+-            }
+-            let regions = plans
+-                .par_iter()
+-                .enumerate()
+-                .map(|(i, plan)| self.region(sites, plan, i, &owners))
+-                .collect::<Vec<_>>()
+-                .into_iter()
+-                .collect::<Result<Vec<_>>>()?;
+-            self.merge(sites, regions, &owners)?;
+-            done = end;
+-        }
+-        Ok(())
+-    }
+-
+-    fn region<const W: bool>(
+-        &self,
+-        sites: &Sites<W>,
+-        plan: &[u32],
+-        region: usize,
+-        owners: &[u8],
+-    ) -> Result<Region> {
+-        let mut mesh = Self::empty(sites.p.len(), self.cells.len() + 7 * plan.len());
+-        mesh.cells.extend_from_slice(&self.cells);
+-        mesh.start = self.start;
+-        mesh.marks
+-            .extend(self.cells.iter().zip(&self.marks).map(|(tet, &mark)| {
+-                if mark & REMOVED == 0 && owner(tet, owners) == region {
+-                    FRESH
+-                } else {
+-                    FOREIGN
+-                }
+-            }));
+-        let mut deferred = Vec::new();
+-        for &q in plan {
+-            let first = mesh.free.len();
+-            if !mesh.try_insert::<W, false, true>(sites, q)? {
+-                // No cone or link has been written yet. The remaining
+-                // visit marks expire because the next site ID differs.
+-                mesh.stack.clear();
+-                for &id in &mesh.free[first..] {
+-                    mesh.marks[id as usize] = FRESH;
+-                }
+-                mesh.free.truncate(first);
+-                deferred.push(q);
+-            }
+-        }
+-        Ok(Region {
+-            mesh,
+-            deferred,
+-            offset: 0,
+-        })
+-    }
+-
+-    fn merge<const W: bool>(
+-        &mut self,
+-        sites: &Sites<W>,
+-        mut regions: Vec<Region>,
+-        owners: &[u8],
+-    ) -> Result<()> {
+-        let prefix = self.cells.len();
+-        let mut end = prefix;
+-        for r in &mut regions {
+-            r.offset = (end - prefix) as u32;
+-            end += r.mesh.cells.len() - prefix;
+-            if end > LIMIT {
+-                return Err(Limit("cell budget"));
+-            }
+-        }
+-        // Links are 4*slot + reciprocal face. Only IDs in the private
+-        // tail move. No worker can target the tail of another region.
+-        let relocate = |mut tet: Tet, delta: u32| {
+-            let split = 4 * prefix as u32;
+-            tet.links = tet.links.map(|v| v + u32::from(v >= split) * (4 * delta));
+-            tet
+-        };
+-        for (id, tet) in self.cells.iter_mut().enumerate() {
+-            if self.marks[id] & REMOVED == 0 {
+-                let r = &regions[owner(tet, owners)];
+-                *tet = relocate(r.mesh.cells[id], r.offset);
+-            }
+-        }
+-        self.cells.reserve(end - prefix);
+-        self.marks.resize(end, FRESH);
+-        let mut deferred = Vec::new();
+-        for r in regions {
+-            let tail = &r.mesh.cells[prefix..];
+-            if r.offset == 0 {
+-                self.cells.extend_from_slice(tail);
+-            } else {
+-                self.cells
+-                    .extend(tail.iter().map(|&tet| relocate(tet, r.offset)));
+-            }
+-            for id in r.mesh.free {
+-                let global = if id < prefix as u32 {
+-                    id
+-                } else {
+-                    id + r.offset
+-                };
+-                self.marks[global as usize] = FRESH | REMOVED;
+-                self.free.push(global);
+-            }
+-            deferred.extend(r.deferred);
+-        }
+-        // The old walk seed might now be dead or exterior. Retain the
+-        // original prefix marks only. A deferred ID must be unvisited.
+-        let start = self
+-            .finite()
+-            .next()
+-            .ok_or(Inconsistent("no finite seed"))?
+-            .0;
+-        self.start = start as u32;
+-        for q in deferred {
+-            self.insert::<W, false>(sites, q)?;
+-        }
+-        Ok(())
+-    }
+-}
+-
+-#[cfg(test)]
+-mod tests {
+-    use super::*;
+-    use crate::mesh::build;
+-
+-    #[test]
+-    fn crossing_into_foreign_boundary_rolls_back_before_replay() {
+-        let p = [
+-            [0., 0., 0.],
+-            [6., 0., 0.],
+-            [0., 6., 0.],
+-            [0., 0., 6.],
+-            [1., 1., 1.],
+-        ];
+-        let mut base = build::<false, false, false>(&p[..4], &[], false).unwrap();
+-        let sites = Sites::<false> { p: &p, w: &[] };
+-        // Own the finite seed, but not all of its exterior neighbors.
+-        let mut owners = [1; 5];
+-        owners[base.cells[0].sites[3] as usize] = 0;
+-        owners[4] = 0;
+-        let a = base.region(&sites, &[4], 0, &owners).unwrap();
+-        assert_eq!(a.deferred, [4]);
+-        assert!(a.mesh.free.is_empty() && a.mesh.stack.is_empty());
+-        assert_eq!(a.mesh.marks[0], FRESH);
+-        for (old, new) in base.cells.iter().zip(&a.mesh.cells) {
+-            assert_eq!((old.sites, old.links), (new.sites, new.links));
+-        }
+-        let b = base.region(&sites, &[], 1, &owners).unwrap();
+-        base.merge(&sites, vec![a, b], &owners).unwrap();
+-        assert_eq!(base.finite().count(), 4);
+-        for (id, tet) in base.cells.iter().enumerate() {
+-            base.check_links(id, tet).unwrap();
+-        }
+-    }
+-
+-    #[test]
+-    fn local_insertion_and_hidden_site_need_no_replay() {
+-        let p = [
+-            [0., 0., 0.],
+-            [6., 0., 0.],
+-            [0., 6., 0.],
+-            [0., 0., 6.],
+-            [1., 1., 1.],
+-            [2., 1., 1.],
+-        ];
+-        let weights = [0., 0., 0., 0., 0., -100.];
+-        let mut base = build::<true, false, false>(&p[..4], &weights[..4], false).unwrap();
+-        let sites = Sites::<true> { p: &p, w: &weights };
+-        let owners = [1; 6];
+-        let a = base.region(&sites, &[], 0, &owners).unwrap();
+-        let b = base.region(&sites, &[4, 5], 1, &owners).unwrap();
+-        assert!(b.deferred.is_empty());
+-        assert_eq!(b.mesh.finite().count(), 4);
+-        base.merge(&sites, vec![a, b], &owners).unwrap();
+-        assert!(
+-            base.finite()
+-                .all(|(_, t)| t.sites.contains(&4) && !t.sites.contains(&5))
+-        );
+-    }
+-
+-    #[test]
+-    fn merged_hidden_sites_leave_only_unlinked_free_slots() {
+-        let mut seed = 4242u64;
+-        let mut draw = || {
+-            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1);
+-            (seed >> 11) as f64 / (1u64 << 53) as f64
+-        };
+-        let points: Vec<_> = (0..4099).map(|_| [draw(), draw(), draw()]).collect();
+-        let weights: Vec<_> = points.iter().map(|_| draw() * 0.05).collect();
+-        let n = std::thread::available_parallelism()
+-            .map_or(1, usize::from)
+-            .min(4);
+-        let pool = rayon::ThreadPoolBuilder::new()
+-            .num_threads(n)
+-            .build()
+-            .unwrap();
+-        let m = pool
+-            .install(|| build::<true, false, true>(&points, &weights, true))
+-            .unwrap();
+-        let mut dead = vec![false; m.cells.len()];
+-        for &i in &m.free {
+-            assert!(!dead[i as usize]);
+-            dead[i as usize] = true;
+-        }
+-        for (i, tet) in m.cells.iter().enumerate() {
+-            assert_eq!(dead[i], m.marks[i] & REMOVED != 0);
+-            assert_ne!(m.marks[i], FOREIGN);
+-            if !dead[i] {
+-                m.check_links(i, tet).unwrap();
+-            }
+-        }
+-    }
+-}

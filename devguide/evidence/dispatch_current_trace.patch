@@ -1,0 +1,101 @@
+--- a/src/mesh.rs
++++ b/src/mesh.rs
+@@ -9,6 +9,19 @@
+ #[path = "spatial.rs"]
+ mod spatial;
+
++thread_local! {
++    static WORK: std::cell::Cell<[u64;4]> = const {std::cell::Cell::new([0;4])};
++}
++
++#[inline]
++fn count(k: usize) {
++    WORK.with(|c| {
++        let mut a = c.get();
++        a[k] += 1;
++        c.set(a);
++    });
++}
++
+ type Face = [u32; 3];
+ const FAR: u32 = u32::MAX;
+ const LIMIT: usize = 600_000;
+@@ -45,6 +58,7 @@
+     #[inline]
+     fn conflict(&self, cell: Tet, q: u32) -> Result<bool> {
+         let [a, b, c, d] = cell.sites;
++        count(2);
+         match power::<WEIGHTED>(self.p, self.w, [a, b, c, d, q]) {
+             Ordering::Less => Ok(true),
+             Ordering::Greater => Ok(false),
+@@ -213,6 +227,7 @@
+         let dense = self.local.prepare(&self.boundary);
+         let mut pending = 0usize;
+         while let Some((face, other)) = self.boundary.pop() {
++            count(3);
+             let tet = Tet {
+                 sites: [face[0], face[1], face[2], q],
+                 links: [FAR; 4],
+@@ -274,6 +289,7 @@
+         let mut id = self.start;
+         let mut entry = 4;
+         for _ in 0..self.cells.len().min(4096) {
++            count(0);
+             let cell = self.cells[id as usize];
+             if cell.sites.contains(&FAR) {
+                 return Ok(id);
+@@ -317,6 +333,7 @@
+             if LOCAL && self.marks[index] == FOREIGN {
+                 return Ok(false);
+             }
++            count(1);
+             let tet = self.cells[index];
+             // For a query in a hull supporting plane, use the
+             // restriction of the finite cell's lifted plane to that face.
+--- a/src/spatial.rs
++++ b/src/spatial.rs
+@@ -122,6 +122,20 @@
+         }
+     }
+     lead
++}
++
++// Linux stat field 39. Split after the thread name before reading fields.
++fn cpu() -> usize {
++    std::fs::read_to_string("/proc/thread-self/stat")
++        .unwrap()
++        .rsplit_once(')')
++        .unwrap()
++        .1
++        .split_whitespace()
++        .nth(36)
++        .unwrap()
++        .parse()
++        .unwrap()
+ }
+
+ impl Mesh {
+@@ -217,9 +231,22 @@
+             .enumerate()
+             .collect();
+         jobs.swap(0, lead);
++        let clock = std::time::Instant::now();
+         let mut results = jobs
+             .into_par_iter()
+-            .map(|(i, mesh)| mesh.region(sites, &plans[i], i as u8, &assignment))
++            .map(|(i, mesh)| {
++                let plan=&plans[i];
++                let core=cpu();
++                let start=clock.elapsed().as_nanos();
++                super::WORK.set([0;4]);
++                let deferred=mesh.region(sites,plan,i as u8,&assignment)?;
++                let stop=clock.elapsed().as_nanos();
++                let counts=super::WORK.get();
++                let last=cpu();
++                let offset=(mesh as *const Mesh as usize) % 64;
++                eprintln!(r#"{{"sites":{},"threads":{},"region":{},"length":{},"deferred":{},"worker":{},"cores":[{},{}],"size":{},"offset":{},"start_ns":{},"elapsed_ns":{},"counts":{:?}}}"#,sites.p.len(),plans.len(),i,plan.len(),deferred.len(),rayon::current_thread_index().unwrap(),core,last,std::mem::size_of::<Mesh>(),offset,start,stop-start,counts);
++                Ok(deferred)
++            })
+             .collect::<Vec<_>>();
+         // Restore region order before selecting any error or replaying sites.
+         results.swap(0, lead);

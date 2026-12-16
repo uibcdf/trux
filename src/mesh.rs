@@ -1,0 +1,855 @@
+//! Direct insertion with a vertex at infinity. Derived from the TetraRex
+//! experiment in OpenCASTp. See devguide/design.md for provenance.
+use crate::predicates::{cross, dot, orient, power, sub};
+use crate::{Edges, Error::*, Faces, Locator, Outputs, Point, Result, Triangulation};
+use rayon::prelude::*;
+use std::cmp::Ordering;
+use std::collections::HashMap;
+
+#[path = "spatial.rs"]
+mod spatial;
+
+type Face = [u32; 3];
+const FAR: u32 = u32::MAX;
+const LIMIT: usize = crate::MAX_CELLS;
+const BLOCK: usize = 128;
+const CHECKS: usize = 8192;
+
+// For positive orientation the face normal points towards the opposite vertex.
+pub(crate) const FACE: [[usize; 3]; 4] = [[1, 3, 2], [0, 2, 3], [0, 3, 1], [0, 1, 2]];
+
+#[derive(Clone, Copy)]
+struct Tet {
+    sites: [u32; 4],
+    // Each link encodes 4 * neighboring cell + its opposite vertex slot.
+    links: [u32; 4],
+}
+
+impl Tet {
+    fn face(self, k: usize) -> Face {
+        FACE[k].map(|i| self.sites[i])
+    }
+}
+
+struct Sites<'a, const WEIGHTED: bool> {
+    p: &'a [Point],
+    w: &'a [f64],
+    ties: Option<&'a crate::ties::TieLog<'a>>,
+}
+
+impl<const WEIGHTED: bool> Sites<'_, WEIGHTED> {
+    #[inline]
+    fn side(&self, [a, b, c]: Face, q: u32) -> Ordering {
+        orient(self.p, [a, b, c, q])
+    }
+
+    #[inline]
+    fn conflict(&self, cell: Tet, q: u32) -> Result<bool> {
+        let [a, b, c, d] = cell.sites;
+        match power::<WEIGHTED>(self.p, self.w, [a, b, c, d, q]) {
+            Ordering::Less => Ok(true),
+            Ordering::Greater => Ok(false),
+            Ordering::Equal => {
+                let ids = [a, b, c, d, q];
+                match self.ties {
+                    Some(log) if !WEIGHTED => log.resolve(self.p, ids),
+                    _ => Err(PowerTie(ids)),
+                }
+            }
+        }
+    }
+    #[inline]
+    fn check_cone(&self, [a, b, c, q]: [u32; 4]) -> Result<()> {
+        if self.side([a, b, c], q) == Ordering::Greater {
+            Ok(())
+        } else {
+            Err(FlatCavity([a, b, c, q]))
+        }
+    }
+
+    fn seed(&self) -> Result<[u32; 4]> {
+        let farthest = |score: &dyn Fn(Point) -> f64| {
+            (0..self.p.len())
+                .map(|i| (i as u32, score(sub(self.p[i], self.p[0]))))
+                .max_by(|a, b| a.1.total_cmp(&b.1))
+                .unwrap()
+                .0
+        };
+        let b = farthest(&|x| dot(x, x));
+        let u = sub(self.p[b as usize], self.p[0]);
+        let c = farthest(&|x| {
+            let n = cross(u, x);
+            dot(n, n)
+        });
+        let n = cross(u, sub(self.p[c as usize], self.p[0]));
+        let d = farthest(&|x| dot(n, x).abs());
+        let volume = self.side([0, b, c], d);
+        match volume {
+            Ordering::Greater => Ok([0, b, c, d]),
+            Ordering::Less => Ok([0, c, b, d]),
+            Ordering::Equal => Err(Rank([0, b, c, d])),
+        }
+    }
+}
+
+// A depth-first spatial partition keeps successive point locations local.
+// IDs always refer to the original arrays, including after reordering.
+fn order<const SPATIAL: bool>(ids: &mut [u32], points: &[Point], axis: usize, parallel: bool) {
+    if ids.len() < 2 {
+        return;
+    }
+    let axis = if SPATIAL && ids.len() > 24 {
+        spatial::longest_axis(ids, points)
+    } else {
+        axis
+    };
+    let m = ids.len() / 2;
+    ids.select_nth_unstable_by(m, |a, b| {
+        points[*a as usize][axis]
+            .total_cmp(&points[*b as usize][axis])
+            .then(a.cmp(b))
+    });
+    let (left, right) = ids.split_at_mut(m);
+    let next = (axis + 1) % 3;
+    if parallel && m >= 512 {
+        rayon::join(
+            || order::<SPATIAL>(left, points, next, true),
+            || order::<SPATIAL>(right, points, next, true),
+        );
+    } else {
+        order::<SPATIAL>(left, points, next, false);
+        order::<SPATIAL>(right, points, next, false);
+    }
+}
+
+// Rank the vertices of one cavity locally. Each edge appears twice, so a
+// successful insertion empties the table without scanning it to reset it.
+const WIDTH: usize = 64;
+struct LocalEdges {
+    rank: Vec<u32>,
+    generation: u32,
+    pairs: Vec<u32>,
+}
+
+impl LocalEdges {
+    fn new(n: usize) -> Self {
+        Self {
+            rank: vec![0; n + 1],
+            generation: 0,
+            pairs: vec![FAR; WIDTH * WIDTH],
+        }
+    }
+
+    fn prepare(&mut self, boundary: &[(Face, u32)]) -> bool {
+        // The upper 16 bits count cones (one per inserted site at most,
+        // plus initialization). Low bits hold the rank. FAR wraps to index
+        // zero and counts as one more vertex. Stale entries compare lower.
+        const _: () = assert!(crate::MAX_SITES + 1 < (1 << 16));
+        self.generation += 1 << 16;
+        let mut next = self.generation;
+        for (face, _) in boundary {
+            for v in face {
+                let rank = &mut self.rank[v.wrapping_add(1) as usize];
+                let unseen = *rank < self.generation;
+                *rank = if unseen { next } else { *rank };
+                next += u32::from(unseen);
+            }
+        }
+        next - self.generation <= WIDTH as u32
+    }
+
+    fn pair(&mut self, face: Face, k: usize, slot: u32) -> Option<u32> {
+        let rank = |v: u32| (self.rank[v.wrapping_add(1) as usize] & 0xffff) as usize;
+        let a = rank(face[(k + 1) % 3]);
+        let b = rank(face[(k + 2) % 3]);
+        let entry = &mut self.pairs[a.min(b) * WIDTH + a.max(b)];
+        if *entry == FAR {
+            *entry = slot;
+            None
+        } else {
+            Some(std::mem::replace(entry, FAR))
+        }
+    }
+}
+
+// Each site is inserted once. A live cell carries the last site ID that
+// tested it (or FRESH if untouched). One high bit marks a removed cell.
+const REMOVED: u32 = 1 << 31;
+const FRESH: u32 = REMOVED - 1;
+// A spatial worker may walk through an unowned prefix cell, but
+// must stop before testing or replacing it in a cavity.
+const FOREIGN: u32 = FRESH - 1;
+const _: () = assert!(crate::MAX_SITES <= FOREIGN as usize);
+
+pub(crate) struct Mesh {
+    cells: Vec<Tet>,
+    free: Vec<u32>,
+    stack: Vec<u32>,
+    boundary: Vec<(Face, u32)>,
+    local: LocalEdges,
+    edges: HashMap<[u32; 2], u32>,
+    // Site IDs act as generation numbers for this insertion's flood.
+    marks: Vec<u32>,
+    start: u32,
+    checks: Vec<[u32; 4]>,
+}
+
+impl Mesh {
+    fn empty(n: usize, capacity: usize) -> Self {
+        Self {
+            cells: Vec::with_capacity(capacity),
+            free: Vec::new(),
+            stack: Vec::new(),
+            boundary: Vec::new(),
+            local: LocalEdges::new(n),
+            edges: HashMap::new(),
+            marks: Vec::with_capacity(capacity),
+            start: 0,
+            checks: Vec::new(),
+        }
+    }
+
+    fn connect(&mut self, a: u32, b: u32) {
+        self.cells[(a / 4) as usize].links[(a % 4) as usize] = b;
+        self.cells[(b / 4) as usize].links[(b % 4) as usize] = a;
+    }
+
+    // Cone each exposed face to the incoming site. Two base triangles
+    // sharing an edge give exactly one pair of new opposing faces.
+    fn cone<const W: bool, const BATCH: bool>(&mut self, s: &Sites<W>, q: u32) -> Result<()> {
+        let dense = self.local.prepare(&self.boundary);
+        let mut pending = 0usize;
+        while let Some((face, other)) = self.boundary.pop() {
+            let tet = Tet {
+                sites: [face[0], face[1], face[2], q],
+                links: [FAR; 4],
+            };
+            if !tet.sites.contains(&FAR) {
+                if BATCH && self.checks.len() < CHECKS {
+                    // Copy IDs, never cell slots. Slots can be recycled
+                    // before the orientation test runs.
+                    self.checks.push(tet.sites);
+                } else {
+                    s.check_cone(tet.sites)?;
+                }
+            }
+            let id = if let Some(id) = self.free.pop() {
+                self.cells[id as usize] = tet;
+                self.marks[id as usize] = FRESH;
+                id
+            } else {
+                if self.cells.len() >= LIMIT {
+                    return Err(Limit("cell budget"));
+                }
+                self.cells.push(tet);
+                self.marks.push(FRESH);
+                self.cells.len() as u32 - 1
+            };
+            if !tet.sites.contains(&FAR) {
+                self.start = id;
+            }
+            self.connect(4 * id + 3, other);
+            for k in 0..3 {
+                let slot = 4 * id + k as u32;
+                let found = if dense {
+                    self.local.pair(face, k, slot)
+                } else {
+                    let mut edge = [face[(k + 1) % 3], face[(k + 2) % 3]];
+                    edge.sort_unstable();
+                    if let Some(peer) = self.edges.remove(&edge) {
+                        Some(peer)
+                    } else {
+                        self.edges.insert(edge, slot);
+                        None
+                    }
+                };
+                if let Some(peer) = found {
+                    pending -= 1;
+                    self.connect(slot, peer);
+                } else {
+                    pending += 1;
+                }
+            }
+        }
+        if pending != 0 {
+            return Err(Inconsistent("open cavity"));
+        }
+        Ok(())
+    }
+
+    fn locate<const W: bool>(&self, s: &Sites<W>, q: u32) -> Result<u32> {
+        let mut id = self.start;
+        let mut entry = 4;
+        for _ in 0..self.cells.len().min(crate::MAX_WALK_STEPS) {
+            let cell = self.cells[id as usize];
+            if cell.sites.contains(&FAR) {
+                return Ok(id);
+            }
+            let Some(k) =
+                (0..4).find(|k| *k != entry && s.side(cell.face(*k), q) == Ordering::Less)
+            else {
+                return Ok(id);
+            };
+            let peer = cell.links[k];
+            id = peer / 4;
+            entry = (peer % 4) as usize;
+        }
+        Err(Limit("walk budget"))
+    }
+
+    fn insert<const W: bool, const BATCH: bool>(&mut self, s: &Sites<W>, q: u32) -> Result<()> {
+        self.try_insert::<W, BATCH, false>(s, q).map(|_| ())
+    }
+
+    // Only a spatial flood can defer (false). Until cone() the only
+    // mutable state is scratch, marks and the tail of the free list.
+    fn try_insert<const W: bool, const BATCH: bool, const LOCAL: bool>(
+        &mut self,
+        s: &Sites<W>,
+        q: u32,
+    ) -> Result<bool> {
+        let seed = self.locate(s, q)?;
+        // A deferred or hidden local site creates no cone. Keep its
+        // containing finite cell as the next walk hint in that case.
+        if LOCAL && !self.cells[seed as usize].sites.contains(&FAR) {
+            self.start = seed;
+        }
+        let first = self.free.len();
+        self.stack.push(seed);
+        while let Some(id) = self.stack.pop() {
+            let index = id as usize;
+            if self.marks[index] & !REMOVED == q {
+                continue;
+            }
+            if LOCAL && self.marks[index] == FOREIGN {
+                return Ok(false);
+            }
+            let tet = self.cells[index];
+            // For a query in a hull supporting plane, use the
+            // restriction of the finite cell's lifted plane to that face.
+            let conflict = if let Some(k) = tet.sites.iter().position(|&v| v == FAR) {
+                match s.side(tet.face(k), q) {
+                    Ordering::Greater => true,
+                    Ordering::Less => false,
+                    Ordering::Equal => {
+                        let other = (tet.links[k] / 4) as usize;
+                        if LOCAL && self.marks[other] == FOREIGN {
+                            return Ok(false);
+                        }
+                        s.conflict(self.cells[other], q)?
+                    }
+                }
+            } else {
+                (!W && id == seed) || s.conflict(tet, q)?
+            };
+            if !conflict {
+                self.marks[index] = q;
+                continue;
+            }
+            self.marks[index] = q | REMOVED;
+            self.free.push(id);
+            self.stack.extend(tet.links.map(|v| v / 4));
+        }
+        if self.free.len() == first {
+            // A weighted site above the lower envelope can be hidden.
+            return if W {
+                Ok(true)
+            } else {
+                Err(Inconsistent("missing ordinary site"))
+            };
+        }
+        for &id in &self.free[first..] {
+            let tet = self.cells[id as usize];
+            for (k, other) in tet.links.into_iter().enumerate() {
+                if self.marks[(other / 4) as usize] & REMOVED == 0 {
+                    self.boundary.push((tet.face(k), other));
+                }
+            }
+        }
+        if self.boundary.is_empty() {
+            return Err(Inconsistent("empty cavity boundary"));
+        }
+        self.cone::<W, BATCH>(s, q)?;
+        Ok(true)
+    }
+}
+
+pub(crate) fn build<const W: bool, const BATCH: bool, const SPATIAL: bool>(
+    points: &[Point],
+    weights: &[f64],
+    parallel: bool,
+    ties: Option<&crate::ties::TieLog<'_>>,
+) -> Result<Mesh> {
+    let s = Sites::<W> {
+        p: points,
+        w: weights,
+        ties,
+    };
+    let seed = s.seed()?;
+    let capacity = 7 * points.len();
+    let mut mesh = Mesh::empty(points.len(), capacity);
+    let interior = Tet {
+        sites: seed,
+        links: [FAR; 4],
+    };
+    mesh.cells.push(interior);
+    mesh.marks.push(FRESH);
+    for k in 0..4 {
+        let mut face = interior.face(k);
+        face.swap(0, 1);
+        mesh.boundary.push((face, k as u32));
+    }
+    mesh.cone::<W, false>(&s, FAR)?;
+    let mut ids: Vec<_> = (0..s.p.len() as u32)
+        .filter(|i| !seed.contains(i))
+        .collect();
+    if SPATIAL && ids.len() > 256 {
+        spatial::split(&mut ids, points, rayon::current_num_threads(), 0);
+    } else {
+        order::<SPATIAL>(&mut ids, points, 0, parallel);
+    }
+    // Every schedule uses the same sparse-to-dense levels.
+    let schedule = ids.iter().step_by(64).chain(
+        (0..6)
+            .rev()
+            .flat_map(|bit| ids.iter().skip(1 << bit).step_by(2 << bit)),
+    );
+    if SPATIAL {
+        mesh.insert_spatial(&s, &ids, schedule.copied())?;
+    } else if BATCH {
+        let mut ordered = Vec::with_capacity(ids.len());
+        ordered.extend(schedule.copied());
+        mesh.insert_blocks(&s, &ordered)?;
+    } else {
+        for &q in schedule {
+            mesh.insert::<W, false>(&s, q)?;
+        }
+    }
+    Ok(mesh)
+}
+
+impl Mesh {
+    // Two-worker pipeline. One lane owns the mesh. The other reads
+    // immutable sites and verifies every finite cone from the prior
+    // block, including cells no longer present in the mesh.
+    fn insert_blocks<const W: bool>(&mut self, s: &Sites<W>, schedule: &[u32]) -> Result<()> {
+        let verify = |checks: &[[u32; 4]]| checks.iter().try_for_each(|&tet| s.check_cone(tet));
+        self.checks.reserve(CHECKS);
+        let mut pending = Vec::with_capacity(CHECKS);
+        for block in schedule.chunks(BLOCK) {
+            let (inserted, valid) = rayon::join(
+                || block.iter().try_for_each(|&q| self.insert::<W, true>(s, q)),
+                || verify(&pending),
+            );
+            // A failed orientation invalidates all speculative work. The
+            // previous block takes precedence over later insertion errors.
+            valid?;
+            if let Err(error) = inserted {
+                verify(&self.checks)?;
+                return Err(error);
+            }
+            pending.clear();
+            std::mem::swap(&mut self.checks, &mut pending);
+        }
+        verify(&pending)
+    }
+
+    fn finite(&self) -> impl Iterator<Item = (usize, &Tet)> {
+        self.cells
+            .iter()
+            .enumerate()
+            .filter(|(i, t)| self.marks[*i] & REMOVED == 0 && !t.sites.contains(&FAR))
+    }
+
+    // Keep reciprocal checks even when a client requests cells only.
+    fn check_links(&self, cell: usize, tet: &Tet) -> Result<()> {
+        for (k, link) in tet.links.into_iter().enumerate() {
+            let peer = (link / 4) as usize;
+            if peer >= self.cells.len()
+                || self.marks[peer] & REMOVED != 0
+                || self.cells[peer].links[(link % 4) as usize] != (4 * cell + k) as u32
+            {
+                return Err(Inconsistent("broken reciprocal link"));
+            }
+        }
+        Ok(())
+    }
+
+    pub(crate) fn emit(
+        self,
+        points: &[Point],
+        weighted: bool,
+        out: Outputs,
+        threads: usize,
+    ) -> Result<Triangulation> {
+        let locate = out.has(Outputs::LOCATOR);
+        let need_peers = out.has(Outputs::NEIGHBORS) || locate;
+        let need_ids = need_peers || out.has(Outputs::FACES);
+        let canonical = out == Outputs::REGULAR;
+        let mut keys = canonical.then(|| Vec::with_capacity(self.cells.len()));
+        let mut rows = (!canonical && (out.has(Outputs::SIMPLICES) || locate))
+            .then(|| Vec::with_capacity(self.cells.len()));
+        let mut translated = need_ids.then(|| vec![-1; self.cells.len()]);
+        let mut used = (!weighted || out.has(Outputs::HIDDEN)).then(|| vec![false; points.len()]);
+        let mut count = 0;
+        for (cell, tet) in self.finite() {
+            self.check_links(cell, tet)?;
+            if let Some(ids) = &mut translated {
+                ids[cell] = count as i32;
+            }
+            if let Some(sites) = &mut used {
+                for v in tet.sites {
+                    sites[v as usize] = true;
+                }
+            }
+            if let Some(keys) = &mut keys {
+                keys.push(cell_key(tet.sites));
+            } else if let Some(rows) = &mut rows {
+                rows.push(tet.sites.map(|v| v as i32));
+            }
+            count += 1;
+        }
+        if count == 0 {
+            return Err(Inconsistent("empty triangulation"));
+        }
+        if !weighted && used.as_ref().is_some_and(|sites| sites.contains(&false)) {
+            return Err(Inconsistent("ordinary triangulation lost a site"));
+        }
+        let hidden = if out.has(Outputs::HIDDEN) {
+            Some(
+                used.unwrap()
+                    .into_iter()
+                    .enumerate()
+                    .filter_map(|(i, visible)| (!visible).then_some(i as i32))
+                    .collect(),
+            )
+        } else {
+            None
+        };
+        if let Some(mut keys) = keys {
+            // Canonical output has no adjacency. Release the construction
+            // buffers before allocating the final int32 rows.
+            drop(self);
+            if threads > 1 {
+                keys.par_sort_unstable();
+            } else {
+                keys.sort_unstable();
+            }
+            return Ok(Triangulation {
+                simplices: Some(keys.into_iter().map(cell_sites).collect()),
+                hidden,
+                ..Default::default()
+            });
+        }
+        let mut result = Triangulation {
+            simplices: rows,
+            hidden,
+            ..Default::default()
+        };
+        let mut links = || {
+            if need_ids || out.has(Outputs::NEIGHBOR_SLOTS) || out.has(Outputs::BOUNDARY_FACES) {
+                self.emit_links(out, count, translated.as_deref(), need_peers, &mut result);
+            }
+        };
+        let edges = || {
+            out.has(Outputs::EDGES).then(|| {
+                edge_table(
+                    self.finite().map(|(_, tet)| tet.sites.map(|v| v as i32)),
+                    count,
+                    points.len(),
+                )
+            })
+        };
+        let ((), table) = if threads > 1 && out.has(Outputs::EDGES) && need_ids {
+            rayon::join(links, edges)
+        } else {
+            (links(), edges())
+        };
+        result.edges = table;
+        if locate {
+            // Only make a second copy when the client also requests a
+            // separately mutable array of the same data.
+            let take_or_copy = |buffer: &mut Option<Vec<[i32; 4]>>, flag| {
+                if out.has(flag) {
+                    buffer.as_ref().unwrap().clone()
+                } else {
+                    buffer.take().unwrap()
+                }
+            };
+            result.locator = Some(Locator::new(
+                points,
+                take_or_copy(&mut result.simplices, Outputs::SIMPLICES),
+                take_or_copy(&mut result.neighbors, Outputs::NEIGHBORS),
+            ));
+        }
+        Ok(result)
+    }
+
+    fn emit_links(
+        &self,
+        out: Outputs,
+        count: usize,
+        translated: Option<&[i32]>,
+        need_peers: bool,
+        result: &mut Triangulation,
+    ) {
+        result.neighbors = need_peers.then(|| Vec::with_capacity(count));
+        result.neighbor_slots = out
+            .has(Outputs::NEIGHBOR_SLOTS)
+            .then(|| Vec::with_capacity(count));
+        result.faces = out.has(Outputs::FACES).then(|| Faces {
+            vertices: Vec::with_capacity(count * 2),
+            ids: vec![[0; 4]; count],
+        });
+        result.boundary_faces = out.has(Outputs::BOUNDARY_FACES).then(Vec::new);
+        for (row, (_, tet)) in self.finite().enumerate() {
+            let mut adjacent = [-1; 4];
+            let mut opposite = [-1; 4];
+            for (k, link) in tet.links.into_iter().enumerate() {
+                let peer = (link / 4) as usize;
+                let slot = (link % 4) as usize;
+                let other = match translated {
+                    Some(ids) => ids[peer],
+                    None if self.cells[peer].sites.contains(&FAR) => -1,
+                    None => 0, // only the interior/boundary distinction is used
+                };
+                if other >= 0 {
+                    adjacent[k] = other;
+                    opposite[k] = slot as i8;
+                }
+                let mut face_id = None;
+                if let Some(f) = &mut result.faces {
+                    if other >= 0 && (other as usize) < row {
+                        f.ids[row][k] = f.ids[other as usize][slot];
+                    } else {
+                        face_id = Some(f.vertices.len() as i32 + 1);
+                    }
+                }
+                if face_id.is_some() || (other < 0 && result.boundary_faces.is_some()) {
+                    let mut triangle = tet.face(k).map(|v| v as i32);
+                    triangle.sort_unstable();
+                    if let (Some(id), Some(f)) = (face_id, &mut result.faces) {
+                        f.vertices.push(triangle);
+                        f.ids[row][k] = id;
+                    }
+                    if other < 0
+                        && let Some(hull) = &mut result.boundary_faces
+                    {
+                        hull.push(triangle);
+                    }
+                }
+            }
+            if let Some(peers) = &mut result.neighbors {
+                peers.push(adjacent);
+            }
+            if let Some(slots) = &mut result.neighbor_slots {
+                slots.push(opposite);
+            }
+        }
+    }
+}
+
+// Put the smallest index in the most significant lane so an unsigned
+// integer sort gives lexicographic order. Only finite cells reach here.
+const _: () = assert!(crate::MAX_SITES <= 1 << 16);
+
+fn cell_key(mut sites: [u32; 4]) -> u64 {
+    sites.sort_unstable();
+    sites
+        .into_iter()
+        .fold(0, |key, site| (key << 16) | u64::from(site))
+}
+
+fn cell_sites(key: u64) -> [i32; 4] {
+    [48, 32, 16, 0].map(|shift| ((key >> shift) & 0xffff) as i32)
+}
+
+// Sorted pairs share the first site as a direct index. Keep common neighbors
+// inline and bound the scan for sites with many incident edges. Zero is a
+// vacant slot because IDs start at one and the higher site is positive.
+// Entries never move or expire.
+const INLINE_NEIGHBORS: usize = 12;
+
+fn edge_table(rows: impl Iterator<Item = [i32; 4]>, count: usize, sites: usize) -> Edges {
+    // Many sites can be hidden. Cap both reservations by the finite
+    // cell count and let the map handle sparse, high input indices.
+    let mut by_site = vec![[[0; 2]; INLINE_NEIGHBORS]; sites.min(count)];
+    let mut overflow = HashMap::new();
+    let mut vertices = Vec::with_capacity((count + 2 * sites).min(6 * count));
+    let mut ids = Vec::with_capacity(count);
+    for mut row in rows {
+        row.sort_unstable();
+        let [a, b, c, d] = row;
+        ids.push(
+            [[a, b], [a, c], [a, d], [b, c], [b, d], [c, d]].map(|pair| {
+                let [low, high] = pair;
+                if let Some(entries) = by_site.get_mut(low as usize) {
+                    for [neighbor, id] in entries {
+                        if *neighbor == high {
+                            return *id;
+                        }
+                        if *id == 0 {
+                            vertices.push(pair);
+                            *neighbor = high;
+                            *id = vertices.len() as i32;
+                            return *id;
+                        }
+                    }
+                }
+                *overflow.entry(pair).or_insert_with(|| {
+                    vertices.push(pair);
+                    vertices.len() as i32
+                })
+            }),
+        );
+    }
+    Edges { vertices, ids }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn failed_cone_check_rejects_final_and_overlapped_blocks() {
+        let mut p = vec![[0.; 3], [6., 0., 0.], [0., 6., 0.], [0., 0., 6.]];
+        p.extend((0..=BLOCK).map(|i| [1. + i as f64 / 256., 1., 1.]));
+        let mut w = vec![-100.; p.len()];
+        w[..4].fill(0.);
+        let sites = Sites::<true> {
+            p: &p,
+            w: &w,
+            ties: None,
+        };
+        let schedule: Vec<_> = (4..p.len() as u32).collect();
+        // All added sites are hidden. Inject a flat tetrahedron into the
+        // first buffer and require the same rejection at both barriers.
+        let pool = rayon::ThreadPoolBuilder::new()
+            .num_threads(1)
+            .build()
+            .unwrap();
+        for len in [1, BLOCK, BLOCK + 1] {
+            let mut mesh = build::<true, false, false>(&p[..4], &w[..4], false, None).unwrap();
+            mesh.checks.push([0, 1, 2, 0]);
+            let result = pool.install(|| mesh.insert_blocks(&sites, &schedule[..len]));
+            assert_eq!(result, Err(FlatCavity([0, 1, 2, 0])));
+        }
+    }
+
+    #[test]
+    fn full_orientation_buffer_checks_overflow_inline() {
+        let points = [[0.; 3], [1., 0., 0.], [0., 1., 0.], [0., 0., 1.]];
+        let mut mesh = build::<false, false, false>(&points, &[], false, None).unwrap();
+        let sites = Sites::<false> {
+            p: &points,
+            w: &[],
+            ties: None,
+        };
+        mesh.checks.resize(CHECKS, [0, 1, 2, 3]);
+        mesh.boundary.push(([0, 2, 1], 0));
+        assert_eq!(
+            mesh.cone::<false, true>(&sites, 3),
+            Err(FlatCavity([0, 2, 1, 3]))
+        );
+        assert_eq!(mesh.checks.len(), CHECKS);
+    }
+
+    #[test]
+    fn local_ranks_survive_overflow_and_reuse_at_the_site_limit() {
+        let mut local = LocalEdges::new(crate::MAX_SITES);
+        let last = crate::MAX_SITES as u32 - 1;
+        let mut boundary: Vec<_> = (1..WIDTH as u32 - 1).map(|i| ([FAR, last, i], 0)).collect();
+        assert!(local.prepare(&boundary));
+        assert_eq!(local.pair([last, FAR, 1], 2, 7), None);
+        assert_eq!(local.pair([FAR, last, 2], 2, 9), Some(7));
+
+        // The next new vertex selects the hash fallback. Revisit the
+        // same IDs in a different order through the final generation.
+        boundary.push(([last, 0, FAR], 0));
+        assert!(!local.prepare(&boundary));
+        let face = [last, 0, FAR];
+        for _ in 2..crate::MAX_SITES {
+            assert!(local.prepare(&[(face, 0)]));
+            for k in 0..3 {
+                assert_eq!(local.pair(face, k, k as u32), None);
+            }
+            for k in 0..3 {
+                assert_eq!(local.pair(face, k, 3), Some(k as u32));
+            }
+        }
+    }
+
+    #[test]
+    fn weighted_cavity_leaves_only_unlinked_slots_marked_removed() {
+        let points = [
+            [0.; 3],
+            [10., 0., 0.],
+            [0., 10., 0.],
+            [0., 0., 10.],
+            [1., 1., 1.],
+            [2., 2., 2.],
+            [3., 2.5, 1.],
+        ];
+        // The last insertion in the spatial schedule displaces two sites.
+        let weights = [0., 0., 0., 0., 0., 1000., 0.];
+        let mesh = build::<true, false, false>(&points, &weights, false, None).unwrap();
+        assert!(!mesh.free.is_empty());
+        assert_eq!(mesh.marks.len(), mesh.cells.len());
+        for (i, tet) in mesh.cells.iter().enumerate() {
+            let removed = mesh.marks[i] & REMOVED != 0;
+            assert_eq!(removed, mesh.free.contains(&(i as u32)));
+            if !removed {
+                mesh.check_links(i, tet).unwrap();
+            }
+        }
+        let result = mesh.emit(&points, true, Outputs::REGULAR, 1).unwrap();
+        assert_eq!(result.hidden.unwrap(), [4, 6]);
+        assert_eq!(result.simplices.unwrap().len(), 4);
+    }
+
+    #[test]
+    fn canonical_keys_preserve_unsigned_order_and_site_ids() {
+        let hi = crate::MAX_SITES as u32 - 1;
+        let rows = [
+            [hi, 32768, hi - 1, hi - 2],
+            [hi, 1, 0, 256],
+            [0, 255, 1, hi],
+            [hi, hi - 2, 32767, hi - 1],
+        ];
+        let mut expected = rows.map(|mut row| {
+            row.sort_unstable();
+            row.map(|v| v as i32)
+        });
+        expected.sort_unstable();
+        let mut keys = rows.map(cell_key);
+        keys.sort_unstable();
+        assert_eq!(keys.map(cell_sites), expected);
+    }
+
+    #[test]
+    fn edge_ids_survive_high_valence_and_reordered_repeats() {
+        let last = (3 * INLINE_NEIGHBORS) as i32;
+        let rows: Vec<_> = (3..=last)
+            .map(|i| [i, 2, 0, 1])
+            .chain((3..=last).rev().map(|i| [0, 1, i, 2]))
+            .collect();
+        let edges = edge_table(rows.iter().copied(), rows.len(), last as usize + 1);
+        assert_eq!(edges.ids.len(), rows.len());
+        let mut expected = Vec::new();
+        for (mut row, actual) in rows.into_iter().zip(&edges.ids) {
+            row.sort_unstable();
+            let mut slots = actual.iter();
+            for (i, &a) in row.iter().enumerate() {
+                for &b in &row[i + 1..] {
+                    let pair = [a, b];
+                    if !expected.contains(&pair) {
+                        expected.push(pair);
+                    }
+                    let id = *slots.next().unwrap() as usize;
+                    assert_eq!(expected[id - 1], pair);
+                }
+            }
+        }
+        assert_eq!(edges.vertices, expected);
+    }
+}

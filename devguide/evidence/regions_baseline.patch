@@ -1,0 +1,540 @@
+--- a/src/mesh.rs
++++ b/src/mesh.rs
+@@ -98,7 +98,7 @@
+     if ids.len() < 2 {
+         return;
+     }
+-    let axis = if SPATIAL && ids.len() > 24 {
++    let axis = if SPATIAL && ids.len() > 256 {
+         spatial::longest_axis(ids, points)
+     } else {
+         axis
+@@ -309,11 +309,6 @@
+         q: u32,
+     ) -> Result<bool> {
+         let seed = self.locate(s, q)?;
+-        // A deferred or hidden local site creates no cone. Keep its
+-        // containing finite cell as the next walk hint in that case.
+-        if LOCAL && !self.cells[seed as usize].sites.contains(&FAR) {
+-            self.start = seed;
+-        }
+         let first = self.free.len();
+         self.stack.push(seed);
+         while let Some(id) = self.stack.pop() {
+@@ -401,11 +396,7 @@
+     let mut ids: Vec<_> = (0..s.p.len() as u32)
+         .filter(|i| !seed.contains(i))
+         .collect();
+-    if SPATIAL && ids.len() > 256 {
+-        spatial::split(&mut ids, points, rayon::current_num_threads(), 0);
+-    } else {
+-        order::<SPATIAL>(&mut ids, points, 0, parallel);
+-    }
++    order::<SPATIAL>(&mut ids, points, 0, parallel);
+     // Every schedule uses the same sparse-to-dense levels.
+     let schedule = ids.iter().step_by(64).chain(
+         (0..6)
+--- a/src/spatial.rs
++++ b/src/spatial.rs
+@@ -1,8 +1,8 @@
+-//! Keep one partially built mesh per spatial region. A worker writes
++//! Snapshot one partially built mesh per spatial region. A worker writes
+ //! only its own prefix slots and a private tail. The merge is in region
+ //! order, independent of task completion order.
+ use super::{FAR, FOREIGN, FRESH, LIMIT, Mesh, REMOVED, Sites, Tet};
+-use crate::{Error::*, Point, Result, predicates::dot};
++use crate::{Error::*, Point, Result};
+ use rayon::prelude::*;
+
+ pub(super) fn longest_axis(ids: &[u32], points: &[Point]) -> usize {
+@@ -20,93 +20,22 @@
+         .unwrap()
+ }
+
+-// One direction from each opposite pair of faces, edges and corners
+-// of a cube. Scaling is accounted for when comparing projected gaps.
+-const AXES: [[f64; 3]; 13] = [
+-    [1., 0., 0.],
+-    [0., 1., 0.],
+-    [0., 0., 1.],
+-    [1., 1., 0.],
+-    [1., -1., 0.],
+-    [1., 0., 1.],
+-    [1., 0., -1.],
+-    [0., 1., 1.],
+-    [0., 1., -1.],
+-    [1., 1., 1.],
+-    [1., 1., -1.],
+-    [1., -1., 1.],
+-    [1., -1., -1.],
+-];
+-
+-pub(super) fn split(ids: &mut [u32], p: &[Point], workers: usize, axis: usize) {
+-    if workers == 1 || ids.len() < 2 {
+-        super::order::<true>(ids, p, axis, true);
+-        return;
+-    }
+-    let normal = cut_normal(ids, p);
+-    let mid = ids.len() / 2;
+-    ids.select_nth_unstable_by(mid, |&a, &b| {
+-        dot(normal, p[a as usize])
+-            .total_cmp(&dot(normal, p[b as usize]))
+-            .then(a.cmp(&b))
+-    });
+-    let (left, right) = ids.split_at_mut(mid);
+-    let next = (axis + 1) % 3;
+-    rayon::join(
+-        || split(left, p, workers / 2, next),
+-        || split(right, p, workers / 2, next),
+-    );
+-}
+-
+-// Prefer a wide interval around the projected median. Only the work
+-// schedule uses these projections. Predicates see the original sites.
+-fn cut_normal(ids: &[u32], p: &[Point]) -> Point {
+-    const SAMPLE: usize = 1024;
+-    let mut sample = Vec::with_capacity(SAMPLE);
+-    let mut best = -1.;
+-    let mut normal = AXES[0];
+-    for dir in AXES {
+-        sample.clear();
+-        sample.extend(
+-            ids.iter()
+-                .step_by(ids.len().div_ceil(SAMPLE))
+-                .map(|&i| dot(p[i as usize], dir)),
+-        );
+-        let k = sample.len() / 2;
+-        let radius = (sample.len() / 20).max(1).min((sample.len() - 1) / 2);
+-        sample.select_nth_unstable_by(k - radius, f64::total_cmp);
+-        let low = sample[k - radius];
+-        let high = *sample[k - radius..]
+-            .select_nth_unstable_by(2 * radius, f64::total_cmp)
+-            .1;
+-        let score = (high - low) * (high - low) / dot(dir, dir);
+-        if score > best {
+-            normal = dir;
+-            best = score;
+-        }
+-    }
+-    normal
+-}
+-
+-// Finite cells choose the most frequent vertex region. A tie, or an
+-// exterior cell, uses the incoming site. Initially infinity is last,
+-// so the first vertex owns those exterior cells. Freeze this choice
+-// before any worker can overwrite or recycle a slot.
+-fn owner(tet: &Tet, owners: &[u8]) -> u8 {
+-    let [a, b, c, d] = tet.sites;
+-    if tet.sites.contains(&FAR) {
+-        return owners[if d == FAR { a } else { d } as usize];
+-    }
+-    let [a, b, c, d] = [a, b, c, d].map(|i| owners[i as usize]);
+-    if a == d || b == d || c == d {
+-        d
+-    } else if a == b || a == c {
+-        a
+-    } else if b == c {
+-        b
++struct Region {
++    mesh: Mesh,
++    deferred: Vec<u32>,
++    offset: u32,
++}
++
++// Every cone puts its incoming site last. The initial exterior cells
++// have infinity last and a finite first vertex. Ownership is fixed for
++// the whole round, even when a slot is reused.
++fn owner(tet: &Tet, owners: &[u8]) -> usize {
++    let id = if tet.sites[3] == FAR {
++        tet.sites[0]
+     } else {
+-        d
+-    }
++        tet.sites[3]
++    };
++    owners[id as usize] as usize
+ }
+
+ impl Mesh {
+@@ -117,16 +46,9 @@
+         schedule: impl Iterator<Item = u32>,
+     ) -> Result<()> {
+         let workers = rayon::current_num_threads();
+-        // Reserve once for the largest expected prefix and one local
+-        // tail. Growth and the hard cell limit are checked separately.
+-        let capacity = 7 * (ids.len().div_ceil(2) + ids.len().div_ceil(2 * workers));
+-        let mut peers: Vec<_> = (1..workers)
+-            .map(|_| Self::empty(sites.p.len(), capacity))
+-            .collect();
+         let mut owners = vec![0u8; sites.p.len()];
+         for (i, &id) in ids.iter().enumerate() {
+-            // Ranges start at floor(k*n/workers), in the same order as split().
+-            owners[id as usize] = (((i + 1) * workers - 1) / ids.len()) as u8;
++            owners[id as usize] = (i * workers / ids.len()) as u8;
+         }
+         // Build a common coarse mesh, then double the density at each
+         // barrier. Small inputs still exercise one spatial round.
+@@ -146,145 +68,119 @@
+             for q in schedule.by_ref().take(end - done) {
+                 plans[owners[q as usize] as usize].push(q);
+             }
+-            let deferred = self.round(sites, &plans, &owners, &mut peers)?;
+-            for q in deferred.into_iter().flatten() {
+-                self.insert::<W, false>(sites, q)?;
+-            }
++            let regions = plans
++                .par_iter()
++                .enumerate()
++                .map(|(i, plan)| self.region(sites, plan, i, &owners))
++                .collect::<Vec<_>>()
++                .into_iter()
++                .collect::<Result<Vec<_>>>()?;
++            self.merge(sites, regions, &owners)?;
+             done = end;
+         }
+         Ok(())
+     }
+
+-    // Replicate the prefix for the peers only. Region zero works
+-    // directly in the destination after all readers finish copying.
+-    fn round<const W: bool>(
++    fn region<const W: bool>(
++        &self,
++        sites: &Sites<W>,
++        plan: &[u32],
++        region: usize,
++        owners: &[u8],
++    ) -> Result<Region> {
++        let mut mesh = Self::empty(sites.p.len(), self.cells.len() + 7 * plan.len());
++        mesh.cells.extend_from_slice(&self.cells);
++        mesh.start = self.start;
++        mesh.marks
++            .extend(self.cells.iter().zip(&self.marks).map(|(tet, &mark)| {
++                if mark & REMOVED == 0 && owner(tet, owners) == region {
++                    FRESH
++                } else {
++                    FOREIGN
++                }
++            }));
++        let mut deferred = Vec::new();
++        for &q in plan {
++            let first = mesh.free.len();
++            if !mesh.try_insert::<W, false, true>(sites, q)? {
++                // No cone or link has been written yet. The remaining
++                // visit marks expire because the next site ID differs.
++                mesh.stack.clear();
++                for &id in &mesh.free[first..] {
++                    mesh.marks[id as usize] = FRESH;
++                }
++                mesh.free.truncate(first);
++                deferred.push(q);
++            }
++        }
++        Ok(Region {
++            mesh,
++            deferred,
++            offset: 0,
++        })
++    }
++
++    fn merge<const W: bool>(
+         &mut self,
+         sites: &Sites<W>,
+-        plans: &[Vec<u32>],
++        mut regions: Vec<Region>,
+         owners: &[u8],
+-        peers: &mut [Mesh],
+-    ) -> Result<Vec<Vec<u32>>> {
+-        debug_assert_eq!(plans.len(), peers.len() + 1);
+-        // Classify the original cells while the other workers copy them.
+-        let (assignment, ()) = rayon::join(
+-            || {
+-                self.cells
+-                    .iter()
+-                    .zip(&self.marks)
+-                    .map(|(tet, mark)| {
+-                        if mark & REMOVED == 0 {
+-                            owner(tet, owners)
+-                        } else {
+-                            u8::MAX
+-                        }
+-                    })
+-                    .collect::<Vec<_>>()
+-            },
+-            || {
+-                peers.par_iter_mut().for_each(|peer| {
+-                    peer.cells.clear();
+-                    peer.cells.extend_from_slice(&self.cells);
+-                    peer.start = self.start;
+-                    peer.free.clear();
+-                })
+-            },
+-        );
+-        // Slots freed before this round have no owner. Keep them
+-        // out of all local free lists until the merge.
+-        let mut saved = std::mem::take(&mut self.free);
+-        let meshes: Vec<_> = std::iter::once(&mut *self)
+-            .chain(peers.iter_mut())
+-            .collect();
+-        let deferred = meshes
+-            .into_par_iter()
+-            .zip(plans)
+-            .enumerate()
+-            .map(|(i, (mesh, plan))| mesh.region(sites, plan, i as u8, &assignment))
+-            .collect::<Vec<_>>()
+-            .into_iter()
+-            .collect::<Result<Vec<_>>>()?;
+-        saved.append(&mut self.free);
+-        self.free = saved;
+-        self.merge(peers, &assignment)?;
+-        Ok(deferred)
+-    }
+-
+-    fn region<const W: bool>(
+-        &mut self,
+-        sites: &Sites<W>,
+-        plan: &[u32],
+-        region: u8,
+-        assignment: &[u8],
+-    ) -> Result<Vec<u32>> {
+-        self.marks.clear();
+-        self.marks.extend(
+-            assignment
+-                .iter()
+-                .map(|&id| if id == region { FRESH } else { FOREIGN }),
+-        );
+-        let mut deferred = Vec::new();
+-        for &q in plan {
+-            let first = self.free.len();
+-            if !self.try_insert::<W, false, true>(sites, q)? {
+-                // No cone or link has been written yet. The remaining
+-                // visit marks expire because the next site ID differs.
+-                self.stack.clear();
+-                for &id in &self.free[first..] {
+-                    self.marks[id as usize] = FRESH;
+-                }
+-                self.free.truncate(first);
+-                deferred.push(q);
+-            }
+-        }
+-        Ok(deferred)
+-    }
+-
+-    fn merge(&mut self, peers: &[Mesh], assignment: &[u8]) -> Result<()> {
+-        let prefix = assignment.len();
+-        let mut end = self.cells.len();
+-        let mut offsets = Vec::with_capacity(peers.len());
+-        for peer in peers {
+-            offsets.push((end - prefix) as u32);
+-            end += peer.cells.len() - prefix;
++    ) -> Result<()> {
++        let prefix = self.cells.len();
++        let mut end = prefix;
++        for r in &mut regions {
++            r.offset = (end - prefix) as u32;
++            end += r.mesh.cells.len() - prefix;
+             if end > LIMIT {
+                 return Err(Limit("cell budget"));
+             }
+         }
+-        // Only a link into the source worker's private tail moves.
+-        // An offset of four times the slot shift preserves face slots.
++        // Links are 4*slot + reciprocal face. Only IDs in the private
++        // tail move. No worker can target the tail of another region.
+         let relocate = |mut tet: Tet, delta: u32| {
+             let split = 4 * prefix as u32;
+             tet.links = tet.links.map(|v| v + u32::from(v >= split) * (4 * delta));
+             tet
+         };
+-        for (id, &region) in assignment.iter().enumerate() {
+-            if region != 0 && region != u8::MAX {
+-                let i = region as usize - 1;
+-                self.cells[id] = relocate(peers[i].cells[id], offsets[i]);
+-            }
+-        }
+-        self.cells.reserve(end - self.cells.len());
+-        for (peer, delta) in peers.iter().zip(offsets) {
+-            self.cells
+-                .extend(peer.cells[prefix..].iter().map(|&tet| relocate(tet, delta)));
+-            self.free.extend(
+-                peer.free
+-                    .iter()
+-                    .map(|&id| if id < prefix as u32 { id } else { id + delta }),
+-            );
+-        }
+-        // No visit made locally may suppress a deferred insertion.
+-        self.marks.clear();
++        for (id, tet) in self.cells.iter_mut().enumerate() {
++            if self.marks[id] & REMOVED == 0 {
++                let r = &regions[owner(tet, owners)];
++                *tet = relocate(r.mesh.cells[id], r.offset);
++            }
++        }
++        self.cells.reserve(end - prefix);
+         self.marks.resize(end, FRESH);
+-        for &id in &self.free {
+-            self.marks[id as usize] = FRESH | REMOVED;
+-        }
++        let mut deferred = Vec::new();
++        for r in regions {
++            let tail = &r.mesh.cells[prefix..];
++            if r.offset == 0 {
++                self.cells.extend_from_slice(tail);
++            } else {
++                self.cells
++                    .extend(tail.iter().map(|&tet| relocate(tet, r.offset)));
++            }
++            for id in r.mesh.free {
++                let global = if id < prefix as u32 {
++                    id
++                } else {
++                    id + r.offset
++                };
++                self.marks[global as usize] = FRESH | REMOVED;
++                self.free.push(global);
++            }
++            deferred.extend(r.deferred);
++        }
++        // The old walk seed might now be dead or exterior. Retain the
++        // original prefix marks only. A deferred ID must be unvisited.
+         let start = self
+             .finite()
+             .next()
+             .ok_or(Inconsistent("no finite seed"))?
+             .0;
+         self.start = start as u32;
++        for q in deferred {
++            self.insert::<W, false>(sites, q)?;
++        }
+         Ok(())
+     }
+ }
+@@ -293,56 +189,6 @@
+ mod tests {
+     use super::*;
+     use crate::mesh::build;
+-
+-    #[test]
+-    fn diagonal_gap_drives_the_partition_without_moving_points() {
+-        let p: Vec<Point> = (0..1024)
+-            .map(|i| {
+-                let x = (i / 2) as f64 / 64.;
+-                let y = if i % 2 == 0 { 2. - x } else { -2. - x };
+-                [x, y, 0.]
+-            })
+-            .collect();
+-        let mut ids: Vec<u32> = (0..1024).collect();
+-        let before = p.clone();
+-        let pool = rayon::ThreadPoolBuilder::new()
+-            .num_threads(1)
+-            .build()
+-            .unwrap();
+-        assert_eq!(cut_normal(&ids, &p), [1., 1., 0.]);
+-        pool.install(|| split(&mut ids, &p, 2, 0));
+-        assert!(ids[..512].iter().all(|i| i % 2 == 1));
+-        assert!(ids[512..].iter().all(|i| i % 2 == 0));
+-        assert_eq!(p, before);
+-    }
+-
+-    #[test]
+-    fn majority_and_ties_have_deterministic_owners() {
+-        let cluster = |regions: [u8; 4]| {
+-            owner(
+-                &Tet {
+-                    sites: [0, 1, 2, 3],
+-                    links: [FAR; 4],
+-                },
+-                &regions,
+-            )
+-        };
+-        assert_eq!(cluster([1, 1, 1, 0]), 1);
+-        assert_eq!(cluster([2, 1, 1, 0]), 1);
+-        assert_eq!(cluster([1, 1, 2, 2]), 2);
+-        assert_eq!(cluster([1, 2, 3, 0]), 0);
+-        let exterior = |sites| {
+-            owner(
+-                &Tet {
+-                    sites,
+-                    links: [FAR; 4],
+-                },
+-                &[0, 1, 2, 3],
+-            )
+-        };
+-        assert_eq!(exterior([1, 2, 3, FAR]), 1);
+-        assert_eq!(exterior([1, FAR, 3, 2]), 2);
+-    }
+
+     #[test]
+     fn crossing_into_foreign_boundary_rolls_back_before_replay() {
+@@ -354,20 +200,20 @@
+             [1., 1., 1.],
+         ];
+         let mut base = build::<false, false, false>(&p[..4], &[], false).unwrap();
+-        base.local = super::super::LocalEdges::new(p.len());
+         let sites = Sites::<false> { p: &p, w: &[] };
+-        // Own the finite seed, but none of its exterior neighbors.
+-        let before = base.cells.clone();
+-        let assignment = [0, 1, 1, 1, 1];
+-        let deferred = base.region(&sites, &[4], 0, &assignment).unwrap();
+-        assert_eq!(deferred, [4]);
+-        assert!(base.free.is_empty() && base.stack.is_empty());
+-        assert_eq!(base.marks[0], FRESH);
+-        for (old, new) in before.iter().zip(&base.cells) {
++        // Own the finite seed, but not all of its exterior neighbors.
++        let mut owners = [1; 5];
++        owners[base.cells[0].sites[3] as usize] = 0;
++        owners[4] = 0;
++        let a = base.region(&sites, &[4], 0, &owners).unwrap();
++        assert_eq!(a.deferred, [4]);
++        assert!(a.mesh.free.is_empty() && a.mesh.stack.is_empty());
++        assert_eq!(a.mesh.marks[0], FRESH);
++        for (old, new) in base.cells.iter().zip(&a.mesh.cells) {
+             assert_eq!((old.sites, old.links), (new.sites, new.links));
+         }
+-        base.marks.fill(FRESH);
+-        base.insert::<false, false>(&sites, deferred[0]).unwrap();
++        let b = base.region(&sites, &[], 1, &owners).unwrap();
++        base.merge(&sites, vec![a, b], &owners).unwrap();
+         assert_eq!(base.finite().count(), 4);
+         for (id, tet) in base.cells.iter().enumerate() {
+             base.check_links(id, tet).unwrap();
+@@ -385,28 +231,18 @@
+             [2., 1., 1.],
+         ];
+         let weights = [0., 0., 0., 0., 0., -100.];
++        let mut base = build::<true, false, false>(&p[..4], &weights[..4], false).unwrap();
+         let sites = Sites::<true> { p: &p, w: &weights };
+-        let pool = rayon::ThreadPoolBuilder::new()
+-            .num_threads(1)
+-            .build()
+-            .unwrap();
+-        for region in [0, 1] {
+-            let mut base = build::<true, false, false>(&p[..4], &weights[..4], false).unwrap();
+-            // Use the same capacity as a mesh seeded from all input sites.
+-            base.local = super::super::LocalEdges::new(p.len());
+-            let mut peers = [Mesh::empty(p.len(), 0)];
+-            let mut plans = [vec![], vec![]];
+-            plans[region] = vec![4, 5];
+-            let deferred = pool
+-                .install(|| base.round(&sites, &plans, &[region as u8; 6], &mut peers))
+-                .unwrap();
+-            assert!(deferred.iter().all(Vec::is_empty));
+-            assert_eq!(base.finite().count(), 4);
+-            assert!(
+-                base.finite()
+-                    .all(|(_, t)| t.sites.contains(&4) && !t.sites.contains(&5))
+-            );
+-        }
++        let owners = [1; 6];
++        let a = base.region(&sites, &[], 0, &owners).unwrap();
++        let b = base.region(&sites, &[4, 5], 1, &owners).unwrap();
++        assert!(b.deferred.is_empty());
++        assert_eq!(b.mesh.finite().count(), 4);
++        base.merge(&sites, vec![a, b], &owners).unwrap();
++        assert!(
++            base.finite()
++                .all(|(_, t)| t.sites.contains(&4) && !t.sites.contains(&5))
++        );
+     }
+
+     #[test]

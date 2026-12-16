@@ -1,0 +1,137 @@
+--- a/src/spatial.rs
++++ b/src/spatial.rs
+@@ -109,21 +109,6 @@
+     }
+ }
+
+-// The previous level estimates local work without a timer. Sites
+-// deferred at a boundary did not complete local insertion.
+-fn busiest(plans: &[Vec<u32>], deferred: &[Vec<u32>]) -> usize {
+-    let mut lead = 0;
+-    let mut most = 0;
+-    for (i, (plan, retry)) in plans.iter().zip(deferred).enumerate() {
+-        let count = plan.len() - retry.len();
+-        if count > most {
+-            most = count;
+-            lead = i;
+-        }
+-    }
+-    lead
+-}
+-
+ impl Mesh {
+     pub(super) fn insert_spatial<const W: bool>(
+         &mut self,
+@@ -154,7 +139,6 @@
+         for q in schedule.by_ref().take(done) {
+             self.insert::<W, false>(sites, q)?;
+         }
+-        let mut lead = 0;
+         while stride > 1 && done < ids.len() {
+             stride /= 2;
+             let end = ids.len().div_ceil(stride);
+@@ -162,8 +146,7 @@
+             for q in schedule.by_ref().take(end - done) {
+                 plans[owners[q as usize] as usize].push(q);
+             }
+-            let deferred = self.round(sites, &plans, &owners, &mut peers, lead)?;
+-            lead = busiest(&plans, &deferred);
++            let deferred = self.round(sites, &plans, &owners, &mut peers)?;
+             for q in deferred.into_iter().flatten() {
+                 self.insert::<W, false>(sites, q)?;
+             }
+@@ -180,7 +163,6 @@
+         plans: &[Vec<u32>],
+         owners: &[u8],
+         peers: &mut [Mesh],
+-        lead: usize,
+     ) -> Result<Vec<Vec<u32>>> {
+         debug_assert_eq!(plans.len(), peers.len() + 1);
+         // Classify the original cells while the other workers copy them.
+@@ -210,20 +192,17 @@
+         // Slots freed before this round have no owner. Keep them
+         // out of all local free lists until the merge.
+         let mut saved = std::mem::take(&mut self.free);
+-        // Offer the estimated heaviest region first to the worker that
+-        // classified the prefix. Actual task placement belongs to Rayon.
+-        let mut jobs: Vec<_> = std::iter::once(&mut *self)
++        let meshes: Vec<_> = std::iter::once(&mut *self)
+             .chain(peers.iter_mut())
++            .collect();
++        let deferred = meshes
++            .into_par_iter()
++            .zip(plans)
+             .enumerate()
+-            .collect();
+-        jobs.swap(0, lead);
+-        let mut results = jobs
+-            .into_par_iter()
+-            .map(|(i, mesh)| mesh.region(sites, &plans[i], i as u8, &assignment))
+-            .collect::<Vec<_>>();
+-        // Restore region order before selecting any error or replaying sites.
+-        results.swap(0, lead);
+-        let deferred = results.into_iter().collect::<Result<Vec<_>>>()?;
++            .map(|(i, (mesh, plan))| mesh.region(sites, plan, i as u8, &assignment))
++            .collect::<Vec<_>>()
++            .into_iter()
++            .collect::<Result<Vec<_>>>()?;
+         saved.append(&mut self.free);
+         self.free = saved;
+         self.merge(peers, &assignment)?;
+@@ -314,47 +293,6 @@
+ mod tests {
+     use super::*;
+     use crate::mesh::build;
+-
+-    #[test]
+-    fn next_lead_uses_local_completions_with_stable_ties() {
+-        let plans = [vec![0, 1, 2], vec![3, 4], vec![5, 6], vec![7, 8]];
+-        let mut retry = [vec![0, 2], vec![], vec![], vec![7]];
+-        assert_eq!(busiest(&plans, &retry), 1);
+-        retry[1].push(4);
+-        assert_eq!(busiest(&plans, &retry), 2);
+-        assert_eq!(busiest(&plans, &plans), 0);
+-    }
+-
+-    #[test]
+-    fn dispatch_priority_preserves_deferred_site_order() {
+-        let p = [
+-            [0., 0., 0.],
+-            [6., 0., 0.],
+-            [0., 6., 0.],
+-            [0., 0., 6.],
+-            [1., 1., 1.],
+-            [2., 1., 1.],
+-            [1., 2., 1.],
+-        ];
+-        // All cells belong to the empty region 1. Every other region
+-        // must return its own deferred sites, even if it goes first.
+-        let plans = [vec![4], vec![], vec![6], vec![5]];
+-        let owners = [1, 1, 1, 1, 0, 3, 2];
+-        let sites = Sites::<false> { p: &p, w: &[] };
+-        let pool = rayon::ThreadPoolBuilder::new()
+-            .num_threads(1)
+-            .build()
+-            .unwrap();
+-        let mut base = build::<false, false, false>(&p[..4], &[], false).unwrap();
+-        let mut peers: Vec<_> = (1..4).map(|_| Mesh::empty(p.len(), 0)).collect();
+-        for lead in 0..4 {
+-            let deferred = pool
+-                .install(|| base.round(&sites, &plans, &owners, &mut peers, lead))
+-                .unwrap();
+-            assert_eq!(deferred, plans);
+-            assert_eq!(base.finite().count(), 1);
+-        }
+-    }
+
+     #[test]
+     fn diagonal_gap_drives_the_partition_without_moving_points() {
+@@ -460,7 +398,7 @@
+             let mut plans = [vec![], vec![]];
+             plans[region] = vec![4, 5];
+             let deferred = pool
+-                .install(|| base.round(&sites, &plans, &[region as u8; 6], &mut peers, region))
++                .install(|| base.round(&sites, &plans, &[region as u8; 6], &mut peers))
+                 .unwrap();
+             assert!(deferred.iter().all(Vec::is_empty));
+             assert_eq!(base.finite().count(), 4);

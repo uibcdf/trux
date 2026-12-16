@@ -1,0 +1,82 @@
+--- a/benchmarks/strategies.py
++++ b/benchmarks/strategies.py
+@@ -15,7 +15,7 @@
+ from topology import digest, verify
+
+ ROOT = Path(__file__).resolve().parents[1]
+-MESH_SHA = "25a3fd3036ab9e41ad71b537f7643fe62147f337c985bc5984dcc01e7ea2c840"
++MESH_SHA = "42c5ef6aa6530ad762b50e01864fe40837f15c8c0431b0ec1c65c87f84f8012d"
+
+
+ def sha(path):
+--- a/benchmarks/regions.py
++++ b/benchmarks/regions.py
+@@ -14,13 +14,11 @@
+ from two_cpu import digest, read
+
+
+-def compare(
+-    packet, builds, cpus, threads, profile, rounds, *, execution=None, identical=False
+-):
++def compare(packet, builds, cpus, threads, profile, rounds):
+     points, radii = packet
+     weights = (radii + 1.4) ** 2 if profile == "regular" else None
+     p = points if weights is not None else points * 0.1
+-    mode = execution or ("cpu" if threads == 1 else "cpu_spatial")
++    mode = "cpu" if threads == 1 else "cpu_spatial"
+     used = {name: [] for name in builds}
+     elapsed = {name: [] for name in builds}
+     release = {name: [] for name in builds}
+@@ -54,10 +52,8 @@
+                 release[name].append(close)
+         if len(set(geometry.values())) != 1:
+             raise AssertionError("geometry changed")
+-        if (identical or mode != "cpu_spatial" or profile == "regular") and len(
+-            set(output.values())
+-        ) != 1:
+-            raise AssertionError("expected byte-identical output across builds")
++        if (threads == 1 or profile == "regular") and len(set(output.values())) != 1:
++            raise AssertionError("serial or canonical output changed")
+     return dict(
+         sites=len(points),
+         profile=profile,
+@@ -84,21 +80,7 @@
+         "--threads", nargs="+", type=int, choices=[1, 2, 4], default=[2, 4]
+     )
+     parser.add_argument("--rounds", type=int, default=8)
+-    parser.add_argument(
+-        "--execution",
+-        choices=("cpu", "cpu_dual", "cpu_spatial"),
+-        help="default is cpu on one thread, cpu_spatial on two or four",
+-    )
+-    parser.add_argument(
+-        "--identical",
+-        action="store_true",
+-        help="also require identical oriented outputs from both spatial builds",
+-    )
+     args = parser.parse_args()
+-    if args.execution == "cpu_dual" and args.threads != [2]:
+-        parser.error("cpu_dual requires --threads 2")
+-    if args.execution == "cpu_spatial" and 1 in args.threads:
+-        parser.error("cpu_spatial requires two or four threads")
+     cores = tuple(sorted(os.sched_getaffinity(0)))
+     if len(cores) != 4 or args.rounds < 8 or args.rounds % 8:
+         parser.error(
+@@ -113,16 +95,7 @@
+             for n in args.threads:
+                 print(
+                     json.dumps(
+-                        compare(
+-                            inputs,
+-                            versions,
+-                            cores,
+-                            n,
+-                            request,
+-                            args.rounds,
+-                            execution=args.execution,
+-                            identical=args.identical,
+-                        )
++                        compare(inputs, versions, cores, n, request, args.rounds)
+                     ),
+                     flush=True,
+                 )

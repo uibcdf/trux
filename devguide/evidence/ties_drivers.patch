@@ -1,0 +1,587 @@
+--- a/README.md
++++ b/README.md
+@@ -136,31 +136,9 @@
+ `-1`. The optional tables use one-based IDs. See the
+ [array contract and limits](devguide/design.md) before using the output.
+
+-## Exact ties and provenance
+-
+-All existing entry points stay strict. A tested exact power tie raises
+-`trx.GeometryError` with `code == "exact_power_tie"`, four `generating_sites`
+-and one `tested_site`. These are zero-based input indices. For ordinary
+-Delaunay you can explicitly choose a coordinated symbolic subdivision.
+-
+-```python
+-from itertools import product
+-
+-import numpy as np
+-import tetrarex as trx
+-
+-cube = np.array(list(product((-1.0, 1.0), repeat=3)))
+-assert trx.supports_site_count(len(cube))
+-mesh, report = trx.triangulate_with_report(
+-    cube, profile="topology", tie_policy="symbolic"
+-)
+-assert len(mesh.simplices) == 6 and report.events.shape[1] == 6
+-```
+-
+-Read [tie handling and diagnostics](devguide/ties.md) before choosing a
+-policy. A valid subdivision can change downstream atom supports. The
+-implementation is experimental. Consumer adoption remains open. There is
+-no automatic fallback, public release or GPU backend.
++The implementation is experimental. Exact ties can be declined, historical
++Qhull numbering is not guaranteed, and adoption by either consumer remains
++open. There is no automatic fallback, public release or GPU backend.
+
+ [Developer guide](devguide/README.md) ·
+ [Implementation plan](devguide/plan.md) ·
+--- a/benchmarks/strategies.py
++++ b/benchmarks/strategies.py
+@@ -15,7 +15,7 @@
+ from topology import digest, verify
+
+ ROOT = Path(__file__).resolve().parents[1]
+-MESH_SHA = "6d389c0674608b68dbdba66d57dc08642336169701aa793dd7ade1cfd0746409"
++MESH_SHA = "25a3fd3036ab9e41ad71b537f7643fe62147f337c985bc5984dcc01e7ea2c840"
+
+
+ def sha(path):
+--- a/benchmarks/ties.py
++++ /dev/null
+@@ -1,233 +0,0 @@
+-"""Replay the prepared ordinary controls from TetraRex issue 1 (four CPUs)."""
+-
+-import argparse
+-import json
+-from collections import Counter
+-from hashlib import sha256
+-from itertools import combinations
+-from math import gcd
+-
+-import numpy as np
+-import scipy
+-import tetrarex as trx
+-from scipy.spatial import Delaunay
+-from topology import canonical, digest, verify
+-
+-PACKET = "4fd67c7b6eed973f93c4c6e1edab3303cfdea1a0c52a4beabbaffec5f2437ecf"
+-
+-
+-def integers(points):
+-    ratios = [[v.as_integer_ratio() for v in row] for row in points.tolist()]
+-    scale = max(d for row in ratios for _, d in row)
+-    return [tuple(n * (scale // d) for n, d in row) for row in ratios]
+-
+-
+-def plane(a, b, c):
+-    x, y, z = a
+-    i, j, k = b[0] - x, b[1] - y, b[2] - z
+-    u, v, w = c[0] - x, c[1] - y, c[2] - z
+-    nx, ny, nz = j * w - k * v, k * u - i * w, i * v - j * u
+-    return nx, ny, nz, -(nx * x + ny * y + nz * z)
+-
+-
+-def side(h, p):
+-    return h[0] * p[0] + h[1] * p[1] + h[2] * p[2] + h[3]
+-
+-
+-def volume(a, b, c, d):
+-    return side(plane(a, b, c), d)
+-
+-
+-def power(points):
+-    # Expand the exact lift along h. Use the same global priority for
+-    # adjacent cells irrespective of which way we cross their common face.
+-    minors = [(-1) ** i * volume(*(points[:i] + points[i + 1 :])) for i in range(5)]
+-    value = sum(m * sum(x * x for x in p) for m, p in zip(minors, points, strict=True))
+-    leading = next(
+-        minors[i] for i in sorted(range(5), key=points.__getitem__) if minors[i]
+-    )
+-    return value, leading
+-
+-
+-def projected_area(points):
+-    # Monotone chain in the two retained axes. Return twice the hull area.
+-    def chain(seq):
+-        part = []
+-        for x, y in seq:
+-            while len(part) > 1:
+-                a, b = part[-2]
+-                u, v = part[-1]
+-                if (u - a) * (y - b) > (v - b) * (x - a):
+-                    break
+-                part.pop()
+-            part.append((x, y))
+-        return part[:-1]
+-
+-    rows = sorted(points)
+-    polygon = chain(rows) + chain(reversed(rows))
+-    return sum(
+-        a * v - b * u
+-        for (a, b), (u, v) in zip(polygon, polygon[1:] + polygon[:1], strict=True)
+-    )
+-
+-
+-def certify(p, mesh):
+-    cells = mesh.simplices.tolist()
+-    assert len(set(map(tuple, canonical(mesh.simplices)))) == len(cells)
+-    np.testing.assert_array_equal(np.unique(mesh.simplices), np.arange(len(p)))
+-    boundary = Counter()
+-    edges = Counter()
+-    tied = 0
+-    for row, ids in enumerate(cells):
+-        tetra = [p[i] for i in ids]
+-        assert volume(*tetra) > 0
+-        for k, peer in enumerate(mesh.neighbors[row].tolist()):
+-            if 0 <= peer < row:
+-                continue
+-            face = ids[:k] + ids[k + 1 :]
+-            h = plane(*(p[i] for i in face))
+-            if side(h, tetra[k]) < 0:
+-                h = tuple(-v for v in h)
+-            if peer >= 0:
+-                apex = p[cells[peer][mesh.neighbor_slots[row, k]]]
+-                assert side(h, apex) < 0
+-                value, leading = power([*tetra, apex])
+-                assert value > 0 or (value == 0 and leading > 0)
+-                tied += value == 0
+-            else:
+-                edges.update(combinations(sorted(face), 2))
+-                scale = gcd(*h)
+-                boundary[tuple(v // scale for v in h)] += scale
+-    assert set(edges.values()) == {2}
+-    # The interior faces cancel. Every boundary triangle supports the hull.
+-    # Compare each plane's accumulated triangle area to its convex polygon.
+-    # A closed positive chain with boundary multiplicity one covers once.
+-    for h, factor in boundary.items():
+-        axis = max(range(3), key=lambda i: abs(h[i]))
+-        on = []
+-        for point in p:
+-            distance = side(h, point)
+-            assert distance >= 0
+-            if not distance:
+-                on.append(point[:axis] + point[axis + 1 :])
+-        assert projected_area(on) == factor * abs(h[axis])
+-    return dict(hull_planes=len(boundary), tied_internal_faces=tied)
+-
+-
+-def qhull(p, points, options):
+-    rows = Delaunay(points, qhull_options=options).simplices
+-    reverse = len(p) - 1 - Delaunay(points[::-1], qhull_options=options).simplices
+-    return dict(
+-        cells=len(rows),
+-        flat=sum(volume(*(p[i] for i in ids)) == 0 for ids in rows.tolist()),
+-        missing=len(p) - len(np.unique(rows)),
+-        same_reversed=np.array_equal(canonical(rows), canonical(reverse)),
+-    )
+-
+-
+-def review(points):
+-    record = dict(sites=len(points), coordinates=digest(points))
+-    try:
+-        strict = trx.triangulate(points, profile="topology")
+-    except trx.GeometryError as error:
+-        assert error.code == "exact_power_tie"
+-        record.update(
+-            category=error.category,
+-            code=error.code,
+-            generating_sites=error.generating_sites,
+-            tested_site=error.tested_site,
+-        )
+-    else:
+-        verify(strict[:5])
+-        rows = canonical(strict.simplices)
+-        np.testing.assert_array_equal(rows, canonical(Delaunay(points).simplices))
+-        symbolic, report = trx.triangulate_with_report(
+-            points, profile="topology", tie_policy="symbolic"
+-        )
+-        assert len(report.events) == 0
+-        for a, b in zip(symbolic[:3], strict[:3], strict=True):
+-            np.testing.assert_array_equal(a, b)
+-        verify(symbolic[:5])
+-        return dict(**record, code="accepted", cells=len(rows), support=digest(rows))
+-    p = integers(points)
+-    witness = [p[i] for i in (*record["generating_sites"], record["tested_site"])]
+-    assert power(witness)[0] == 0 and volume(*witness[:4]) > 0
+-    mesh, report = trx.triangulate_with_report(
+-        points, profile="topology", tie_policy="symbolic"
+-    )
+-    verify(mesh[:5])
+-    record.update(certify(p, mesh))
+-    rows = canonical(mesh.simplices)
+-    assert len(report.events) > 0
+-    for *ids, sign in report.events.tolist():
+-        value, leading = power([p[i] for i in ids])
+-        assert value == 0 and leading * sign > 0
+-    record.update(
+-        cells=len(rows),
+-        support=digest(rows),
+-        events=len(report.events),
+-        trace=digest(report.events),
+-    )
+-    # Only the canonical cells are compared across different schedules.
+-    original = np.arange(len(p), dtype=np.int32)
+-    for mode, n in [
+-        ("cpu", 1),
+-        ("cpu", 2),
+-        ("cpu_dual", 2),
+-        ("cpu", 4),
+-        ("cpu_spatial", 2),
+-        ("cpu_spatial", 4),
+-    ]:
+-        for ids in [original, original[::-1]]:
+-            result, trace = trx.triangulate_with_report(
+-                points[ids],
+-                profile="topology",
+-                tie_policy="symbolic",
+-                execution=mode,
+-                threads=n,
+-            )
+-            verify(result[:5])
+-            mapped = ids[result.simplices]
+-            np.testing.assert_array_equal(rows, canonical(mapped))
+-            assert all(volume(*(p[i] for i in cell)) > 0 for cell in mapped.tolist())
+-            if mode == "cpu" and n == 1 and ids is original:
+-                np.testing.assert_array_equal(trace.events, report.events)
+-    record.update(
+-        scipy_qt=qhull(p, points, None), qhull_qj=qhull(p, points, "Qbb Qc Q12 QJ")
+-    )
+-    return record
+-
+-
+-def run(packet):
+-    if not __debug__:
+-        raise RuntimeError("run this verifier with assertions enabled")
+-    with np.load(packet, allow_pickle=False) as data:
+-        check = sha256()
+-        for path in data.files:
+-            check.update(path.encode() + b"\0" + sha256(data[path].tobytes()).digest())
+-        if check.hexdigest() != PACKET:
+-            raise ValueError("unexpected prepared controls")
+-        info = trx.provider_info()
+-        print(
+-            json.dumps(
+-                dict(
+-                    packet=PACKET,
+-                    provider=info.provider,
+-                    version=info.version,
+-                    native=info.native_sha256,
+-                    scipy=scipy.__version__,
+-                )
+-            )
+-        )
+-        codes = Counter()
+-        for path in data.files:
+-            row = review(data[path])
+-            print(json.dumps(dict(path=path, **row)), flush=True)
+-            codes[row["code"]] += 1
+-        assert codes == dict(accepted=68, exact_power_tie=9)
+-
+-
+-if __name__ == "__main__":
+-    parser = argparse.ArgumentParser(description=__doc__)
+-    parser.add_argument("packet")
+-    run(parser.parse_args().packet)
+--- a/benchmarks/scratch.py
++++ /dev/null
+@@ -1,70 +0,0 @@
+-"""Single-frame latency on changing coordinates, one CPU and a bounded buffer probe."""
+-
+-import argparse
+-import json
+-import os
+-from pathlib import Path
+-from time import perf_counter_ns
+-
+-import numpy as np
+-import tetrarex as trx
+-from compare_outputs import load_baseline
+-from profiles import buffers
+-from spatial import check, identify
+-from two_cpu import digest, read
+-
+-
+-def measure(packet, prior, profile, rounds=16):
+-    stored = trx._native.scratch_stats
+-    apis = dict(prior=prior, recycle=trx)
+-    nbytes, start_hits = stored()
+-    points = read(packet)[0] * 0.1
+-    rng = np.random.default_rng(112)
+-    elapsed = {k: [] for k in apis}
+-    release = {k: [] for k in apis}
+-    support = []
+-    # Include a cold call. Keep input generation and validation outside timing.
+-    for i in range(rounds + 1):
+-        p = points + rng.normal(scale=1e-4, size=points.shape)
+-        sha = []
+-        for name in apis if i % 2 == 0 else reversed(apis):
+-            api = apis[name]
+-            start = perf_counter_ns()
+-            result = api.triangulate(p, profile=profile, threads=1)
+-            elapsed[name].append(perf_counter_ns() - start)
+-            sha.append(digest(*buffers(result)))
+-            if name == "prior":
+-                support.append(check(result, profile, p))
+-            start = perf_counter_ns()
+-            del result
+-            release[name].append(perf_counter_ns() - start)
+-        if sha[0] != sha[1]:
+-            raise ValueError("frame output mismatch")
+-    after, hits = stored()
+-    if nbytes != 0 or hits - start_hits != rounds or not 0 < after <= 16 * 1024**2:
+-        raise ValueError("expected a cold start followed by bounded reuse")
+-    if len(set(support)) < 2:
+-        raise ValueError("expected at least one support change")
+-    return dict(
+-        sites=len(points),
+-        input_nm=digest(points),
+-        threads=1,
+-        profile=profile,
+-        native={k: identify(v) for k, v in apis.items()},
+-        retained_bytes=after,
+-        hits=hits,
+-        distinct_supports=len(set(support)),
+-        elapsed_ns=elapsed,
+-        release_ns=release,
+-    )
+-
+-
+-if __name__ == "__main__":
+-    parser = argparse.ArgumentParser(description=__doc__)
+-    parser.add_argument("packet", type=Path)
+-    parser.add_argument("baseline", type=Path)
+-    parser.add_argument("profile", choices=["connectivity", "topology"])
+-    args = parser.parse_args()
+-    if len(os.sched_getaffinity(0)) != 1:
+-        parser.error("pin to one CPU")
+-    print(json.dumps(measure(args.packet, load_baseline(args.baseline), args.profile)))
+--- a/tests/test_geometry.py
++++ b/tests/test_geometry.py
+@@ -1,6 +1,5 @@
+ """Cross-check returned cells, original row identities and local face slots."""
+
+-import os
+ from itertools import combinations, product
+
+ import numpy as np
+@@ -198,153 +197,3 @@
+     regular = trx.regular_angstrom(points, np.zeros(len(points)))
+     np.testing.assert_array_equal(regular.simplices, expected)
+     assert not len(regular.hidden)
+-
+-
+-CUBE = [list(row) for row in product((-1, 1), repeat=3)]
+-GATES = [[0, -2, 0], [0, 2, 0], [-8, 0, 2], [-8, 0, -2], [8, 0, 2], [8, 0, -2]]
+-
+-
+-def exact_subdivision(points, keys):
+-    # Encode the full lift in integers, independently of the sign shortcut.
+-    # Each minor of [1, x, y, z] has magnitude <= 24*8**3 here.
+-    n = len(points)
+-    base = 1 << 32
+-    order = sorted(range(n), key=lambda i: points[i] if keys is None else keys[i])
+-    scaled = [[v * base**n for v in x] for x in points]
+-    weights = [-(base ** (n - 1 - order.index(i))) for i in range(n)]
+-    return np.array(list(lower_facets(scaled, weights)))
+-
+-
+-@pytest.mark.parametrize("points", [CUBE, GATES])
+-@pytest.mark.parametrize("keyed", [False, True])
+-def test_symbolic_subdivision_and_original_indices(points, keyed):
+-    keys = np.arange(len(points), dtype=np.uint64)[::-1].copy() if keyed else None
+-    expected = exact_subdivision(points, keys)
+-    original = np.array(points, dtype=float)
+-    for permutation in (
+-        np.arange(len(points)),
+-        np.arange(len(points))[::-1],
+-        np.random.default_rng(56).permutation(len(points)),
+-    ):
+-        p = original[permutation]
+-        p.flags.writeable = False
+-        kw = dict(
+-            tie_policy="symbolic", site_keys=None if keys is None else keys[permutation]
+-        )
+-        mesh, report = trx.triangulate_with_report(p, profile="topology", **kw)
+-        check_adjacency(p, trx.Delaunay(*mesh[:5]))
+-        np.testing.assert_array_equal(canonical(permutation[mesh.simplices]), expected)
+-        np.testing.assert_array_equal(p, original[permutation])
+-        assert report.tie_key == ("site_keys" if keyed else "coordinates")
+-        assert report.events.dtype == np.int32 and report.events.shape[1] == 6
+-        for *rows, sign in report.events.tolist():
+-            sites = [points[permutation[i]] for i in rows]
+-            assert len(set(rows)) == 5 and abs(sign) == 1
+-            assert det([[1, *r, sum(v * v for v in r)] for r in sites]) == 0
+-        cells = mesh.simplices
+-        faces = mesh.faces
+-        edges = mesh.edges
+-        opposite = [[j for j in range(4) if j != i] for i in range(4)]
+-        pairs = list(combinations(range(4), 2))
+-        np.testing.assert_array_equal(
+-            faces.vertices[faces.ids - 1], np.sort(cells[:, opposite], axis=2)
+-        )
+-        np.testing.assert_array_equal(
+-            edges.vertices[edges.ids - 1], np.sort(cells, axis=1)[:, pairs]
+-        )
+-        other, trace = trx.triangulate_with_report(p, profile="connectivity", **kw)
+-        for a, b in zip(mesh[:3], other[:3], strict=True):
+-            np.testing.assert_array_equal(a, b)
+-        assert other.faces is other.edges is None
+-        np.testing.assert_array_equal(trace.events, report.events)
+-
+-
+-@pytest.mark.parametrize(
+-    ("execution", "threads"),
+-    [("cpu", 1), ("cpu", 2), ("cpu_dual", 2), ("cpu_spatial", 2), ("cpu_spatial", 4)],
+-)
+-def test_symbolic_execution(execution, threads):
+-    if (getattr(os, "process_cpu_count", os.cpu_count)() or 1) < threads:
+-        pytest.skip("insufficient CPU affinity")
+-    result = trx.triangulate_with_report(
+-        np.array(CUBE, dtype=float),
+-        execution=execution,
+-        threads=threads,
+-        tie_policy="symbolic",
+-    )
+-    assert (result.report.execution, result.report.threads) == (execution, threads)
+-    assert len(result.report.events) > 0
+-    np.testing.assert_array_equal(
+-        canonical(result.mesh.simplices), exact_subdivision(CUBE, None)
+-    )
+-
+-
+-@pytest.mark.parametrize(
+-    "call", [trx.triangulate, trx.delaunay_nm, trx.triangulate_with_report]
+-)
+-def test_strict_power_witness(call):
+-    with pytest.raises(trx.GeometryError, match="exact power tie") as caught:
+-        call(np.array(CUBE, dtype=float))
+-    error = caught.value
+-    assert isinstance(error, ValueError)
+-    assert (error.category, error.code) == ("degeneracy", "exact_power_tie")
+-    assert error.site_indices == (*error.generating_sites, error.tested_site)
+-    assert len(set(error.site_indices)) == 5
+-    assert all(0 <= i < len(CUBE) for i in error.site_indices)
+-
+-
+-def test_structured_diagnostics_and_limits():
+-    info = trx.provider_info()
+-    assert info.provider == "tetrarex" and info.version == trx.__version__
+-    assert len(info.native_sha256) == 64
+-    assert info.limits.max_sites == 40000
+-    assert [trx.supports_site_count(i) for i in (3, 4, np.int64(40000), 40001)] == [
+-        False,
+-        True,
+-        True,
+-        False,
+-    ]
+-    mesh, report = trx.triangulate_with_report(CORNERS, weights=np.zeros(4))
+-    assert report.provider == info and report.weighted and report.tie_policy == "strict"
+-    assert report.events.shape == (0, 6) and report.tie_key is None
+-    assert len(mesh.simplices) == 1
+-    duplicate = np.vstack((CORNERS, [-0.0, 0.0, 0.0]))
+-    for p, category, code in [
+-        (duplicate, "duplicate_input", "duplicate_position"),
+-        (np.array(CUBE[:4], dtype=float), "rank_failure", "no_spatial_seed"),
+-        (np.empty((40001, 3)), "capacity_limit", "site_limit"),
+-        (np.empty((3, 3)), "invalid_input", "invalid_input"),
+-    ]:
+-        with pytest.raises(trx.GeometryError) as caught:
+-            trx.triangulate_with_report(p, tie_policy="symbolic")
+-        assert (caught.value.category, caught.value.code) == (category, code)
+-        if p is duplicate:
+-            assert caught.value.site_indices == (0, 4)
+-    assert issubclass(trx.EngineError, RuntimeError)
+-
+-
+-def test_tie_policy_validation_and_no_near_tie_tolerance():
+-    p = np.array(CUBE, dtype=float)
+-    for options in [
+-        dict(tie_policy="joggle"),
+-        dict(site_keys=np.arange(8)),
+-        dict(tie_policy="symbolic", weights=np.zeros(8)),
+-        dict(tie_policy="symbolic", execution="cpu_dual"),
+-    ]:
+-        with pytest.raises(ValueError):
+-            trx.triangulate_with_report(p, **options)
+-    for keys in [
+-        np.zeros(8, dtype=np.uint64),
+-        np.arange(7, dtype=np.uint64),
+-        np.arange(16, dtype=np.uint64)[::2],
+-        np.arange(8, dtype=float),
+-        np.arange(8, dtype=np.uint64)[:, None],
+-    ]:
+-        with pytest.raises((ValueError, TypeError)):
+-            trx.triangulate_with_report(p, tie_policy="symbolic", site_keys=keys)
+-    p = p[[0, 1, 2, 4, 7]]
+-    p[-1, 0] = np.nextafter(1.0, 2.0)
+-    strict = trx.triangulate(p)
+-    other, report = trx.triangulate_with_report(p, tie_policy="symbolic")
+-    assert not len(report.events)
+-    np.testing.assert_array_equal(other.simplices, strict.simplices)
+--- a/tests/test_profiles.py
++++ b/tests/test_profiles.py
+@@ -453,30 +453,3 @@
+             trx.triangulate(POINTS, execution="cpu_spatial", threads=2)
+     finally:
+         os.sched_setaffinity(0, active)
+-
+-
+-@pytest.mark.parametrize("workers", [2, 4])
+-def test_spatial_symbolic_shared_planes_and_permuted_u64_keys(workers):
+-    if (getattr(os, "process_cpu_count", os.cpu_count)() or 1) < workers:
+-        pytest.skip(f"requires {workers} available CPUs")
+-    p = np.indices((7, 7, 7), dtype=float).reshape(3, -1).T.copy()
+-    rng = np.random.default_rng(312)
+-    keys = rng.permutation(len(p)).astype(np.uint64) + np.uint64(2**63)
+-    ids = rng.permutation(len(p))
+-    ref, _ = trx.triangulate_with_report(p, tie_policy="symbolic", site_keys=keys)
+-    mesh, log = trx.triangulate_with_report(
+-        p[ids],
+-        profile="topology",
+-        tie_policy="symbolic",
+-        site_keys=keys[ids],
+-        execution="cpu_spatial",
+-        threads=workers,
+-    )
+-    assert len(log.events)
+-    np.testing.assert_array_equal(
+-        sort_rows(ids[mesh.simplices]), sort_rows(ref.simplices)
+-    )
+-    points = p[ids][mesh.simplices]
+-    volumes = np.linalg.det(points[:, 1:] - points[:, :1])
+-    assert np.all(volumes > 0)
+-    assert volumes.sum() == pytest.approx(6 * 6**3)
+--- a/tests/diagnostics.rs
++++ /dev/null
+@@ -1,31 +0,0 @@
+-use tetrarex::{Error, Execution, Outputs, supports_site_count, triangulate, triangulate_symbolic};
+-
+-#[test]
+-fn category_contract() {
+-    assert!(supports_site_count(40_000));
+-    assert!(!supports_site_count(40_001));
+-    assert_eq!(Error::Limit("budget").category(), "capacity_limit");
+-    assert_eq!(
+-        Error::Inconsistent("link").category(),
+-        "internal_inconsistency"
+-    );
+-    assert_eq!(Error::FlatCavity([0, 1, 2, 3]).category(), "degeneracy");
+-}
+-
+-#[test]
+-fn strict_witness_and_explicit_ordinary_lift() {
+-    let cube: [_; 8] =
+-        std::array::from_fn(|i| [(i >> 2) as f64, ((i >> 1) & 1) as f64, (i & 1) as f64]);
+-    let failure = triangulate(&cube, None, Outputs::TOPOLOGY, 1).unwrap_err();
+-    assert_eq!(failure.code(), "exact_power_tie");
+-    assert_eq!(failure.site_indices().len(), 5);
+-    assert!(matches!(failure, Error::PowerTie(_)));
+-    assert!(matches!(
+-        triangulate(&cube, Some(&[0.; 8]), Outputs::REGULAR, 1),
+-        Err(Error::PowerTie(_))
+-    ));
+-    let (mesh, events) =
+-        triangulate_symbolic(&cube, None, Outputs::CONNECTIVITY, Execution::Cpu(1)).unwrap();
+-    assert_eq!(mesh.simplices.unwrap().len(), 6);
+-    assert!(!events.is_empty() && events.is_sorted());
+-}

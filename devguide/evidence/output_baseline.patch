@@ -1,0 +1,180 @@
+--- a/src/mesh.rs
++++ b/src/mesh.rs
+@@ -377,5 +377,5 @@
+
+     pub(crate) fn emit(
+-        self,
++        &self,
+         points: &[Point],
+         weighted: bool,
+@@ -387,7 +387,6 @@
+         let need_ids = need_peers || out.has(Outputs::FACES);
+         let canonical = out == Outputs::REGULAR;
+-        let mut keys = canonical.then(|| Vec::with_capacity(self.cells.len()));
+-        let mut rows = (!canonical && (out.has(Outputs::SIMPLICES) || locate))
+-            .then(|| Vec::with_capacity(self.cells.len()));
++        let mut rows =
++            (out.has(Outputs::SIMPLICES) || locate).then(|| Vec::with_capacity(self.cells.len()));
+         let mut translated = need_ids.then(|| vec![-1; self.cells.len()]);
+         let mut used = (!weighted || out.has(Outputs::HIDDEN)).then(|| vec![false; points.len()]);
+@@ -403,8 +402,10 @@
+                 }
+             }
+-            if let Some(keys) = &mut keys {
+-                keys.push(cell_key(tet.sites));
+-            } else if let Some(rows) = &mut rows {
+-                rows.push(tet.sites.map(|v| v as i32));
++            if let Some(rows) = &mut rows {
++                let mut row = tet.sites.map(|v| v as i32);
++                if canonical {
++                    row.sort_unstable();
++                }
++                rows.push(row);
+             }
+             count += 1;
+@@ -427,18 +428,11 @@
+             None
+         };
+-        if let Some(mut keys) = keys {
+-            // Canonical output has no adjacency. Release the construction
+-            // buffers before allocating the final int32 rows.
+-            drop(self);
++        if canonical {
++            let rows = rows.as_mut().unwrap();
+             if threads > 1 {
+-                keys.par_sort_unstable();
++                rows.par_sort_unstable();
+             } else {
+-                keys.sort_unstable();
++                rows.sort_unstable();
+             }
+-            return Ok(Triangulation {
+-                simplices: Some(keys.into_iter().map(cell_sites).collect()),
+-                hidden,
+-                ..Default::default()
+-            });
+         }
+         let mut result = Triangulation {
+@@ -457,5 +451,4 @@
+                     self.finite().map(|(_, tet)| tet.sites.map(|v| v as i32)),
+                     count,
+-                    points.len(),
+                 )
+             })
+@@ -550,52 +543,17 @@
+ }
+
+-// Put the smallest index in the most significant lane so an unsigned
+-// integer sort gives lexicographic order. Only finite cells reach here.
+-const _: () = assert!(crate::MAX_SITES <= 1 << 16);
+-
+-fn cell_key(mut sites: [u32; 4]) -> u64 {
+-    sites.sort_unstable();
+-    sites
+-        .into_iter()
+-        .fold(0, |key, site| (key << 16) | u64::from(site))
+-}
+-
+-fn cell_sites(key: u64) -> [i32; 4] {
+-    [48, 32, 16, 0].map(|shift| ((key >> shift) & 0xffff) as i32)
+-}
+-
+-// Sorted pairs share the first site as a direct index. Keep common neighbors
+-// inline and bound the scan for sites with many incident edges. Zero is a
+-// vacant slot because IDs start at one and the higher site is positive.
+-// Entries never move or expire.
+-const INLINE_NEIGHBORS: usize = 12;
+-
+-fn edge_table(rows: impl Iterator<Item = [i32; 4]>, count: usize, sites: usize) -> Edges {
+-    // Many sites can be hidden. Cap both reservations by the finite
+-    // cell count and let the map handle sparse, high input indices.
+-    let mut by_site = vec![[[0; 2]; INLINE_NEIGHBORS]; sites.min(count)];
+-    let mut overflow = HashMap::new();
+-    let mut vertices = Vec::with_capacity((count + 2 * sites).min(6 * count));
++// IDs follow first appearance even though the hash seed varies by process.
++// The sorted local order is deliberately independent of opposite-face slots.
++fn edge_table(rows: impl Iterator<Item = [i32; 4]>, count: usize) -> Edges {
++    let mut lookup = HashMap::with_capacity(count);
++    let mut vertices = Vec::with_capacity(count);
+     let mut ids = Vec::with_capacity(count);
+-    for mut row in rows {
+-        row.sort_unstable();
+-        let [a, b, c, d] = row;
++    for row in rows {
++        let mut sorted = row;
++        sorted.sort_unstable();
++        let [a, b, c, d] = sorted;
+         ids.push(
+             [[a, b], [a, c], [a, d], [b, c], [b, d], [c, d]].map(|pair| {
+-                let [low, high] = pair;
+-                if let Some(entries) = by_site.get_mut(low as usize) {
+-                    for [neighbor, id] in entries {
+-                        if *neighbor == high {
+-                            return *id;
+-                        }
+-                        if *id == 0 {
+-                            vertices.push(pair);
+-                            *neighbor = high;
+-                            *id = vertices.len() as i32;
+-                            return *id;
+-                        }
+-                    }
+-                }
+-                *overflow.entry(pair).or_insert_with(|| {
++                *lookup.entry(pair).or_insert_with(|| {
+                     vertices.push(pair);
+                     vertices.len() as i32
+@@ -606,53 +564,2 @@
+     Edges { vertices, ids }
+ }
+-
+-#[cfg(test)]
+-mod tests {
+-    use super::*;
+-
+-    #[test]
+-    fn canonical_keys_preserve_unsigned_order_and_site_ids() {
+-        let hi = crate::MAX_SITES as u32 - 1;
+-        let rows = [
+-            [hi, 32768, hi - 1, hi - 2],
+-            [hi, 1, 0, 256],
+-            [0, 255, 1, hi],
+-            [hi, hi - 2, 32767, hi - 1],
+-        ];
+-        let mut expected = rows.map(|mut row| {
+-            row.sort_unstable();
+-            row.map(|v| v as i32)
+-        });
+-        expected.sort_unstable();
+-        let mut keys = rows.map(cell_key);
+-        keys.sort_unstable();
+-        assert_eq!(keys.map(cell_sites), expected);
+-    }
+-
+-    #[test]
+-    fn edge_ids_survive_high_valence_and_reordered_repeats() {
+-        let last = (3 * INLINE_NEIGHBORS) as i32;
+-        let rows: Vec<_> = (3..=last)
+-            .map(|i| [i, 2, 0, 1])
+-            .chain((3..=last).rev().map(|i| [0, 1, i, 2]))
+-            .collect();
+-        let edges = edge_table(rows.iter().copied(), rows.len(), last as usize + 1);
+-        assert_eq!(edges.ids.len(), rows.len());
+-        let mut expected = Vec::new();
+-        for (mut row, actual) in rows.into_iter().zip(&edges.ids) {
+-            row.sort_unstable();
+-            let mut slots = actual.iter();
+-            for (i, &a) in row.iter().enumerate() {
+-                for &b in &row[i + 1..] {
+-                    let pair = [a, b];
+-                    if !expected.contains(&pair) {
+-                        expected.push(pair);
+-                    }
+-                    let id = *slots.next().unwrap() as usize;
+-                    assert_eq!(expected[id - 1], pair);
+-                }
+-            }
+-        }
+-        assert_eq!(edges.vertices, expected);
+-    }
+-}

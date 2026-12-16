@@ -1,0 +1,82 @@
+--- a/src/mesh.rs
++++ b/src/mesh.rs
+@@ -194,16 +194,43 @@
+     checks: Vec<[u32; 4]>,
+ }
+
++// Isolated single-thread experiment. Only the two allocation capacities
++// survive. The caller must keep this variant on a single thread.
++thread_local! {
++    static BUFFERS: std::cell::Cell<(Vec<Tet>,Vec<u32>)> = const { std::cell::Cell::new((Vec::new(),Vec::new())) };
++    static STATS: std::cell::Cell<(usize,usize)> = const { std::cell::Cell::new((0,0)) };
++}
++
++pub(crate) fn scratch_stats() -> (usize, usize) {
++    STATS.get()
++}
++
+ impl Mesh {
++    fn recycle(mut self) {
++        let bytes =
++            self.cells.capacity() * size_of::<Tet>() + self.marks.capacity() * size_of::<u32>();
++        if bytes <= 16 * 1024 * 1024 {
++            self.cells.clear();
++            self.marks.clear();
++            BUFFERS.set((self.cells, self.marks));
++            STATS.set((bytes, STATS.get().1));
++        }
++    }
++
+     fn empty(n: usize, capacity: usize) -> Self {
++        let (mut cells, mut marks) = BUFFERS.take();
++        let hit = cells.capacity() >= capacity && marks.capacity() >= capacity;
++        STATS.set((0, STATS.get().1 + usize::from(hit)));
++        cells.reserve_exact(capacity);
++        marks.reserve_exact(capacity);
+         Self {
+-            cells: Vec::with_capacity(capacity),
++            cells,
+             free: Vec::new(),
+             stack: Vec::new(),
+             boundary: Vec::new(),
+             local: LocalEdges::new(n),
+             edges: HashMap::new(),
+-            marks: Vec::with_capacity(capacity),
++            marks,
+             start: 0,
+             checks: Vec::new(),
+         }
+@@ -529,7 +556,7 @@
+         if let Some(mut keys) = keys {
+             // Canonical output has no adjacency. Release the construction
+             // buffers before allocating the final int32 rows.
+-            drop(self);
++            self.recycle();
+             if threads > 1 {
+                 keys.par_sort_unstable();
+             } else {
+@@ -582,6 +609,7 @@
+                 take_or_copy(&mut result.neighbors, Outputs::NEIGHBORS),
+             ));
+         }
++        self.recycle();
+         Ok(result)
+     }
+
+--- a/src/python.rs
++++ b/src/python.rs
+@@ -265,8 +265,14 @@
+     Ok((matrix(py, vertices)?, matrix(py, ids)?))
+ }
+
++#[pyfunction]
++fn scratch_stats() -> (usize, usize) {
++    crate::mesh::scratch_stats()
++}
++
+ #[pymodule]
+ fn _native(m: &Bound<'_, PyModule>) -> PyResult<()> {
++    m.add_function(wrap_pyfunction!(scratch_stats, m)?)?;
+     m.add("GeometryError", m.py().get_type::<GeometryError>())?;
+     m.add("EngineError", m.py().get_type::<EngineError>())?;
+     m.add("VERSION", env!("CARGO_PKG_VERSION"))?;

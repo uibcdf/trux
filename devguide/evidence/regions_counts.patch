@@ -1,0 +1,20 @@
+--- a/src/spatial.rs
++++ b/src/spatial.rs
+@@ -146,7 +146,17 @@
+             for q in schedule.by_ref().take(end - done) {
+                 plans[owners[q as usize] as usize].push(q);
+             }
++            let prefix = self.cells.len();
+             let deferred = self.round(sites, &plans, &owners, &mut peers)?;
++            eprintln!(
++                r#"{{"sites": {}, "weighted": {}, "threads": {}, "prefix": {}, "plans": {:?}, "deferred": {:?}}}"#,
++                sites.p.len(),
++                W,
++                workers,
++                prefix,
++                plans.iter().map(Vec::len).collect::<Vec<_>>(),
++                deferred.iter().map(Vec::len).collect::<Vec<_>>()
++            );
+             for q in deferred.into_iter().flatten() {
+                 self.insert::<W, false>(sites, q)?;
+             }

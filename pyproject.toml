@@ -1,0 +1,36 @@
+[build-system]
+requires = ["setuptools>=68", "setuptools-rust>=1.13"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "tetrarex"
+version = "0.1.0.dev0"
+description = "Ordinary and regular 3D triangulations for prepared arrays"
+readme = "README.md"
+requires-python = ">=3.11,<3.15"
+dependencies = ["numpy>=1.26"]
+
+[project.optional-dependencies]
+test = ["pytest>=8", "pytest-receptor>=1.2.3", "scipy>=1.11", "ruff"]
+
+[tool.setuptools.packages.find]
+where = ["python"]
+
+[[tool.setuptools-rust.ext-modules]]
+target = "tetrarex._native"
+binding = "PyO3"
+features = ["python"]
+args = ["--locked"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+receptor_rerun_command = "python -m pytest"
+
+[tool.ruff]
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F", "I", "ICN001"]
+
+[tool.ruff.lint.flake8-import-conventions.extend-aliases]
+tetrarex = "trx"

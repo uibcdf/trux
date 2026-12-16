@@ -1,0 +1,430 @@
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -6,5 +6,5 @@
+ mod request;
+ pub use locator::{Locations, Locator};
+-pub use request::{Outputs, Triangulation, triangulate, triangulate_dual, triangulate_pair};
++pub use request::{Outputs, Triangulation, triangulate};
+ mod predicates;
+ #[cfg(feature = "python")]
+--- a/src/mesh.rs
++++ b/src/mesh.rs
+@@ -10,6 +10,4 @@
+ const FAR: u32 = u32::MAX;
+ const LIMIT: usize = 600_000;
+-const BLOCK: usize = 128;
+-const CHECKS: usize = 8192;
+
+ // For positive orientation the face normal points towards the opposite vertex.
+@@ -56,13 +54,4 @@
+         }
+     }
+-    #[inline]
+-    fn check_cone(&self, [a, b, c, q]: [u32; 4]) -> Result<()> {
+-        if self.side([a, b, c], q) == Ordering::Greater {
+-            Ok(())
+-        } else {
+-            Err(Degenerate("flat or inverted cavity"))
+-        }
+-    }
+-
+     fn seed(&self) -> Result<[u32; 4]> {
+         let farthest = |score: &dyn Fn(Point) -> f64| {
+@@ -181,5 +170,4 @@
+     marks: Vec<u32>,
+     start: u32,
+-    checks: Vec<[u32; 4]>,
+ }
+
+@@ -192,5 +180,5 @@
+     // Cone each exposed face to the incoming site. Two base triangles
+     // sharing an edge give exactly one pair of new opposing faces.
+-    fn cone<const W: bool, const BATCH: bool>(&mut self, s: &Sites<W>, q: u32) -> Result<()> {
++    fn cone<const W: bool>(&mut self, s: &Sites<W>, q: u32) -> Result<()> {
+         let dense = self.local.prepare(&self.boundary);
+         let mut pending = 0usize;
+@@ -200,12 +188,6 @@
+                 links: [FAR; 4],
+             };
+-            if !tet.sites.contains(&FAR) {
+-                if BATCH && self.checks.len() < CHECKS {
+-                    // Copy IDs, never cell slots. Slots can be recycled
+-                    // before the orientation test runs.
+-                    self.checks.push(tet.sites);
+-                } else {
+-                    s.check_cone(tet.sites)?;
+-                }
++            if !tet.sites.contains(&FAR) && s.side(face, q) != Ordering::Greater {
++                return Err(Degenerate("flat or inverted cavity"));
+             }
+             let id = if let Some(id) = self.free.pop() {
+@@ -273,5 +255,5 @@
+     }
+
+-    fn insert<const W: bool, const BATCH: bool>(&mut self, s: &Sites<W>, q: u32) -> Result<()> {
++    fn insert<const W: bool>(&mut self, s: &Sites<W>, q: u32) -> Result<()> {
+         let seed = self.locate(s, q)?;
+         let first = self.free.len();
+@@ -321,9 +303,9 @@
+             return Err(Inconsistent("empty cavity boundary"));
+         }
+-        self.cone::<W, BATCH>(s, q)
++        self.cone(s, q)
+     }
+ }
+
+-pub(crate) fn build<const W: bool, const BATCH: bool>(
++pub(crate) fn build<const W: bool>(
+     points: &[Point],
+     weights: &[f64],
+@@ -345,5 +327,4 @@
+         marks: Vec::with_capacity(capacity),
+         start: 0,
+-        checks: Vec::new(),
+     };
+     let interior = Tet {
+@@ -358,22 +339,15 @@
+         mesh.boundary.push((face, k as u32));
+     }
+-    mesh.cone::<W, false>(&s, FAR)?;
++    mesh.cone(&s, FAR)?;
+     let mut ids: Vec<_> = (0..s.p.len() as u32)
+         .filter(|i| !seed.contains(i))
+         .collect();
+     order(&mut ids, points, 0, parallel);
+-    // Use the same sparse-to-dense schedule for both constructors.
+-    let schedule = ids.iter().step_by(64).chain(
+-        (0..6)
+-            .rev()
+-            .flat_map(|bit| ids.iter().skip(1 << bit).step_by(2 << bit)),
+-    );
+-    if BATCH {
+-        let mut ordered = Vec::with_capacity(ids.len());
+-        ordered.extend(schedule.copied());
+-        mesh.insert_blocks(&s, &ordered)?;
+-    } else {
+-        for &q in schedule {
+-            mesh.insert::<W, false>(&s, q)?;
++    for &q in ids.iter().step_by(64) {
++        mesh.insert(&s, q)?;
++    }
++    for bit in (0..6).rev() {
++        for &q in ids.iter().skip(1 << bit).step_by(2 << bit) {
++            mesh.insert(&s, q)?;
+         }
+     }
+@@ -382,29 +356,4 @@
+
+ impl Mesh {
+-    // Two-worker pipeline. One lane owns the mesh. The other reads
+-    // immutable sites and verifies every finite cone from the prior
+-    // block, including cells no longer present in the mesh.
+-    fn insert_blocks<const W: bool>(&mut self, s: &Sites<W>, schedule: &[u32]) -> Result<()> {
+-        let verify = |checks: &[[u32; 4]]| checks.iter().try_for_each(|&tet| s.check_cone(tet));
+-        self.checks.reserve(CHECKS);
+-        let mut pending = Vec::with_capacity(CHECKS);
+-        for block in schedule.chunks(BLOCK) {
+-            let (inserted, valid) = rayon::join(
+-                || block.iter().try_for_each(|&q| self.insert::<W, true>(s, q)),
+-                || verify(&pending),
+-            );
+-            // A failed orientation invalidates all speculative work. The
+-            // previous block takes precedence over later insertion errors.
+-            valid?;
+-            if let Err(error) = inserted {
+-                verify(&self.checks)?;
+-                return Err(error);
+-            }
+-            pending.clear();
+-            std::mem::swap(&mut self.checks, &mut pending);
+-        }
+-        verify(&pending)
+-    }
+-
+     fn finite(&self) -> impl Iterator<Item = (usize, &Tet)> {
+         self.cells
+@@ -664,40 +613,4 @@
+
+     #[test]
+-    fn failed_cone_check_rejects_final_and_overlapped_blocks() {
+-        let mut p = vec![[0.; 3], [6., 0., 0.], [0., 6., 0.], [0., 0., 6.]];
+-        p.extend((0..=BLOCK).map(|i| [1. + i as f64 / 256., 1., 1.]));
+-        let mut w = vec![-100.; p.len()];
+-        w[..4].fill(0.);
+-        let sites = Sites::<true> { p: &p, w: &w };
+-        let schedule: Vec<_> = (4..p.len() as u32).collect();
+-        // All added sites are hidden. Inject a flat tetrahedron into the
+-        // first buffer and require the same rejection at both barriers.
+-        let pool = rayon::ThreadPoolBuilder::new()
+-            .num_threads(1)
+-            .build()
+-            .unwrap();
+-        for len in [1, BLOCK, BLOCK + 1] {
+-            let mut mesh = build::<true, false>(&p[..4], &w[..4], false).unwrap();
+-            mesh.checks.push([0, 1, 2, 0]);
+-            let result = pool.install(|| mesh.insert_blocks(&sites, &schedule[..len]));
+-            assert_eq!(result, Err(Degenerate("flat or inverted cavity")));
+-        }
+-    }
+-
+-    #[test]
+-    fn full_orientation_buffer_checks_overflow_inline() {
+-        let points = [[0.; 3], [1., 0., 0.], [0., 1., 0.], [0., 0., 1.]];
+-        let mut mesh = build::<false, false>(&points, &[], false).unwrap();
+-        let sites = Sites::<false> { p: &points, w: &[] };
+-        mesh.checks.resize(CHECKS, [0, 1, 2, 3]);
+-        mesh.boundary.push(([0, 2, 1], 0));
+-        assert_eq!(
+-            mesh.cone::<false, true>(&sites, 3),
+-            Err(Degenerate("flat or inverted cavity"))
+-        );
+-        assert_eq!(mesh.checks.len(), CHECKS);
+-    }
+-
+-    #[test]
+     fn local_ranks_survive_overflow_and_reuse_at_the_site_limit() {
+         let mut local = LocalEdges::new(crate::MAX_SITES);
+@@ -737,5 +650,5 @@
+         // The last insertion in the spatial schedule displaces two sites.
+         let weights = [0., 0., 0., 0., 0., 1000., 0.];
+-        let mesh = build::<true, false>(&points, &weights, false).unwrap();
++        let mesh = build::<true>(&points, &weights, false).unwrap();
+         assert!(!mesh.free.is_empty());
+         assert_eq!(mesh.marks.len(), mesh.cells.len());
+--- a/src/request.rs
++++ b/src/request.rs
+@@ -64,39 +64,4 @@
+ }
+
+-fn check_threads(threads: usize) -> Result<()> {
+-    if threads == 0
+-        || threads > rayon::max_num_threads()
+-        || (threads > 1 && threads > std::thread::available_parallelism().map_or(1, usize::from))
+-    {
+-        return Err(Error::Invalid("invalid CPU thread budget"));
+-    }
+-    Ok(())
+-}
+-
+-/// Construct two independent meshes concurrently. The caller handles
+-/// the first mesh while one scoped worker handles the second. Each uses
+-/// the serial kernel and owns its scratch space, including exact recovery.
+-/// Results and error precedence follow input order. No partial result
+-/// escapes, and any locators returned use a single thread for queries.
+-pub fn triangulate_pair(
+-    points: [&[Point]; 2],
+-    weights: Option<[&[f64]; 2]>,
+-    outputs: Outputs,
+-) -> Result<[Triangulation; 2]> {
+-    check_threads(2)?;
+-    let run = |i: usize| triangulate(points[i], weights.map(|w| w[i]), outputs, 1);
+-    std::thread::scope(|scope| {
+-        let worker = std::thread::Builder::new()
+-            .spawn_scoped(scope, || run(1))
+-            .map_err(|_| Error::Limit("could not start second CPU worker"))?;
+-        let first = run(0);
+-        // Join on both success and error before releasing borrowed buffers.
+-        let second = worker
+-            .join()
+-            .map_err(|_| Error::Inconsistent("second CPU worker failed"));
+-        Ok([first?, second??])
+-    })
+-}
+-
+ /// Run the ordinary (None) or regular (Some) constructor on borrowed slices.
+ /// A bounded local worker pool can assist partitioning and output preparation.
+@@ -108,24 +73,4 @@
+     threads: usize,
+ ) -> Result<Triangulation> {
+-    execute::<false>(points, weights, outputs, threads)
+-}
+-
+-/// A dedicated two-worker constructor for one mesh. The ordered
+-/// insertion lane overlaps bounded blocks of orientation checks.
+-/// All checks must pass before any output can be emitted.
+-pub fn triangulate_dual(
+-    points: &[Point],
+-    weights: Option<&[f64]>,
+-    outputs: Outputs,
+-) -> Result<Triangulation> {
+-    execute::<true>(points, weights, outputs, 2)
+-}
+-
+-fn execute<const BATCH: bool>(
+-    points: &[Point],
+-    weights: Option<&[f64]>,
+-    outputs: Outputs,
+-    threads: usize,
+-) -> Result<Triangulation> {
+     if outputs.has(Outputs::CANONICAL) && (outputs != Outputs::REGULAR || weights.is_none()) {
+         return Err(Error::Invalid(
+@@ -136,10 +81,15 @@
+         return Err(Error::Invalid("expected one weight per site"));
+     }
+-    check_threads(threads)?;
++    if threads == 0
++        || threads > rayon::max_num_threads()
++        || (threads > 1 && threads > std::thread::available_parallelism().map_or(1, usize::from))
++    {
++        return Err(Error::Invalid("invalid CPU thread budget"));
++    }
+     validate(points, weights.unwrap_or_default())?;
+     let run = || {
+         let mesh = match weights {
+-            None => mesh::build::<false, BATCH>(points, &[], threads > 1)?,
+-            Some(w) => mesh::build::<true, BATCH>(points, w, threads > 1)?,
++            None => mesh::build::<false>(points, &[], threads > 1)?,
++            Some(w) => mesh::build::<true>(points, w, threads > 1)?,
+         };
+         mesh.emit(points, weights.is_some(), outputs, threads)
+@@ -166,23 +116,4 @@
+
+     #[test]
+-    fn paired_results_and_errors_follow_input_order() {
+-        if std::thread::available_parallelism().map_or(1, usize::from) < 2 {
+-            assert!(matches!(
+-                triangulate_pair([&POINTS, &POINTS], None, Outputs::MINIMAL),
+-                Err(Error::Invalid("invalid CPU thread budget"))
+-            ));
+-            return;
+-        }
+-        let pair = triangulate_pair([&POINTS, &POINTS[..4]], None, Outputs::TOPOLOGY).unwrap();
+-        assert_eq!(pair[0].simplices.as_ref().unwrap().len(), 4);
+-        assert_eq!(pair[1].simplices.as_ref().unwrap().len(), 1);
+-        let duplicate = [[0.; 3]; 4];
+-        let invalid = triangulate_pair([&duplicate, &POINTS[..3]], None, Outputs::MINIMAL);
+-        assert!(matches!(invalid, Err(Error::Invalid("duplicate position"))));
+-        let invalid = triangulate_pair([&POINTS, &duplicate], None, Outputs::MINIMAL);
+-        assert!(matches!(invalid, Err(Error::Invalid("duplicate position"))));
+-    }
+-
+-    #[test]
+     fn selected_outputs_are_materialized_independently() {
+         let mesh = triangulate(
+--- a/src/python.rs
++++ b/src/python.rs
+@@ -1,8 +1,5 @@
+ //! The named unit wrappers snapshot before detaching from Python. Transfer
+ //! the resulting vectors to NumPy without rebuilding the topology in Python.
+-use crate::{
+-    Error, Locator, MAX_SITES, Outputs, Point, Tables, delaunay, regular, triangulate,
+-    triangulate_dual, triangulate_pair,
+-};
++use crate::{Error, Locator, MAX_SITES, Outputs, Point, Tables, delaunay, regular, triangulate};
+ use numpy::{
+     IntoPyArray, PyArray1, PyArray2, PyArrayMethods, PyReadonlyArray1, PyReadonlyArray2,
+@@ -140,5 +137,5 @@
+ // Borrow the two C-contiguous buffers only for the synchronous call.
+ // Python remains attached. The locator owns all data it retains.
+-#[pyfunction(name="triangulate", signature=(points, weights, mask, threads, dual=false))]
++#[pyfunction(name="triangulate", signature=(points, weights, mask, threads))]
+ fn selected<'py>(
+     py: Python<'py>,
+@@ -147,40 +144,9 @@
+     mask: u16,
+     threads: usize,
+-    dual: bool,
+ ) -> PyResult<Selected<'py>> {
+     let points = point_slice(&points, true)?;
+     let weights = weights.as_ref().map(weight_slice).transpose()?;
+     let out = Outputs::from_mask(mask).map_err(err)?;
+-    let result = if dual {
+-        if threads != 2 {
+-            return Err(PyValueError::new_err("cpu_dual requires threads=2"));
+-        }
+-        triangulate_dual(points, weights, out)
+-    } else {
+-        triangulate(points, weights, out, threads)
+-    }
+-    .map_err(err)?;
+-    arrays(py, result)
+-}
+-
+-#[pyfunction(name="triangulate_pair", signature=(first, second, weights, mask))]
+-fn selected_pair<'py>(
+-    py: Python<'py>,
+-    first: PyReadonlyArray2<'py, f64>,
+-    second: PyReadonlyArray2<'py, f64>,
+-    weights: Option<(PyReadonlyArray1<'py, f64>, PyReadonlyArray1<'py, f64>)>,
+-    mask: u16,
+-) -> PyResult<(Selected<'py>, Selected<'py>)> {
+-    let points = [point_slice(&first, true)?, point_slice(&second, true)?];
+-    let weights = match &weights {
+-        Some((a, b)) => Some([weight_slice(a)?, weight_slice(b)?]),
+-        None => None,
+-    };
+-    let out = Outputs::from_mask(mask).map_err(err)?;
+-    let [a, b] = triangulate_pair(points, weights, out).map_err(err)?;
+-    Ok((arrays(py, a)?, arrays(py, b)?))
+-}
+-
+-fn arrays(py: Python<'_>, result: crate::Triangulation) -> PyResult<Selected<'_>> {
++    let result = triangulate(points, weights, out, threads).map_err(err)?;
+     Ok((
+         result.simplices.map(|v| matrix(py, v)).transpose()?,
+@@ -213,5 +179,4 @@
+     m.add_class::<PyLocator>()?;
+     m.add_function(wrap_pyfunction!(selected, m)?)?;
+-    m.add_function(wrap_pyfunction!(selected_pair, m)?)?;
+     let flags = pyo3::types::PyDict::new(m.py());
+     for (name, flag) in [
+--- a/python/tetrarex/__init__.py
++++ b/python/tetrarex/__init__.py
+@@ -151,9 +151,7 @@
+
+     CPU threads bound partitioning, selected output work and locator batches.
+-    With execution="cpu_dual" and threads=2 a second worker verifies
+-    orientations alongside ordered insertion. All checks finish before
+-    return. Unavailable execution modes fail explicitly.
++    Insertion remains serial. Unavailable execution modes fail explicitly.
+     """
+-    if execution not in ("cpu", "cpu_dual"):
++    if execution != "cpu":
+         if execution in ("gpu", "hybrid"):
+             raise NotImplementedError(
+@@ -164,43 +162,7 @@
+         raise ValueError("threads must be a positive integer")
+     mask = _selection(profile, outputs, weights is not None)
+-    return _result(
+-        _native.triangulate(points, weights, mask, threads, execution == "cpu_dual")
++    cells, neighbors, slots, faces, edges, boundary, hidden, locator = (
++        _native.triangulate(points, weights, mask, threads)
+     )
+-
+-
+-def triangulate_pair(
+-    first: ndarray,
+-    second: ndarray,
+-    *,
+-    weights: ndarray | tuple[ndarray, ndarray] | None = None,
+-    profile: str | None = None,
+-    outputs: Iterable[str] | None = None,
+-) -> tuple[Triangulation, Triangulation]:
+-    """Build two independent meshes on two CPU threads in input order.
+-
+-    Inputs follow triangulate's contiguous float64 contract and must
+-    remain stable until return. Sizes may differ. Pass one shared weight
+-    vector for aligned sites or a pair of vectors for distinct weights.
+-    Omit weights for ordinary geometry. Both meshes use the same output
+-    selection. Any error rejects the whole pair.
+-
+-    This synchronous call uses the caller and one temporary worker.
+-    It requires two available CPUs. Each returned locator runs serially.
+-    """
+-    if isinstance(weights, ndarray):
+-        weights = (weights, weights)
+-    elif weights is not None and (
+-        not isinstance(weights, tuple)
+-        or len(weights) != 2
+-        or not all(isinstance(w, ndarray) for w in weights)
+-    ):
+-        raise TypeError("weights must be an array or a pair of arrays")
+-    mask = _selection(profile, outputs, weights is not None)
+-    a, b = _native.triangulate_pair(first, second, weights, mask)
+-    return _result(a), _result(b)
+-
+-
+-def _result(arrays) -> Triangulation:
+-    cells, neighbors, slots, faces, edges, boundary, hidden, locator = arrays
+     return Triangulation(
+         cells,

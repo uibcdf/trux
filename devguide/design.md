@@ -1,0 +1,270 @@
+# Design and numerical contract
+
+## One insertion engine, selectable outputs
+
+The [request API](profiles.md) maps one frame of 3D points to selected
+topology and optional reusable point location. The Rust entry points
+include [triangulate](../src/request.rs) and the original [delaunay
+and regular](../src/lib.rs) functions. A statically specialized
+ordinary kernel omits weight reads and uses the strict convexity of the
+paraboloid to start a cavity inside a containing tetrahedron. The weighted
+kernel checks that first cell because a site can be hidden. The Python
+[extension](../src/python.rs) borrows numeric input buffers synchronously
+for generic calls. The two fixed-unit wrappers below snapshot the inputs
+and detach from Python during construction. Both paths transfer Rust
+vectors to NumPy without copying their data.
+
+| Caller | Input | Output |
+| --- | --- | --- |
+| TopoMT ordinary mesh and DFND | `delaunay_nm(points_nm, faces=False, edges=False)` | Oriented cells, neighbors, reciprocal face slots, optional unique tables |
+| OpenCASTp regular mesh | `regular_angstrom(points_angstrom, weights_angstrom2)` | Canonical cells, hidden site indices |
+
+Both APIs require C-contiguous native float64 arrays. Centers have shape
+`(n, 3)`. Regular weights have shape `(n,)`. Negative weights are valid.
+The mathematical definition is power distance `‖x − pᵢ‖² − wᵢ`. Constant
+weights cancel. The intended use for OpenCASTp is a caller-selected
+effective radius squared, including any requested probe adjustment exactly
+once. DFND uses radii later. Supplying them to a molecular calculation
+does not select weighted Delaunay.
+
+Rust uses any consistent length scale with the corresponding squared
+scale. For the two named wrappers, Python callers must prepare **nm** for the ordinary route and
+**Å and Å²** for this regular route. When starting with quantities, use
+PyUnitWizard's `get_value` with an explicit `to_unit` of `"nm"`,
+`"angstrom"` or `"angstrom**2"` as appropriate before constructing
+contiguous buffers. No inference, rescaling or unit policy change occurs
+inside TetraRex. All outputs are dimensionless. TopoMT and OpenCASTp own
+their input selection, frame identity, quantity checks, atom maps, radius
+models, interpretation and recovery.
+
+## Output invariants
+
+- With `T` finite tetrahedra, `oriented_simplices` and `neighbors` are
+  int32 arrays of shape `(T, 4)`. For a row `[a,b,c,d]` the determinant of
+  `[p_b-p_a,p_c-p_a,p_d-p_a]` is positive. Site indices always address
+  rows of the submitted input. Array order can differ from Qhull.
+- For `j = neighbors[i,k]` and `l = neighbor_slots[i,k]` the shared face
+  excludes site slot `k` in row `i` and slot `l` in row `j`. The reciprocal
+  link is `(i,k)`. Both values are `-1` on a boundary. Slots are int8.
+  Apply the same permutation to neighbor columns if vertices are reordered,
+  and translate reciprocal slots in the destination row as well.
+- When requested, `faces.vertices` has one sorted triple per distinct
+  face. `faces.ids` has shape `(T, 4)`. A gate computed in the order of
+  `faces.vertices` can be gathered with `gates[faces.ids - 1]`.
+  Each internal triangle is emitted once by the earlier row. Its second
+  owner copies the ID via the reciprocal slot. This is a linear pass.
+- `edges.vertices` contains unique sorted pairs. For each tetrahedron sort
+  its four site indices first, then enumerate `01, 02, 03, 12, 13, 23`.
+  `edges.ids` has shape `(T, 6)`. Use the smaller site as an index
+  into a table with twelve slots per site. Each slot stores a larger
+  neighbor and its ID. A hash map handles extra neighbors and any site
+  beyond the table, which has at most `min(n, T)` rows to bound space
+  when many sites are hidden. Slots are filled in order and never evicted,
+  so finding an empty slot proves that the pair is new. All IDs follow
+  first appearance. These columns match the sorted-cell convention in DFND.
+- Both optional tables use int32 and **one-based first-appearance IDs**.
+  Site and cell indices are zero-based. First appearance depends on the
+  producer's row order. These IDs do not promise continuity across frames
+  or an existing Qhull serialization. Persist atom supports and remap IDs
+  when comparing runs.
+- The regular result has sorted int32 tuples in lexicographic order and
+  sorted int32 `hidden` indices. The latter are the complement of the
+  final sites, including previously inserted vertices later displaced.
+  The canonical sort packs four sorted site indices into an unsigned
+  64-bit key, smallest first in the most significant 16 bits. The first
+  differing index therefore determines the unsigned order. A compile-time
+  check keeps the site limit within 65,536. The mesh is released before
+  unpacking the keys into int32 output. Explicit weighted selections
+  keep their original orientation and never use this encoding.
+
+## Construction
+
+1. Validate input, normalize signed zero for duplicate detection and
+   choose a seed by distance, area and volume. Check its orientation.
+2. Surround it with four cells incident on a symbolic vertex at infinity.
+   Encode each link by `4 * cell + slot`. No finite bounding box enters
+   the output.
+3. Recursively partition input indices by coordinate medians. Insert
+   every 64th site, then fill gaps at strides 32, 16, 8, 4, 2 and 1.
+   The order improves spatial locality without renumbering sites.
+4. Walk from the last live finite cell. Flood through conflicting neighbors.
+   Exterior cells use hull visibility. On the supporting plane, compare
+   the finite neighbor's lifted plane at the query. A weighted insertion
+   can have an empty cavity. A single 32-bit mark per cell records
+   the most recent site tested and uses its high bit to flag a removed
+   cell. Each site enters the schedule once. Masking the high bit skips
+   duplicate visits even after removal. A live cell cannot link to a
+   previously freed slot, so a removed neighbor during this flood belongs
+   to the current cavity. Reused slots start with a fresh mark.
+5. Cone the boundary to the new site. Reuse dead cell slots and match
+   local edge pairs with a reusable 64 × 64 table. A per-site word
+   stores the cone generation in its upper 16 bits and the vertex rank
+   in its lower 16 bits. The generation increases once per cone including
+   initialization, independently of spatial site order. Older ranks
+   expire without clearing the array. The site limit bounds both fields,
+   including the vertex at infinity. More than 64 distinct boundary
+   vertices select the hash table for that entire cone.
+6. Check reciprocal links and ordinary site coverage. Compact live cells
+   into the [requested layout](profiles.md). Only the canonical regular
+   profile sorts site and row order. Explicit weighted selections can
+   retain orientation and adjacency.
+
+The [constructor](../src/mesh.rs) derives from the local OpenCASTp
+`devtools/tetrarex/mesh.rs` experiment dated 2026-12-15, SHA-256
+`20225c4d48795e46d0a4b5d5c759b4ef5c07a5529d5f68cbecc53c390b8ddf21`.
+That experiment used floating proposals followed by OpenCASTp certification.
+Here decisions use independent filtered predicates during insertion.
+Keep the original pilot for historical controls. This library is the
+development location for the standalone implementation.
+
+## Orientation checks on two workers
+
+The default constructor checks each finite cone immediately.
+The explicit `cpu_dual` schedule uses one writer for the same ordered
+insertions, walks, conflict tests and link updates. The other worker
+can check all new finite tetrahedra from the preceding block. Each
+entry is an immutable tuple of four site IDs. Cell reuse and later
+removal cannot invalidate these IDs. The shared input stays borrowed
+until completion. Even tetrahedra removed by a later insertion must pass.
+
+Each of the two buffers holds up to 8,192 tuples (128 KiB). Additional
+orientations in a block of 128 sites are checked inline. Work after a
+queued check is speculative. Each block joins both tasks and propagates
+the preceding verification error first. An insertion failure also
+drains checks already recorded in that block. Final verification precedes
+all result emission, including locator construction. Failed calls discard
+their private mesh. Exact zero or negative orientations still reject
+the request. No numerical tolerance or fallback rule changes.
+
+## Spatial construction
+
+The [spatial implementation](../src/spatial.rs) splits one mesh into
+two or four regions. It uses the existing walk, conflict predicates,
+orientation checks and cone builder. The four seed vertices belong to
+region zero. For more than 256 remaining sites, recursively halve their
+indices until there is one range per worker. For each cut, sample at
+most 1,024 equally spaced ranks in the current input order and project
+onto the 13 distinct directions through cube faces, edges and corners.
+For a sample of size `m`, compare the squared gap between ranks
+`floor(m/2) ± floor(m/20)` divided by the squared direction length.
+Choose the widest gap, breaking ties by direction order. Split the
+**full** range by its median projection, breaking ties by site ID.
+Projections affect scheduling only. All predicates use original data.
+
+Within each region, split along the longest bounding-box axis down to
+24 sites, then cycle through axes. With at most 256 non-seed sites,
+apply this ordering directly and divide the ranks among workers.
+Region `k` starts at `floor(k*n/workers)` for `n` non-seed sites.
+
+The shared prefix uses the ordinary sparse-to-dense levels up to the
+first level with at least 768 non-seed sites or half the sites, whichever
+comes first. Each remaining level approximately doubles the density.
+
+The first spatial level submits region zero first. At subsequent levels,
+estimate the work in each region from the previous level's planned sites
+minus its deferred sites. Hidden sites count as locally resolved. Swap
+the region with the highest count into the first dispatch position,
+breaking ties by lowest region ID. Rayon controls task placement. Restore
+the original order before propagating errors or replaying deferred sites.
+Only the order of independent jobs changes. The partition, site order
+within each job and merge order stay fixed. See the [measurements](dispatch_results.md).
+
+1. Region zero uses the destination mesh. While its peers copy the
+   prefix, classify each live slot once. A finite cell belongs to the
+   most frequent region among its vertices. Ties and exterior cells use
+   the last vertex, the newly inserted site, or the first vertex when
+   the last is infinity. Freeze ownership before any writes. Keep the
+   old free list aside until merge. Each worker starts with an empty
+   free list and private visit marks. It can reuse its own slots and
+   append private cells. Reuse the peers' buffers across levels.
+2. A walk can read the entire snapshot. A local flood must own every
+   removed cell and every tested neighbor, including the finite neighbor
+   consulted for a coplanar hull test. The flood reaches all neighbors of
+   each removed cell before any cone is constructed. This covers the
+   reciprocal link writes in surviving boundary cells. A foreign visit
+   stops the flood before it writes a cell. The worker clears the stack,
+   restores newly removed marks and truncates its free list. Other visit
+   marks expire with the site. A hidden site can finish with no writes.
+   For a deferred or hidden site inside a finite cell, keep that cell
+   as the starting point for the next local walk.
+3. After all workers finish, each live prefix slot is read from its
+   original owner. Private tails are concatenated in region order.
+   Only references to the same worker's appended cells need translation.
+   Adding four times the offset preserves the reciprocal face slot.
+   The combined size must fit the cell budget. Merge the free lists and
+   retain no local visit marks. This prevents a deferred site's original
+   visit from suppressing work during replay.
+4. Pick a live finite walk seed and insert deferred sites in region and
+   local order using the common mesh. They see all completed local changes.
+   Repeat from the merged mesh at the next level. A numerical error in a
+   worker or in this common pass rejects the request. Only ownership
+   conflicts trigger deferral.
+
+Static ownership keeps simultaneous writes disjoint. The insertion
+sequence can differ from serial construction. The [output conventions](profiles.md#spatial-construction-of-one-mesh)
+describe which identities survive this change. The construction uses
+more scratch space and trades aggregate CPU work for latency. See the
+[initial measurements](spatial_results.md) and [region comparison](region_results.md).
+
+## Predicate filters
+
+[Predicates](../src/predicates.rs) compare binary64 values as submitted.
+The constructor passes the input slices and four or five source indices.
+The floating filter reads the indexed inputs directly. If the filter is
+inconclusive, the cold path gathers the original values in that same
+order before integer conversion. Ordinary power tests accept an empty
+weight slice and use zero weights in recovery.
+
+For the error bounds, each magnitude is an absolute difference of
+validated inputs, at most 2¹⁰¹. Absolute value maps both zeros to +0.
+A pairwise comparison therefore returns the same bits as `f64::max`.
+The reduction groups independent maxima in pairs. Products, sums,
+acceptance thresholds and the exact predicates retain their previous
+definitions. See the [paired CPU measurements](predicate_results.md).
+
+Assume ordinary round-to-nearest operations without reassociation or
+fast-math. Let `u = 2⁻⁵³` and `ε = 2u`. Relative to vertex `a`, write
+`x=b-a, y=c-a, z=d-a, v=q-a` and `h(t)=t·t + w_a − w_t`, with weights
+omitted in ordinary mode. For a positively oriented cell the sign tested is
+
+```text
+det(x,y,z) h(v) − det(v,y,z) h(x)
+                − det(v,z,x) h(y) − det(v,x,y) h(z)
+```
+
+A negative value means conflict. For orientation the six absolute
+monomials sum to at most `6 ‖x‖∞ ‖y‖∞ ‖z‖∞`. For power let `m` be the
+largest absolute translated coordinate, `D` the largest absolute weight
+difference and `H=3m²+D`. The four triples contribute at most `24 m³ H`.
+Expanding the expression into rounded monomials gives at most 10 rounding
+factors per orientation term and 24 per power term, counting the input
+subtractions, products and accumulation. Bounding their perturbations
+by `γₖ = ku/(1−ku)` gives leading coefficients below `61u` and `577u`.
+Allowing for the rounding of the bounds themselves, the implemented
+thresholds are `64ε ‖x‖∞ ‖y‖∞ ‖z‖∞` and `512ε m³ H`. These thresholds
+choose arithmetic precision. They do not define geometric equality.
+
+Nonzero input magnitudes must lie between 2⁻¹⁰⁰ and 2¹⁰⁰. Within that
+range positions are multiples of 2⁻¹⁵². Degree-five expressions stay
+within the normal binary64 exponent range except for exact zeros.
+Uncertain signs are recomputed from original bit patterns with arbitrary
+precision integers, multiplying positions by 2¹⁵² and weights by 2³⁰⁴.
+The default declines a tested zero power sign. The optional
+[symbolic policy](ties.md) resolves that exact zero in ordinary geometry
+using ordered height cofactors. It preserves spatial coordinates and
+all nonzero signs. Independent review and a final all-site certificate remain
+part of the [qualification plan](plan.md).
+
+## Failures and limits
+
+The current limits are 4–40,000 sites, 600,000 cell slots including
+exterior cells, and 4,096 walk steps. Invalid shapes or magnitudes,
+nonfinite data, coincident positions, a failed seed, exact power ties
+and flat or inverted cavities can be rejected. The seed heuristic can
+decline a difficult full-rank cloud. Symbolic requests also cap their
+trace at 600,000 events. Python retains TypeError and ValueError for
+arguments, site count and degeneracy, and RuntimeError for construction
+limits and consistency. See [structured errors](ties.md#strict-diagnostics)
+and the Rust [error enum](../src/lib.rs).
+No partial arrays or silent fallback are returned. A consumer must keep
+its independent recovery path and record the actual provider.

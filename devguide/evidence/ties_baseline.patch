@@ -1,0 +1,807 @@
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -4,13 +4,10 @@
+ mod locator;
+ mod mesh;
+ mod request;
+-mod ties;
+ pub use locator::{Locations, Locator};
+-pub use request::{Execution, triangulate_symbolic};
+ pub use request::{
+     Outputs, Triangulation, triangulate, triangulate_dual, triangulate_pair, triangulate_spatial,
+ };
+-pub use ties::{MAX_TIE_EVENTS, TieEvent};
+ mod predicates;
+ #[cfg(feature = "python")]
+ mod python;
+@@ -19,67 +16,18 @@
+
+ pub type Point = [f64; 3];
+ pub const MAX_SITES: usize = 40_000;
+-pub const MAX_CELLS: usize = 600_000;
+-pub const MAX_WALK_STEPS: usize = 4096;
+-
+-pub const fn supports_site_count(count: usize) -> bool {
+-    count >= 4 && count <= MAX_SITES
+-}
+
+ #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+ pub enum Error {
+     Invalid(&'static str),
+-    Duplicate([u32; 2]),
+-    PowerTie([u32; 5]),
+-    Rank([u32; 4]),
+-    FlatCavity([u32; 4]),
+-    SiteLimit,
+     Degenerate(&'static str),
+     Limit(&'static str),
+     Inconsistent(&'static str),
+ }
+
+-impl Error {
+-    pub fn category(&self) -> &'static str {
+-        match self {
+-            Self::Invalid(_) => "invalid_input",
+-            Self::Duplicate(_) => "duplicate_input",
+-            Self::PowerTie(_) | Self::FlatCavity(_) | Self::Degenerate(_) => "degeneracy",
+-            Self::Rank(_) => "rank_failure",
+-            Self::SiteLimit | Self::Limit(_) => "capacity_limit",
+-            Self::Inconsistent(_) => "internal_inconsistency",
+-        }
+-    }
+-
+-    pub fn code(&self) -> &'static str {
+-        match self {
+-            Self::Duplicate(_) => "duplicate_position",
+-            Self::PowerTie(_) => "exact_power_tie",
+-            Self::Rank(_) => "no_spatial_seed",
+-            Self::FlatCavity(_) => "invalid_cavity_orientation",
+-            Self::SiteLimit => "site_limit",
+-            _ => self.category(),
+-        }
+-    }
+-
+-    pub fn site_indices(&self) -> &[u32] {
+-        match self {
+-            Self::Duplicate(ids) => ids,
+-            Self::PowerTie(ids) => ids,
+-            Self::Rank(ids) | Self::FlatCavity(ids) => ids,
+-            _ => &[],
+-        }
+-    }
+-}
+-
+ impl std::fmt::Display for Error {
+     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+         match self {
+-            Self::Duplicate(_) => f.write_str("duplicate position"),
+-            Self::PowerTie(_) => f.write_str("exact power tie"),
+-            Self::Rank(_) => f.write_str("no spatial seed"),
+-            Self::FlatCavity(_) => f.write_str("flat or inverted cavity"),
+-            Self::SiteLimit => f.write_str("expected 4 to 40000 sites"),
+             Self::Invalid(msg)
+             | Self::Degenerate(msg)
+             | Self::Limit(msg)
+@@ -143,20 +91,14 @@
+ }
+
+ fn validate(points: &[Point], weights: &[f64]) -> Result<()> {
+-    if points.len() > MAX_SITES {
+-        return Err(Error::SiteLimit);
+-    }
+-    if points.len() < 4 {
++    if !(4..=MAX_SITES).contains(&points.len()) {
+         return Err(Error::Invalid("expected 4 to 40000 sites"));
+     }
+     validate_values(points.iter().flatten().chain(weights))?;
+     let mut seen = HashSet::with_capacity(points.len());
+-    for (i, point) in points.iter().enumerate() {
++    for point in points {
+         if !seen.insert(point.map(|v| if v == 0.0 { 0 } else { v.to_bits() })) {
+-            // Keep the successful path's compact set. Retrieve the
+-            // first matching input index only on an actual duplicate.
+-            let first = points[..i].iter().position(|p| p == point).unwrap();
+-            return Err(Error::Duplicate([first as u32, i as u32]));
++            return Err(Error::Invalid("duplicate position"));
+         }
+     }
+     Ok(())
+@@ -241,7 +183,7 @@
+         assert!(matches!(regular(&CENTERS, &[]), Err(Error::Invalid(_))));
+         assert!(matches!(
+             delaunay(&[[0.; 3]; 4], Tables::default()),
+-            Err(Error::Duplicate([0, 1]))
++            Err(Error::Invalid(_))
+         ));
+         assert!(matches!(
+             regular(&CENTERS, &[f64::NAN; 5]),
+--- a/src/locator.rs
++++ b/src/locator.rs
+@@ -54,7 +54,7 @@
+     fn find(&self, q: Point) -> Hit {
+         // Identical initial cell and face order across calls and thread counts.
+         let mut row = 0;
+-        for _ in 0..self.cells.len().min(crate::MAX_WALK_STEPS) {
++        for _ in 0..self.cells.len().min(4096) {
+             match self.classify(row, q) {
+                 Ok(w) => return (self.cells[row], w),
+                 Err(k) => {
+--- a/src/mesh.rs
++++ b/src/mesh.rs
+@@ -11,7 +11,7 @@
+
+ type Face = [u32; 3];
+ const FAR: u32 = u32::MAX;
+-const LIMIT: usize = crate::MAX_CELLS;
++const LIMIT: usize = 600_000;
+ const BLOCK: usize = 128;
+ const CHECKS: usize = 8192;
+
+@@ -34,7 +34,6 @@
+ struct Sites<'a, const WEIGHTED: bool> {
+     p: &'a [Point],
+     w: &'a [f64],
+-    ties: Option<&'a crate::ties::TieLog<'a>>,
+ }
+
+ impl<const WEIGHTED: bool> Sites<'_, WEIGHTED> {
+@@ -49,13 +48,7 @@
+         match power::<WEIGHTED>(self.p, self.w, [a, b, c, d, q]) {
+             Ordering::Less => Ok(true),
+             Ordering::Greater => Ok(false),
+-            Ordering::Equal => {
+-                let ids = [a, b, c, d, q];
+-                match self.ties {
+-                    Some(log) if !WEIGHTED => log.resolve(self.p, ids),
+-                    _ => Err(PowerTie(ids)),
+-                }
+-            }
++            Ordering::Equal => Err(Degenerate("exact power tie")),
+         }
+     }
+     #[inline]
+@@ -63,7 +56,7 @@
+         if self.side([a, b, c], q) == Ordering::Greater {
+             Ok(())
+         } else {
+-            Err(FlatCavity([a, b, c, q]))
++            Err(Degenerate("flat or inverted cavity"))
+         }
+     }
+
+@@ -87,7 +80,7 @@
+         match volume {
+             Ordering::Greater => Ok([0, b, c, d]),
+             Ordering::Less => Ok([0, c, b, d]),
+-            Ordering::Equal => Err(Rank([0, b, c, d])),
++            Ordering::Equal => Err(Degenerate("no spatial seed")),
+         }
+     }
+ }
+@@ -280,7 +273,7 @@
+     fn locate<const W: bool>(&self, s: &Sites<W>, q: u32) -> Result<u32> {
+         let mut id = self.start;
+         let mut entry = 4;
+-        for _ in 0..self.cells.len().min(crate::MAX_WALK_STEPS) {
++        for _ in 0..self.cells.len().min(4096) {
+             let cell = self.cells[id as usize];
+             if cell.sites.contains(&FAR) {
+                 return Ok(id);
+@@ -378,12 +371,10 @@
+     points: &[Point],
+     weights: &[f64],
+     parallel: bool,
+-    ties: Option<&crate::ties::TieLog<'_>>,
+ ) -> Result<Mesh> {
+     let s = Sites::<W> {
+         p: points,
+         w: weights,
+-        ties,
+     };
+     let seed = s.seed()?;
+     let capacity = 7 * points.len();
+@@ -716,11 +707,7 @@
+         p.extend((0..=BLOCK).map(|i| [1. + i as f64 / 256., 1., 1.]));
+         let mut w = vec![-100.; p.len()];
+         w[..4].fill(0.);
+-        let sites = Sites::<true> {
+-            p: &p,
+-            w: &w,
+-            ties: None,
+-        };
++        let sites = Sites::<true> { p: &p, w: &w };
+         let schedule: Vec<_> = (4..p.len() as u32).collect();
+         // All added sites are hidden. Inject a flat tetrahedron into the
+         // first buffer and require the same rejection at both barriers.
+@@ -729,27 +716,23 @@
+             .build()
+             .unwrap();
+         for len in [1, BLOCK, BLOCK + 1] {
+-            let mut mesh = build::<true, false, false>(&p[..4], &w[..4], false, None).unwrap();
++            let mut mesh = build::<true, false, false>(&p[..4], &w[..4], false).unwrap();
+             mesh.checks.push([0, 1, 2, 0]);
+             let result = pool.install(|| mesh.insert_blocks(&sites, &schedule[..len]));
+-            assert_eq!(result, Err(FlatCavity([0, 1, 2, 0])));
++            assert_eq!(result, Err(Degenerate("flat or inverted cavity")));
+         }
+     }
+
+     #[test]
+     fn full_orientation_buffer_checks_overflow_inline() {
+         let points = [[0.; 3], [1., 0., 0.], [0., 1., 0.], [0., 0., 1.]];
+-        let mut mesh = build::<false, false, false>(&points, &[], false, None).unwrap();
+-        let sites = Sites::<false> {
+-            p: &points,
+-            w: &[],
+-            ties: None,
+-        };
++        let mut mesh = build::<false, false, false>(&points, &[], false).unwrap();
++        let sites = Sites::<false> { p: &points, w: &[] };
+         mesh.checks.resize(CHECKS, [0, 1, 2, 3]);
+         mesh.boundary.push(([0, 2, 1], 0));
+         assert_eq!(
+             mesh.cone::<false, true>(&sites, 3),
+-            Err(FlatCavity([0, 2, 1, 3]))
++            Err(Degenerate("flat or inverted cavity"))
+         );
+         assert_eq!(mesh.checks.len(), CHECKS);
+     }
+@@ -792,7 +775,7 @@
+         ];
+         // The last insertion in the spatial schedule displaces two sites.
+         let weights = [0., 0., 0., 0., 0., 1000., 0.];
+-        let mesh = build::<true, false, false>(&points, &weights, false, None).unwrap();
++        let mesh = build::<true, false, false>(&points, &weights, false).unwrap();
+         assert!(!mesh.free.is_empty());
+         assert_eq!(mesh.marks.len(), mesh.cells.len());
+         for (i, tet) in mesh.cells.iter().enumerate() {
+--- a/src/python.rs
++++ b/src/python.rs
+@@ -11,50 +11,29 @@
+ use pyo3::exceptions::{PyRuntimeError, PyValueError};
+ use pyo3::prelude::*;
+
+-pyo3::create_exception!(_native, GeometryError, PyValueError);
+-pyo3::create_exception!(_native, EngineError, PyRuntimeError);
+-
+ fn err(e: Error) -> PyErr {
+-    let error = match e {
+-        Error::Limit(_) | Error::Inconsistent(_) => EngineError::new_err(e.to_string()),
+-        _ => GeometryError::new_err(e.to_string()),
+-    };
+-    let attrs = Python::attach(|py| -> PyResult<()> {
+-        let value = error.value(py);
+-        value.setattr("category", e.category())?;
+-        value.setattr("code", e.code())?;
+-        value.setattr(
+-            "site_indices",
+-            pyo3::types::PyTuple::new(py, e.site_indices().iter().copied())?,
+-        )?;
+-        if let Error::PowerTie([a, b, c, d, q]) = e {
+-            value.setattr("generating_sites", (a, b, c, d))?;
+-            value.setattr("tested_site", q)?;
+-        }
+-        Ok(())
+-    });
+-    attrs.err().unwrap_or(error)
++    match e {
++        Error::Invalid(_) | Error::Degenerate(_) => PyValueError::new_err(e.to_string()),
++        _ => PyRuntimeError::new_err(e.to_string()),
++    }
+ }
+
+ fn point_slice<'a>(points: &'a PyReadonlyArray2<'_, f64>, sites: bool) -> PyResult<&'a [Point]> {
+     let shape = points.shape();
+-    if sites && shape[0] > MAX_SITES {
+-        return Err(err(Error::SiteLimit));
+-    }
+-    if sites && shape[0] < 4 {
+-        return Err(err(Error::Invalid("expected 4 to 40000 sites")));
++    if sites && !(4..=MAX_SITES).contains(&shape[0]) {
++        return Err(PyValueError::new_err("expected 4 to 40000 sites"));
+     }
+     if shape[1] != 3 || !points.is_c_contiguous() {
+-        return Err(err(Error::Invalid(
++        return Err(PyValueError::new_err(
+             "expected C-contiguous points of shape (n, 3)",
+-        )));
++        ));
+     }
+     Ok(points.as_slice()?.as_chunks::<3>().0)
+ }
+
+ fn weight_slice<'a>(weights: &'a PyReadonlyArray1<'_, f64>) -> PyResult<&'a [f64]> {
+     if !weights.is_c_contiguous() {
+-        return Err(err(Error::Invalid("expected contiguous weights")));
++        return Err(PyValueError::new_err("expected contiguous weights"));
+     }
+     Ok(weights.as_slice()?)
+ }
+@@ -113,9 +92,9 @@
+ ) -> PyResult<RegularArrays<'py>> {
+     let points = point_slice(&points_angstrom, true)?.to_vec();
+     if weights_angstrom2.shape()[0] != points.len() {
+-        return Err(err(Error::Invalid(
++        return Err(PyValueError::new_err(
+             "expected one contiguous weight per site",
+-        )));
++        ));
+     }
+     let weights = weight_slice(&weights_angstrom2)?.to_vec();
+     let mesh = py.detach(move || regular(&points, &weights)).map_err(err)?;
+@@ -175,12 +154,12 @@
+     let out = Outputs::from_mask(mask).map_err(err)?;
+     let result = if spatial {
+         if dual {
+-            return Err(err(Error::Invalid("choose one CPU schedule")));
++            return Err(PyValueError::new_err("choose one CPU schedule"));
+         }
+         triangulate_spatial(points, weights, out, threads)
+     } else if dual {
+         if threads != 2 {
+-            return Err(err(Error::Invalid("cpu_dual requires threads=2")));
++            return Err(PyValueError::new_err("cpu_dual requires threads=2"));
+         }
+         triangulate_dual(points, weights, out)
+     } else {
+@@ -188,36 +167,6 @@
+     }
+     .map_err(err)?;
+     arrays(py, result)
+-}
+-
+-#[pyfunction(signature=(points,mask,threads,execution,keys=None))]
+-fn symbolic<'py>(
+-    py: Python<'py>,
+-    points: PyReadonlyArray2<'py, f64>,
+-    mask: u16,
+-    threads: usize,
+-    execution: &str,
+-    keys: Option<PyReadonlyArray1<'py, u64>>,
+-) -> PyResult<(Selected<'py>, Matrix<'py>)> {
+-    use crate::Execution;
+-    let points = point_slice(&points, true)?;
+-    let out = Outputs::from_mask(mask).map_err(err)?;
+-    let mode = match execution {
+-        "cpu" => Execution::Cpu(threads),
+-        "cpu_dual" if threads == 2 => Execution::Dual,
+-        "cpu_dual" => return Err(err(Error::Invalid("cpu_dual requires threads=2"))),
+-        "cpu_spatial" => Execution::Spatial(threads),
+-        _ => return Err(err(Error::Invalid("unknown execution mode"))),
+-    };
+-    let keys = keys
+-        .as_ref()
+-        .map(|k| {
+-            k.as_slice()
+-                .map_err(|_| err(Error::Invalid("expected contiguous site keys")))
+-        })
+-        .transpose()?;
+-    let (result, events) = crate::triangulate_symbolic(points, keys, out, mode).map_err(err)?;
+-    Ok((arrays(py, result)?, matrix(py, events)?))
+ }
+
+ #[pyfunction(name="triangulate_pair", signature=(first, second, weights, mask))]
+@@ -267,14 +216,6 @@
+
+ #[pymodule]
+ fn _native(m: &Bound<'_, PyModule>) -> PyResult<()> {
+-    m.add("GeometryError", m.py().get_type::<GeometryError>())?;
+-    m.add("EngineError", m.py().get_type::<EngineError>())?;
+-    m.add("VERSION", env!("CARGO_PKG_VERSION"))?;
+-    m.add("MAX_SITES", MAX_SITES)?;
+-    m.add("MAX_CELLS", crate::MAX_CELLS)?;
+-    m.add("MAX_WALK_STEPS", crate::MAX_WALK_STEPS)?;
+-    m.add("MAX_TIE_EVENTS", crate::MAX_TIE_EVENTS)?;
+-    m.add_function(wrap_pyfunction!(symbolic, m)?)?;
+     m.add_class::<PyLocator>()?;
+     m.add_function(wrap_pyfunction!(selected, m)?)?;
+     m.add_function(wrap_pyfunction!(selected_pair, m)?)?;
+--- a/src/request.rs
++++ b/src/request.rs
+@@ -107,7 +107,7 @@
+     outputs: Outputs,
+     threads: usize,
+ ) -> Result<Triangulation> {
+-    execute::<false, false>(points, weights, outputs, threads, None)
++    execute::<false, false>(points, weights, outputs, threads)
+ }
+
+ /// A dedicated two-worker constructor for one mesh. The ordered
+@@ -118,7 +118,7 @@
+     weights: Option<&[f64]>,
+     outputs: Outputs,
+ ) -> Result<Triangulation> {
+-    execute::<true, false>(points, weights, outputs, 2, None)
++    execute::<true, false>(points, weights, outputs, 2)
+ }
+
+ /// Experimental: insert independent spatial regions concurrently on
+@@ -130,40 +130,10 @@
+     outputs: Outputs,
+     threads: usize,
+ ) -> Result<Triangulation> {
+-    execute::<false, true>(points, weights, outputs, threads, None)
+-}
+-
+-/// CPU policy for a single ordinary mesh with symbolic tie resolution.
+-#[derive(Clone, Copy, Debug)]
+-pub enum Execution {
+-    Cpu(usize),
+-    Dual,
+-    Spatial(usize),
+-}
+-
+-/// Resolve exact ordinary ties by lexicographic coordinates or stable
+-/// unique keys. The sorted events include intermediate predicate tests.
+-pub fn triangulate_symbolic(
+-    points: &[Point],
+-    keys: Option<&[u64]>,
+-    outputs: Outputs,
+-    execution: Execution,
+-) -> Result<(Triangulation, Vec<crate::TieEvent>)> {
+-    let log = crate::ties::TieLog {
+-        keys,
+-        ..Default::default()
+-    };
+-    let result = match execution {
+-        Execution::Cpu(n) => execute::<false, false>(points, None, outputs, n, Some(&log)),
+-        Execution::Dual => execute::<true, false>(points, None, outputs, 2, Some(&log)),
+-        Execution::Spatial(n) => execute::<false, true>(points, None, outputs, n, Some(&log)),
+-    }?;
+-    let mut events = log
+-        .events
+-        .into_inner()
+-        .map_err(|_| Error::Inconsistent("tie log lock"))?;
+-    events.sort_unstable();
+-    Ok((result, events))
++    if !matches!(threads, 2 | 4) {
++        return Err(Error::Invalid("cpu_spatial requires threads=2 or 4"));
++    }
++    execute::<false, true>(points, weights, outputs, threads)
+ }
+
+ fn execute<const BATCH: bool, const SPATIAL: bool>(
+@@ -171,11 +141,7 @@
+     weights: Option<&[f64]>,
+     outputs: Outputs,
+     threads: usize,
+-    ties: Option<&crate::ties::TieLog<'_>>,
+-) -> Result<Triangulation> {
+-    if SPATIAL && !matches!(threads, 2 | 4) {
+-        return Err(Error::Invalid("cpu_spatial requires threads=2 or 4"));
+-    }
++) -> Result<Triangulation> {
+     if outputs.has(Outputs::CANONICAL) && (outputs != Outputs::REGULAR || weights.is_none()) {
+         return Err(Error::Invalid(
+             "regular requires weights and a canonical layout without adjacency",
+@@ -186,16 +152,10 @@
+     }
+     check_threads(threads)?;
+     validate(points, weights.unwrap_or_default())?;
+-    if let Some(keys) = ties.and_then(|log| log.keys) {
+-        let mut seen = std::collections::HashSet::with_capacity(points.len());
+-        if keys.len() != points.len() || !keys.iter().all(|k| seen.insert(*k)) {
+-            return Err(Error::Invalid("expected one unique key per site"));
+-        }
+-    }
+     let run = || {
+         let mesh = match weights {
+-            None => mesh::build::<false, BATCH, SPATIAL>(points, &[], threads > 1, ties)?,
+-            Some(w) => mesh::build::<true, BATCH, SPATIAL>(points, w, threads > 1, None)?,
++            None => mesh::build::<false, BATCH, SPATIAL>(points, &[], threads > 1)?,
++            Some(w) => mesh::build::<true, BATCH, SPATIAL>(points, w, threads > 1)?,
+         };
+         mesh.emit(points, weights.is_some(), outputs, threads)
+     };
+@@ -233,9 +193,9 @@
+         assert_eq!(pair[1].simplices.as_ref().unwrap().len(), 1);
+         let duplicate = [[0.; 3]; 4];
+         let invalid = triangulate_pair([&duplicate, &POINTS[..3]], None, Outputs::MINIMAL);
+-        assert!(matches!(invalid, Err(Error::Duplicate([0, 1]))));
++        assert!(matches!(invalid, Err(Error::Invalid("duplicate position"))));
+         let invalid = triangulate_pair([&POINTS, &duplicate], None, Outputs::MINIMAL);
+-        assert!(matches!(invalid, Err(Error::Duplicate([0, 1]))));
++        assert!(matches!(invalid, Err(Error::Invalid("duplicate position"))));
+     }
+
+     #[test]
+--- a/src/spatial.rs
++++ b/src/spatial.rs
+@@ -340,16 +340,12 @@
+         // must return its own deferred sites, even if it goes first.
+         let plans = [vec![4], vec![], vec![6], vec![5]];
+         let owners = [1, 1, 1, 1, 0, 3, 2];
+-        let sites = Sites::<false> {
+-            p: &p,
+-            w: &[],
+-            ties: None,
+-        };
++        let sites = Sites::<false> { p: &p, w: &[] };
+         let pool = rayon::ThreadPoolBuilder::new()
+             .num_threads(1)
+             .build()
+             .unwrap();
+-        let mut base = build::<false, false, false>(&p[..4], &[], false, None).unwrap();
++        let mut base = build::<false, false, false>(&p[..4], &[], false).unwrap();
+         let mut peers: Vec<_> = (1..4).map(|_| Mesh::empty(p.len(), 0)).collect();
+         for lead in 0..4 {
+             let deferred = pool
+@@ -419,13 +415,9 @@
+             [0., 0., 6.],
+             [1., 1., 1.],
+         ];
+-        let mut base = build::<false, false, false>(&p[..4], &[], false, None).unwrap();
++        let mut base = build::<false, false, false>(&p[..4], &[], false).unwrap();
+         base.local = super::super::LocalEdges::new(p.len());
+-        let sites = Sites::<false> {
+-            p: &p,
+-            w: &[],
+-            ties: None,
+-        };
++        let sites = Sites::<false> { p: &p, w: &[] };
+         // Own the finite seed, but none of its exterior neighbors.
+         let before = base.cells.clone();
+         let assignment = [0, 1, 1, 1, 1];
+@@ -455,18 +447,13 @@
+             [2., 1., 1.],
+         ];
+         let weights = [0., 0., 0., 0., 0., -100.];
+-        let sites = Sites::<true> {
+-            p: &p,
+-            w: &weights,
+-            ties: None,
+-        };
++        let sites = Sites::<true> { p: &p, w: &weights };
+         let pool = rayon::ThreadPoolBuilder::new()
+             .num_threads(1)
+             .build()
+             .unwrap();
+         for region in [0, 1] {
+-            let mut base =
+-                build::<true, false, false>(&p[..4], &weights[..4], false, None).unwrap();
++            let mut base = build::<true, false, false>(&p[..4], &weights[..4], false).unwrap();
+             // Use the same capacity as a mesh seeded from all input sites.
+             base.local = super::super::LocalEdges::new(p.len());
+             let mut peers = [Mesh::empty(p.len(), 0)];
+@@ -501,7 +488,7 @@
+             .build()
+             .unwrap();
+         let m = pool
+-            .install(|| build::<true, false, true>(&points, &weights, true, None))
++            .install(|| build::<true, false, true>(&points, &weights, true))
+             .unwrap();
+         let mut dead = vec![false; m.cells.len()];
+         for &i in &m.free {
+--- a/src/ties.rs
++++ /dev/null
+@@ -1,56 +0,0 @@
+-//! Symbolic lifting for exact ordinary power ties only.
+-use crate::{Error, Point, Result, predicates::orient};
+-use std::cmp::Ordering;
+-use std::sync::Mutex;
+-
+-pub const MAX_TIE_EVENTS: usize = 600_000;
+-
+-/// Four oriented defining sites, the query, and the resolved power sign.
+-pub type TieEvent = [i32; 6];
+-
+-#[derive(Default)]
+-pub(crate) struct TieLog<'a> {
+-    pub keys: Option<&'a [u64]>,
+-    pub events: Mutex<Vec<TieEvent>>,
+-}
+-
+-impl TieLog<'_> {
+-    // Add a formal positive infinitesimal to each lifted height, in
+-    // decreasing priority. In det[1 x y z h] the coefficient of h_i
+-    // is (-1)^i times the orientation after deleting row i (zero-based).
+-    // At least the query cofactor is nonzero for a valid finite cell.
+-    #[cold]
+-    pub fn resolve(&self, points: &[Point], ids: [u32; 5]) -> Result<bool> {
+-        let mut order = [0, 1, 2, 3, 4];
+-        order.sort_unstable_by(|&i, &j| {
+-            let (a, b) = (ids[i] as usize, ids[j] as usize);
+-            match self.keys {
+-                Some(k) => k[a].cmp(&k[b]),
+-                // Inputs are finite and unique. Compare signed zeros as equal.
+-                None => points[a].partial_cmp(&points[b]).unwrap(),
+-            }
+-        });
+-        for skip in order {
+-            let minor = std::array::from_fn(|i| ids[i + usize::from(i >= skip)]);
+-            let mut sign = orient(points, minor);
+-            if sign == Ordering::Equal {
+-                continue;
+-            }
+-            if skip % 2 != 0 {
+-                sign = sign.reverse();
+-            }
+-            let conflict = sign == Ordering::Less;
+-            let [a, b, c, d, q] = ids.map(|i| i as i32);
+-            let mut events = self
+-                .events
+-                .lock()
+-                .map_err(|_| Error::Inconsistent("tie log lock"))?;
+-            if events.len() >= MAX_TIE_EVENTS {
+-                return Err(Error::Limit("tie event budget"));
+-            }
+-            events.push([a, b, c, d, q, if conflict { -1 } else { 1 }]);
+-            return Ok(conflict);
+-        }
+-        Err(Error::PowerTie(ids))
+-    }
+-}
+--- a/python/tetrarex/__init__.py
++++ b/python/tetrarex/__init__.py
+@@ -1,56 +1,11 @@
+ """TetraRex numerical kernels for prepared, contiguous float64 arrays."""
+
+ from collections.abc import Iterable
+-from functools import cache
+-from operator import index
+ from typing import NamedTuple
+
+-from numpy import empty, int32, ndarray
++from numpy import ndarray
+
+ from . import _native
+-from ._native import EngineError as EngineError
+-from ._native import GeometryError as GeometryError
+-
+-__version__ = _native.VERSION.replace("-dev.", ".dev")
+-
+-
+-class Limits(NamedTuple):
+-    max_sites: int
+-    max_cells: int
+-    max_walk_steps: int
+-    max_tie_events: int
+-
+-
+-class ProviderInfo(NamedTuple):
+-    provider: str
+-    version: str
+-    native_sha256: str
+-    limits: Limits
+-
+-
+-@cache
+-def provider_info() -> ProviderInfo:
+-    """Identify the installed native file. Keep it fixed while in use."""
+-    from hashlib import file_digest
+-
+-    with open(_native.__file__, "rb") as binary:
+-        digest = file_digest(binary, "sha256").hexdigest()
+-    return ProviderInfo(
+-        "tetrarex",
+-        __version__,
+-        digest,
+-        Limits(
+-            _native.MAX_SITES,
+-            _native.MAX_CELLS,
+-            _native.MAX_WALK_STEPS,
+-            _native.MAX_TIE_EVENTS,
+-        ),
+-    )
+-
+-
+-def supports_site_count(count: int) -> bool:
+-    """Check the input row budget only, without allocating a mesh."""
+-    return 4 <= index(count) <= _native.MAX_SITES
+
+
+ class Faces(NamedTuple):
+@@ -172,17 +127,6 @@
+     return mask
+
+
+-def _check_policy(execution, threads):
+-    if execution not in ("cpu", "cpu_dual", "cpu_spatial"):
+-        if execution in ("gpu", "hybrid"):
+-            raise NotImplementedError(
+-                f"{execution} execution is unavailable in this build"
+-            )
+-        raise ValueError(f"unknown execution mode {execution!r}")
+-    if isinstance(threads, bool) or not isinstance(threads, int) or threads < 1:
+-        raise ValueError("threads must be a positive integer")
+-
+-
+ def triangulate(
+     points: ndarray,
+     *,
+@@ -213,7 +157,14 @@
+     change oriented row order, local IDs and ambiguous cases. Unavailable
+     execution modes fail explicitly.
+     """
+-    _check_policy(execution, threads)
++    if execution not in ("cpu", "cpu_dual", "cpu_spatial"):
++        if execution in ("gpu", "hybrid"):
++            raise NotImplementedError(
++                f"{execution} execution is unavailable in this build"
++            )
++        raise ValueError(f"unknown execution mode {execution!r}")
++    if isinstance(threads, bool) or not isinstance(threads, int) or threads < 1:
++        raise ValueError("threads must be a positive integer")
+     mask = _selection(profile, outputs, weights is not None)
+     return _result(
+         _native.triangulate(
+@@ -225,79 +176,6 @@
+             execution == "cpu_spatial",
+         )
+     )
+-
+-
+-class MeshReport(NamedTuple):
+-    """Execution budget and sorted predicate events, including repeated tests."""
+-
+-    provider: ProviderInfo
+-    execution: str
+-    threads: int
+-    weighted: bool
+-    tie_policy: str
+-    tie_key: str | None
+-    events: ndarray
+-
+-
+-class ReportedTriangulation(NamedTuple):
+-    mesh: Triangulation
+-    report: MeshReport
+-
+-
+-def triangulate_with_report(
+-    points: ndarray,
+-    *,
+-    weights: ndarray | None = None,
+-    profile: str | None = None,
+-    outputs: Iterable[str] | None = None,
+-    execution: str = "cpu",
+-    threads: int = 1,
+-    tie_policy: str = "strict",
+-    site_keys: ndarray | None = None,
+-) -> ReportedTriangulation:
+-    """As triangulate, with build information and explicit handling of exact ties.
+-
+-    Strict mode raises GeometryError on an exact power tie. For ordinary
+-    Delaunay only, "symbolic" resolves it in increasing XYZ order or by
+-    unique caller keys (contiguous uint64, one per site). Keep keys aligned
+-    with the input rows and stable throughout this call. No point is moved.
+-    Each int32 event contains four generating row indices, the tested row
+-    and the resolved sign (-1 for conflict, +1 otherwise). The trace depends
+-    on insertion order. An empty trace does not certify general position.
+-    """
+-    key = None
+-    if tie_policy == "strict":
+-        if site_keys is not None:
+-            raise ValueError("site_keys require tie_policy='symbolic'")
+-        mesh = triangulate(
+-            points,
+-            weights=weights,
+-            profile=profile,
+-            outputs=outputs,
+-            execution=execution,
+-            threads=threads,
+-        )
+-        events = empty((0, 6), dtype=int32)
+-    elif tie_policy == "symbolic":
+-        if weights is not None:
+-            raise ValueError("symbolic ties require ordinary unweighted sites")
+-        _check_policy(execution, threads)
+-        mask = _selection(profile, outputs, False)
+-        arrays, events = _native.symbolic(points, mask, threads, execution, site_keys)
+-        mesh = _result(arrays)
+-        key = "coordinates" if site_keys is None else "site_keys"
+-    else:
+-        raise ValueError(f"unknown tie policy {tie_policy!r}")
+-    report = MeshReport(
+-        provider_info(),
+-        execution,
+-        threads,
+-        weights is not None,
+-        tie_policy,
+-        key,
+-        events,
+-    )
+-    return ReportedTriangulation(mesh, report)
+
+
+ def triangulate_pair(
