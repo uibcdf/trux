@@ -27,6 +27,7 @@ with their consumers.
 
 | Where to start | What it covers |
 | --- | --- |
+| [Directed links](links_results.md) | Cavity assembly, full CPU timings and the boundary ordering experiment |
 | [Exact ties and diagnostics](ties.md) | Strict witnesses, symbolic subdivision, independent checks and repeated-frame probe |
 | [Output profiles](profiles.md) | Fast array inputs, selectable outputs, reuse, thread budget and storage ownership |
 | [Spatial construction](spatial_results.md) | Parallel cavity insertion, comparison with previous schedules and memory costs |

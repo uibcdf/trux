@@ -1,0 +1,114 @@
+--- a/src/spatial.rs
++++ b/src/spatial.rs
+@@ -46,31 +46,31 @@
+ }
+
+ impl Cut {
+-    fn distance_squared(self, p: Point) -> f64 {
++    fn distance(self, p: Point) -> f64 {
+         let gap = dot(self.dir, p) - self.mid;
+         gap * gap / self.norm2
+     }
+ }
+
+-// Promote the site closest to a partition plane into the earlier
+-// density level. Each pass compares the winners of the previous one.
+-// Keep the movement local (at most 32 consecutive ranks) so walks
+-// between successive sites can still use the spatial ordering.
+ fn promote(ids: &mut [u32], p: &[Point], start: usize, cut: Cut, parent: Option<Cut>) {
++    let step: usize = std::env::var("PROMOTE").unwrap().parse().unwrap();
++    if step == 0 {
++        return;
++    }
+     let dist = |i: u32| {
+         let point = p[i as usize];
+-        let d = cut.distance_squared(point);
+-        parent.map_or(d, |root| d.min(root.distance_squared(point)))
++        let d = cut.distance(point);
++        parent.map_or(d, |root| d.min(root.distance(point)))
+     };
+-    // Paired slots are in global schedule coordinates. A partial
+-    // block only competes where both members belong to this region.
+-    for offset in [1, 2, 4, 8, 16] {
++    let mut offset = 1;
++    while offset <= step {
+         let first = start.next_multiple_of(2 * offset) - start;
+         for i in (first..ids.len().saturating_sub(offset)).step_by(2 * offset) {
+             if dist(ids[i + offset]) < dist(ids[i]) {
+                 ids.swap(i, i + offset);
+             }
+         }
++        offset *= 2;
+     }
+ }
+
+@@ -97,8 +97,6 @@
+             .total_cmp(&dot(normal, p[b as usize]))
+             .then(a.cmp(&b))
+     });
+-    // The actual median projection is known after partitioning.
+-    // Use it only for ordering. Coordinates and region membership stay fixed.
+     let cut = Cut {
+         dir: normal,
+         mid: dot(normal, p[ids[mid] as usize]),
+@@ -222,6 +220,14 @@
+                 plans[owners[q as usize] as usize].push(q);
+             }
+             let deferred = self.round(sites, &plans, &owners, &mut peers, lead)?;
++            eprintln!(
++                r#"{{"sites": {}, "weighted": {}, "threads": {}, "plans": {:?}, "deferred": {:?}}}"#,
++                sites.p.len(),
++                W,
++                workers,
++                plans.iter().map(Vec::len).collect::<Vec<_>>(),
++                deferred.iter().map(Vec::len).collect::<Vec<_>>()
++            );
+             lead = busiest(&plans, &deferred);
+             for q in deferred.into_iter().flatten() {
+                 self.insert::<W, false>(sites, q)?;
+@@ -375,45 +381,6 @@
+     use crate::mesh::build;
+
+     #[test]
+-    fn promotion_respects_global_slots_and_both_cuts() {
+-        let x = Cut {
+-            dir: [1., 0., 0.],
+-            mid: 0.,
+-            norm2: 1.,
+-        };
+-        let y = Cut {
+-            dir: [0., 1., 0.],
+-            mid: 0.,
+-            norm2: 1.,
+-        };
+-        let p: Vec<_> = (0..72)
+-            .map(|i| [72. - i as f64, if i == 17 { 0. } else { 80. }, 0.])
+-            .collect();
+-        for start in 0..32 {
+-            for n in 0..=p.len() - start {
+-                let mut ids: Vec<u32> = (start as u32..(start + n) as u32).collect();
+-                promote(&mut ids, &p, start, x, Some(y));
+-                for (i, &id) in ids.iter().enumerate() {
+-                    assert_eq!(id as usize / 32, (i + start) / 32);
+-                }
+-                let mut block = start.next_multiple_of(32);
+-                while block < start + n {
+-                    let end = (block + 32).min(start + n);
+-                    let winner = if (block..end).contains(&17) {
+-                        17
+-                    } else {
+-                        end - 1
+-                    };
+-                    assert_eq!(ids[block - start] as usize, winner);
+-                    block += 32;
+-                }
+-                ids.sort_unstable();
+-                assert!(ids.iter().copied().eq(start as u32..(start + n) as u32));
+-            }
+-        }
+-    }
+-
+-    #[test]
+     fn next_lead_uses_local_completions_with_stable_ties() {
+         let plans = [vec![0, 1, 2], vec![3, 4], vec![5, 6], vec![7, 8]];
+         let mut retry = [vec![0, 2], vec![], vec![], vec![7]];

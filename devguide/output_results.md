@@ -88,6 +88,7 @@ All other Rust files and the Python package are identical.
 ```bash
 mkdir "$work/output-study" "$work/previous"
 cp -R Cargo.toml Cargo.lock src python "$work/output-study/"
+git -C "$work/output-study" apply "$PWD/devguide/evidence/links_baseline.patch"
 git -C "$work/output-study" apply "$PWD/devguide/evidence/ties_baseline.patch"
 git -C "$work/output-study" apply "$PWD/devguide/evidence/dispatch_baseline.patch"
 git -C "$work/output-study" apply "$PWD/devguide/evidence/predicates_baseline.patch"

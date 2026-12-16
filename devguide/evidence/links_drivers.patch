@@ -1,0 +1,47 @@
+--- a/benchmarks/strategies.py
++++ b/benchmarks/strategies.py
+@@ -15,7 +15,7 @@
+ from topology import digest, verify
+
+ ROOT = Path(__file__).resolve().parents[1]
+-MESH_SHA = "51f756e9c4ce7604fc8e4132ee224d2634f066eb7ec1b38edd0b205620a40935"
++MESH_SHA = "6d389c0674608b68dbdba66d57dc08642336169701aa793dd7ade1cfd0746409"
+
+
+ def sha(path):
+@@ -41,11 +41,10 @@
+             + src[end:]
+         )
+         if strategy == "hash":
+-            begin = src.index("        let dense = ", src.index("fn cone<"))
+-            end = src.index("        let mut pending", begin)
+-            if ".prepare(&self.boundary," not in src[begin:end]:
+-                raise ValueError("unexpected dense edge preparation")
+-            src = src[:begin] + "        let dense = false;\n" + src[end:]
++            src = src.replace(
++                "let dense = self.local.prepare",
++                "let dense = false && self.local.prepare",
++            )
+         path.write_text(src)
+         proc = subprocess.run(
+             [
+--- a/devguide/ties.md
++++ b/devguide/ties.md
+@@ -231,16 +231,9 @@
+ molecular package is required for the numerical API or test suite.
+
+ ```bash
+-# Restore the snapshot in a disposable copy before checking its hashes.
+-topomt="$PWD/../topomt"
+-mkdir "$work/ties-study"
+-cp -R Cargo.toml Cargo.lock pyproject.toml README.md MANIFEST.in src python benchmarks tests devguide "$work/ties-study/"
+-git -C "$work/ties-study" apply "$PWD/devguide/evidence/links_baseline.patch" \
+-  "$PWD/devguide/evidence/links_drivers.patch"
+-cd "$work/ties-study"
+ sha256sum -c devguide/evidence/ties.sha256
+ (
+-  cd "$topomt"
++  cd ../topomt
+   PYTHONPATH="$PWD" python - "$work/fixtures.npz" <<'PY'
+ from hashlib import sha256
+ from pathlib import Path

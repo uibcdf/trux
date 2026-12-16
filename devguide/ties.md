@@ -231,9 +231,16 @@ legacy PDB bond inference. Only selected positions were used. No
 molecular package is required for the numerical API or test suite.
 
 ```bash
+# Restore the snapshot in a disposable copy before checking its hashes.
+topomt="$PWD/../topomt"
+mkdir "$work/ties-study"
+cp -R Cargo.toml Cargo.lock pyproject.toml README.md MANIFEST.in src python benchmarks tests devguide "$work/ties-study/"
+git -C "$work/ties-study" apply "$PWD/devguide/evidence/links_baseline.patch" \
+  "$PWD/devguide/evidence/links_drivers.patch"
+cd "$work/ties-study"
 sha256sum -c devguide/evidence/ties.sha256
 (
-  cd ../topomt
+  cd "$topomt"
   PYTHONPATH="$PWD" python - "$work/fixtures.npz" <<'PY'
 from hashlib import sha256
 from pathlib import Path

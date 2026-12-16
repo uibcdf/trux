@@ -176,6 +176,8 @@ are needed only for the preceding study.
 oracle="$PWD/../opencastp/devguide/artifacts/powertet_oracle_2026_12_15.jsonl"
 mkdir "$work/predicate-study"
 cp -R Cargo.toml Cargo.lock pyproject.toml README.md MANIFEST.in src python benchmarks tests devguide "$work/predicate-study/"
+git -C "$work/predicate-study" apply "$PWD/devguide/evidence/links_baseline.patch" \
+  "$PWD/devguide/evidence/links_drivers.patch"
 git -C "$work/predicate-study" apply "$PWD/devguide/evidence/ties_baseline.patch" \
   "$PWD/devguide/evidence/ties_drivers.patch"
 cd "$work/predicate-study"

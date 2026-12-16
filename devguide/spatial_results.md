@@ -195,6 +195,7 @@ for build in prior counter current; do
   root="$work/$build"
   mkdir "$root"
   cp -R Cargo.toml Cargo.lock src python "$root/"
+  git -C "$root" apply "$PWD/devguide/evidence/links_baseline.patch"
   git -C "$root" apply "$PWD/devguide/evidence/ties_baseline.patch"
   git -C "$root" apply "$PWD/devguide/evidence/dispatch_baseline.patch"
   git -C "$root" apply "$PWD/devguide/evidence/predicates_baseline.patch"

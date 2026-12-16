@@ -102,8 +102,14 @@ models, interpretation and recovery.
    in its lower 16 bits. The generation increases once per cone including
    initialization, independently of spatial site order. Older ranks
    expire without clearing the array. The site limit bounds both fields,
-   including the vertex at infinity. More than 64 distinct boundary
-   vertices select the hash table for that entire cone.
+   including the vertex at infinity. Register the directed edges of each
+   oriented boundary triangle using its future slot, in reverse boundary
+   order. Free slots are popped first, then new slots are appended. The
+   opposite winding on each neighboring triangle provides the reciprocal
+   slot. Consume each reverse entry exactly once. Any empty lookup rejects
+   the cone. A successful cone leaves the dense table empty. More than 64
+   distinct boundary vertices clear any partial table and select the
+   hash fallback for the entire cone. See [directed links](links_results.md).
 6. Check reciprocal links and ordinary site coverage. Compact live cells
    into the [requested layout](profiles.md). Only the canonical regular
    profile sorts site and row order. Explicit weighted selections can

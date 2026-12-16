@@ -1,0 +1,188 @@
+--- a/src/mesh.rs
++++ b/src/mesh.rs
+@@ -122,9 +122,8 @@
+     }
+ }
+
+-// Rank the vertices of one cavity locally. Adjacent oriented faces
+-// traverse their common edge in opposite directions. Register both
+-// directions before construction and consume each entry exactly once.
++// Rank the vertices of one cavity locally. Each edge appears twice, so a
++// successful insertion empties the table without scanning it to reset it.
+ const WIDTH: usize = 64;
+ struct LocalEdges {
+     rank: Vec<u32>,
+@@ -141,51 +140,35 @@
+         }
+     }
+
+-    fn prepare(&mut self, boundary: &[(Face, u32)], free: &[u32], cells: usize) -> bool {
++    fn prepare(&mut self, boundary: &[(Face, u32)]) -> bool {
+         // The upper 16 bits count cones (one per inserted site at most,
+         // plus initialization). Low bits hold the rank. FAR wraps to index
+         // zero and counts as one more vertex. Stale entries compare lower.
+         const _: () = assert!(crate::MAX_SITES + 1 < (1 << 16));
+         self.generation += 1 << 16;
+         let mut next = self.generation;
+-        // Match cone's boundary and free-list pops, then its appended
+-        // slots. The free list is frozen until construction begins.
+-        let slots = free.iter().rev().copied().chain(cells as u32..);
+-        for ((face, _), id) in boundary.iter().rev().zip(slots) {
+-            let [a, b, c] = face.map(|v| {
++        for (face, _) in boundary {
++            for v in face {
+                 let rank = &mut self.rank[v.wrapping_add(1) as usize];
+                 let unseen = *rank < self.generation;
+                 *rank = if unseen { next } else { *rank };
+                 next += u32::from(unseen);
+-                (*rank & 0xffff) as usize
+-            });
+-            if next - self.generation > WIDTH as u32 {
+-                // Retire this partial table before using the hash fallback.
+-                self.pairs.fill(FAR);
+-                return false;
+-            }
+-            self.pairs[b * WIDTH + c] = 4 * id;
+-            self.pairs[c * WIDTH + a] = 4 * id + 1;
+-            self.pairs[a * WIDTH + b] = 4 * id + 2;
+-        }
+-        true
+-    }
+-
+-    fn neighbors(&mut self, face: Face, other: u32) -> Result<[u32; 4]> {
+-        let [a, b, c] = face.map(|v| (self.rank[v.wrapping_add(1) as usize] & 0xffff) as usize);
+-        let mut take = |i| std::mem::replace(&mut self.pairs[i], FAR);
+-        let links = [
+-            take(c * WIDTH + b),
+-            take(a * WIDTH + c),
+-            take(b * WIDTH + a),
+-            other,
+-        ];
+-        // Each face supplies three keys and consumes three. A duplicate
+-        // or missing directed edge must leave a lookup empty.
+-        if links.contains(&FAR) {
+-            return Err(Inconsistent("open cavity"));
+-        }
+-        Ok(links)
++            }
++        }
++        next - self.generation <= WIDTH as u32
++    }
++
++    fn pair(&mut self, face: Face, k: usize, slot: u32) -> Option<u32> {
++        let rank = |v: u32| (self.rank[v.wrapping_add(1) as usize] & 0xffff) as usize;
++        let a = rank(face[(k + 1) % 3]);
++        let b = rank(face[(k + 2) % 3]);
++        let entry = &mut self.pairs[a.min(b) * WIDTH + a.max(b)];
++        if *entry == FAR {
++            *entry = slot;
++            None
++        } else {
++            Some(std::mem::replace(entry, FAR))
++        }
+     }
+ }
+
+@@ -234,12 +217,10 @@
+     // Cone each exposed face to the incoming site. Two base triangles
+     // sharing an edge give exactly one pair of new opposing faces.
+     fn cone<const W: bool, const BATCH: bool>(&mut self, s: &Sites<W>, q: u32) -> Result<()> {
+-        let dense = self
+-            .local
+-            .prepare(&self.boundary, &self.free, self.cells.len());
++        let dense = self.local.prepare(&self.boundary);
+         let mut pending = 0usize;
+         while let Some((face, other)) = self.boundary.pop() {
+-            let mut tet = Tet {
++            let tet = Tet {
+                 sites: [face[0], face[1], face[2], q],
+                 links: [FAR; 4],
+             };
+@@ -252,9 +233,6 @@
+                     s.check_cone(tet.sites)?;
+                 }
+             }
+-            if dense {
+-                tet.links = self.local.neighbors(face, other)?;
+-            }
+             let id = if let Some(id) = self.free.pop() {
+                 self.cells[id as usize] = tet;
+                 self.marks[id as usize] = FRESH;
+@@ -270,14 +248,12 @@
+             if !tet.sites.contains(&FAR) {
+                 self.start = id;
+             }
+-            if dense {
+-                self.cells[(other / 4) as usize].links[(other % 4) as usize] = 4 * id + 3;
+-                continue;
+-            }
+             self.connect(4 * id + 3, other);
+             for k in 0..3 {
+                 let slot = 4 * id + k as u32;
+-                let found = {
++                let found = if dense {
++                    self.local.pair(face, k, slot)
++                } else {
+                     let mut edge = [face[(k + 1) % 3], face[(k + 2) % 3]];
+                     edge.sort_unstable();
+                     if let Some(peer) = self.edges.remove(&edge) {
+@@ -782,42 +758,25 @@
+     fn local_ranks_survive_overflow_and_reuse_at_the_site_limit() {
+         let mut local = LocalEdges::new(crate::MAX_SITES);
+         let last = crate::MAX_SITES as u32 - 1;
+-        // Close a ring of WIDTH-2 vertices with two oppositely wound
+-        // fans. The poles exercise the largest site and infinity.
+-        let ring = |n: u32| {
+-            (0..n)
+-                .flat_map(|i| {
+-                    let j = (i + 1) % n;
+-                    [([FAR, i, j], 0), ([last, j, i], 1)]
+-                })
+-                .collect::<Vec<_>>()
+-        };
+-        let boundary = ring(WIDTH as u32 - 2);
+-        assert!(local.prepare(&boundary, &[], 0));
+-        for &(face, other) in boundary.iter().rev() {
+-            local.neighbors(face, other).unwrap();
+-        }
+-        assert!(local.pairs.iter().all(|&slot| slot == FAR));
+-        // Overflow after filling several slots must discard all of them.
+-        assert!(!local.prepare(&ring(WIDTH as u32 - 1), &[], 0));
+-        assert!(local.pairs.iter().all(|&slot| slot == FAR));
+-        // Revisit the same IDs with different winding through the final
+-        // generation. One cell reuses a free slot, the other is appended.
++        let mut boundary: Vec<_> = (1..WIDTH as u32 - 1).map(|i| ([FAR, last, i], 0)).collect();
++        assert!(local.prepare(&boundary));
++        assert_eq!(local.pair([last, FAR, 1], 2, 7), None);
++        assert_eq!(local.pair([FAR, last, 2], 2, 9), Some(7));
++
++        // The next new vertex selects the hash fallback. Revisit the
++        // same IDs in a different order through the final generation.
++        boundary.push(([last, 0, FAR], 0));
++        assert!(!local.prepare(&boundary));
+         let face = [last, 0, FAR];
+-        let reverse = [0, last, FAR];
+         for _ in 2..crate::MAX_SITES {
+-            assert!(local.prepare(&[(face, 0), (reverse, 0)], &[3], 8));
+-            assert_eq!(local.neighbors(reverse, 4).unwrap(), [33, 32, 34, 4]);
+-            assert_eq!(local.neighbors(face, 7).unwrap(), [13, 12, 14, 7]);
+-        }
+-    }
+-
+-    #[test]
+-    fn repeated_directed_edges_reject_an_open_cone() {
+-        let mut local = LocalEdges::new(4);
+-        let face = [1, 2, 3];
+-        assert!(local.prepare(&[(face, 0), (face, 1)], &[], 0));
+-        assert_eq!(local.neighbors(face, 0), Err(Inconsistent("open cavity")));
++            assert!(local.prepare(&[(face, 0)]));
++            for k in 0..3 {
++                assert_eq!(local.pair(face, k, k as u32), None);
++            }
++            for k in 0..3 {
++                assert_eq!(local.pair(face, k, 3), Some(k as u32));
++            }
++        }
+     }
+
+     #[test]

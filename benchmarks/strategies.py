@@ -15,7 +15,7 @@ import tetrarex as trx
 from topology import digest, verify
 
 ROOT = Path(__file__).resolve().parents[1]
-MESH_SHA = "6d389c0674608b68dbdba66d57dc08642336169701aa793dd7ade1cfd0746409"
+MESH_SHA = "51f756e9c4ce7604fc8e4132ee224d2634f066eb7ec1b38edd0b205620a40935"
 
 
 def sha(path):
@@ -41,10 +41,11 @@ def build(directory):
             + src[end:]
         )
         if strategy == "hash":
-            src = src.replace(
-                "let dense = self.local.prepare",
-                "let dense = false && self.local.prepare",
-            )
+            begin = src.index("        let dense = ", src.index("fn cone<"))
+            end = src.index("        let mut pending", begin)
+            if ".prepare(&self.boundary," not in src[begin:end]:
+                raise ValueError("unexpected dense edge preparation")
+            src = src[:begin] + "        let dense = false;\n" + src[end:]
         path.write_text(src)
         proc = subprocess.run(
             [

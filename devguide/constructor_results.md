@@ -103,6 +103,7 @@ reconstruct the two source builds.
 ```bash
 mkdir "$work/constructor-study" "$work/previous"
 cp -R Cargo.toml Cargo.lock src python "$work/constructor-study/"
+git -C "$work/constructor-study" apply "$PWD/devguide/evidence/links_baseline.patch"
 git -C "$work/constructor-study" apply "$PWD/devguide/evidence/ties_baseline.patch"
 git -C "$work/constructor-study" apply "$PWD/devguide/evidence/dispatch_baseline.patch"
 git -C "$work/constructor-study" apply "$PWD/devguide/evidence/predicates_baseline.patch"

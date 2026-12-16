@@ -141,6 +141,8 @@ restores the previous spatial constructor. Apply it only to a copy.
 oracle="$PWD/../opencastp/devguide/artifacts/powertet_oracle_2026_12_15.jsonl"
 mkdir "$work/region-study"
 cp -R Cargo.toml Cargo.lock pyproject.toml README.md src python benchmarks tests devguide "$work/region-study/"
+git -C "$work/region-study" apply "$PWD/devguide/evidence/links_baseline.patch" \
+  "$PWD/devguide/evidence/links_drivers.patch"
 git -C "$work/region-study" apply "$PWD/devguide/evidence/ties_baseline.patch" \
   "$PWD/devguide/evidence/ties_drivers.patch"
 git -C "$work/region-study" apply "$PWD/devguide/evidence/dispatch_baseline.patch"
