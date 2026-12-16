@@ -17,13 +17,13 @@ MODES = ("single", "double", "mixed")
 OUTPUTS = ("simplices", "hidden")
 
 
-def prepare(p, weights, mode):
+def prepare(p, weights, mode, *, max_sites=512):
     """Never narrow the caller's data implicitly, including during recovery."""
     dtype = np.float32 if mode == "single" else np.float64
     if mode not in MODES or p.ndim != 3 or p.shape[2] != 3 or p.dtype != dtype:
         raise ValueError("wrong mode, coordinates or precision")
     batch, n, _ = p.shape
-    if not (1 <= batch <= 256 and 4 <= n <= 512):
+    if max_sites not in (512, 1023) or not (1 <= batch <= 256 and 4 <= n <= max_sites):
         raise ValueError("frame bounds")
     if weights is not None and (weights.shape != (batch, n) or weights.dtype != dtype):
         raise ValueError("weights must match the frame shape and precision")
@@ -84,14 +84,19 @@ class Device:
         if not name.startswith("GPU-"):
             raise ValueError("select one physical GPU by UUID")
         self.uid = uuid.UUID(name[4:]).bytes
-        self.run = ct.CDLL(str(library.resolve())).resident
+        module = ct.CDLL(str(library.resolve()))
+        # Earlier experiment binaries have only the original 512-site ABI.
+        self.max_sites = (
+            module.resident_limit() if hasattr(module, "resident_limit") else 512
+        )
+        self.run = module.resident
         self.run.argtypes = (
             [ct.c_char_p, ct.c_void_p] + [ct.c_uint] * 6 + [ct.c_void_p] * 2
         )
         self.run.restype = ct.c_char_p
 
     def submit(self, p, weights, mode, step, capacity=None):
-        data = prepare(p, weights, mode)
+        data = prepare(p, weights, mode, max_sites=self.max_sites)
         batch, n, _ = data.shape
         capacity = 12 * n if capacity is None else capacity
         if not 1 <= step <= n or not 5 <= capacity <= 12 * n:

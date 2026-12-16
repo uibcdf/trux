@@ -16,7 +16,7 @@ export CARGO_TARGET_DIR="$work/cargo" CARGO_BUILD_JOBS=2
 export OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
 export RAYON_NUM_THREADS=1 NUMEXPR_NUM_THREADS=1
 export RUFF_CACHE_DIR="$work/ruff" PYTHONDONTWRITEBYTECODE=1
-sha256sum --quiet -c devguide/evidence/exclusion.sha256
+sha256sum --quiet -c devguide/evidence/slabs.sha256
 sha256sum Cargo.toml Cargo.lock src/*.rs python/trux/*.py
 cargo fmt --check
 cargo clippy --features python --lib --locked -- -D warnings
@@ -54,6 +54,9 @@ For device construction changes rerun the [resident controls and batches](reside
 with both metrics, each supported input precision and both launch patterns.
 Include the [exclusion and grouping matrix](exclusion_results.md#reproduction)
 when changing predicates, enclosure arithmetic or the scan.
+Run the [spatial index controls](slabs_results.md#reproduction) for
+cell reuse, bounds, indexing or frame capacity changes. Reproduce historical
+source manifests at their recorded revisions.
 Record input rounding, filter arithmetic, exact recovery and the actual
 execution route. A rejected request for an unavailable route tests the
 error contract only. Extend the matrix whenever a new route, numerical

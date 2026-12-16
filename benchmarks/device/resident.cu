@@ -25,11 +25,32 @@ namespace single {
 
 namespace {
 constexpr unsigned far_site = 1023, dead = 1024;
+#ifdef TRX_EXTENDED
+constexpr unsigned max_sites = far_site;
+#else
+constexpr unsigned max_sites = 512;
+#endif
 #if defined(TRX_QUEUE) && !defined(TRX_BALL)
 #error "the compact scan requires enclosures"
 #endif
 #ifdef TRX_QUEUE
-constexpr unsigned max_slots = 12 * 512;
+constexpr unsigned max_slots = 12 * max_sites;
+#endif
+#if defined(TRX_BITMAP) || defined(TRX_MASK)
+#define TRX_INDEX
+#define TRX_TAG
+#include "slabs.cuh"
+#endif
+#if defined(TRX_TAG) && !defined(TRX_QUEUE)
+#error "cell tags require the compact scan"
+#endif
+#ifdef TRX_TAG
+constexpr int hull_tag = -2, dead_tag = -3;
+
+template<class F>
+__device__ Ball<F> marker(int tag) {
+    return {0,0,0,F(tag)};
+}
 #endif
 constexpr unsigned cavity = 96, buckets = 512;
 constexpr unsigned reversed = 1u << 30, paired = 1u << 31;
@@ -125,6 +146,18 @@ __global__ void insert(const T *points, unsigned n, bool weighted, unsigned begi
     using F = Scalar<T,Mixed>;
     auto *balls = static_cast<Ball<F> *>(scratch) + blockIdx.x * capacity;
 #endif
+#ifdef TRX_INDEX
+    __shared__ slabs::Grid grid;
+    auto *storage = reinterpret_cast<unsigned *>(static_cast<Ball<F> *>(scratch) + gridDim.x*capacity);
+    constexpr unsigned stride = slabs::bytes / sizeof(unsigned);
+    auto *grids = reinterpret_cast<slabs::Grid *>(storage + gridDim.x*stride);
+    auto *saved = storage + blockIdx.x*stride;
+#ifdef TRX_BITMAP
+    __shared__ unsigned index_data[slabs::entries];
+#else
+    auto *index_data = saved;
+#endif
+#endif
     __shared__ unsigned removed[cavity], table[buckets], count, added;
 #ifdef TRX_QUEUE
     // The queues grow from opposite ends and jointly hold at most one
@@ -135,6 +168,22 @@ __global__ void insert(const T *points, unsigned n, bool weighted, unsigned begi
     if (s->failed) return;
     unsigned size = s->size;
     __syncthreads();
+#ifdef TRX_INDEX
+    if (begin == 4) {
+        if (tid < 32) {
+            auto g = slabs::measure(p,n,weighted);
+            if (!tid) {
+                grid = g;
+                grids[blockIdx.x] = g;
+            }
+        }
+    } else if (!tid) grid = grids[blockIdx.x];
+#ifdef TRX_BITMAP
+    for (unsigned j=tid; j<slabs::entries; j+=blockDim.x)
+        index_data[j] = begin == 4 ? 0 : saved[j];
+#endif
+    __syncthreads();
+#endif
     if (begin == 4) {
         int sign = side(p, make_uint3(0,1,2), 3);
         if (!sign) {
@@ -154,8 +203,14 @@ __global__ void insert(const T *points, unsigned n, bool weighted, unsigned begi
         if (tid < 4) {
             uint3 f = face(seed, tid);
             mesh[tid+1] = make_uint4(f.y, f.x, f.z, far_site);
+#ifdef TRX_TAG
+            balls[tid+1] = marker<F>(hull_tag);
+#endif
         }
         size = 5;
+#ifdef TRX_INDEX
+        if (tid < size) slabs::put(index_data, tid, slabs::all);
+#endif
     }
 
     for (unsigned q = begin; q < end; ++q) {
@@ -173,6 +228,67 @@ __global__ void insert(const T *points, unsigned n, bool weighted, unsigned begi
                 bad |= duplicate;
         }
 #ifdef TRX_QUEUE
+#ifdef TRX_TAG
+#ifdef TRX_INDEX
+        uint3 bin = slabs::query(grid, p + 4*q);
+#endif
+#ifdef TRX_AUDIT
+        // Untimed exhaustive check. No indexed omission may discard a cell
+        // that the original enclosure would have sent to the power filter.
+        unsigned pruned = 0;
+        for (unsigned i=tid; i<size; i+=blockDim.x) {
+            uint4 t = mesh[i];
+            Ball<F> b = balls[i];
+            bool include = true;
+#ifdef TRX_INDEX
+            include = slabs::contains(index_data,bin,i);
+#endif
+            if (t.w == dead) {
+                if (b.squared != dead_tag) bad |= topology;
+#ifdef TRX_INDEX
+                if (include) bad |= topology;
+#endif
+            } else if (far_slot(t) < 4) {
+                if (b.squared != hull_tag || !include) bad |= topology;
+            } else {
+                bool skip = outside(b, p + 4*q, weighted);
+                if (b.squared < -1 || (!include && !skip)) bad |= topology;
+                audit(p, t, q, weighted, skip);
+                pruned += !include;
+            }
+        }
+#ifdef TRX_INDEX
+        if (pruned) atomicAdd(&slabs::omitted,static_cast<unsigned long long>(pruned));
+#endif
+#endif
+        auto enqueue = [&](unsigned i) {
+            Ball<F> b = balls[i];
+            if (b.squared == hull_tag) {
+                pending[atomicAdd(&hull,1u)] = i;
+            } else if (b.squared != dead_tag && !outside(b, p + 4*q, weighted)) {
+                pending[max_slots - 1 - atomicAdd(&finite,1u)] = i;
+            }
+        };
+#ifdef TRX_BITMAP
+        for (unsigned w=tid; w*32<size; w+=blockDim.x) {
+            unsigned bits = slabs::matches(index_data,bin,w);
+            while (bits) {
+                unsigned bit = __ffs(bits) - 1;
+                unsigned i = 32*w + bit;
+                if (i < size) enqueue(i);
+                else bad |= topology;
+                bits &= bits-1;
+            }
+        }
+#else
+        for (unsigned i=tid; i<size; i+=blockDim.x) {
+#ifdef TRX_MASK
+            if (!slabs::matches(index_data,bin,i)) continue;
+#endif
+            enqueue(i);
+        }
+#endif
+#else
         for (unsigned i = tid; i < size; i += blockDim.x) {
             uint4 t = mesh[i];
             if (t.w == dead) continue;
@@ -182,6 +298,7 @@ __global__ void insert(const T *points, unsigned n, bool weighted, unsigned begi
                 pending[max_slots - 1 - atomicAdd(&finite, 1u)] = i;
             }
         }
+#endif
         __syncthreads();
         for (unsigned j = tid; j < hull + finite; j += blockDim.x) {
             unsigned i = pending[j < hull ? j : max_slots - 1 - (j-hull)];
@@ -235,8 +352,15 @@ __global__ void insert(const T *points, unsigned n, bool weighted, unsigned begi
         unsigned made = added;
         if (failed(s, !made ? topology : 0)) return;
         // A weighted insertion can remove a formerly visible site.
-        for (unsigned i = made + tid; i < holes; i += blockDim.x)
+        for (unsigned i = made + tid; i < holes; i += blockDim.x) {
             mesh[removed[i]] = make_uint4(0,0,0,dead);
+#ifdef TRX_TAG
+            balls[removed[i]] = marker<F>(dead_tag);
+#endif
+#ifdef TRX_INDEX
+            slabs::put(index_data,removed[i],0);
+#endif
+        }
 #ifdef TRX_BALL
         // Compute enclosures with adjacent threads after scattering the cone.
         if (q + 1 < n) {
@@ -244,12 +368,24 @@ __global__ void insert(const T *points, unsigned n, bool weighted, unsigned begi
                 unsigned index = pos < holes ? removed[pos] : size + pos - holes;
                 uint4 t = mesh[index];
                 if (far_slot(t) == 4) balls[index] = enclosure<F>(p, t, weighted);
+#ifdef TRX_TAG
+                else balls[index] = marker<F>(hull_tag);
+#endif
+#ifdef TRX_INDEX
+                slabs::put(index_data,index,slabs::coverage(grid,balls[index]));
+#endif
             }
         }
 #endif
         if (made > holes) size += made - holes;
         __syncthreads();
     }
+#ifdef TRX_BITMAP
+    if (end < n) {
+        for (unsigned j=tid; j<slabs::entries; j+=blockDim.x)
+            saved[j] = index_data[j];
+    }
+#endif
     if (!tid) s->size = size;
 }
 
@@ -292,6 +428,9 @@ cudaError_t construct(const void *src, unsigned batch, unsigned n, bool weighted
 #ifdef TRX_BALL
     scratch = sizeof(Ball<Scalar<T,Mixed>>) * batch * capacity;
 #endif
+#ifdef TRX_INDEX
+    scratch += batch * (slabs::bytes + sizeof(slabs::Grid));
+#endif
     char *storage = nullptr;
     cudaError_t status = cudaMalloc(&storage, sites + bytes + scratch + header);
     if (status != cudaSuccess) return status;
@@ -322,11 +461,22 @@ cudaError_t construct(const void *src, unsigned batch, unsigned n, bool weighted
 }
 } // namespace
 
+#if defined(TRX_AUDIT) && defined(TRX_INDEX)
+extern "C" int drain_index(unsigned long long *host) {
+    cudaError_t status = cudaMemcpyFromSymbol(host, slabs::omitted, sizeof(*host));
+    if (status != cudaSuccess) return status;
+    unsigned long long zero = 0;
+    return cudaMemcpyToSymbol(slabs::omitted, &zero, sizeof(zero));
+}
+#endif
+
+extern "C" unsigned resident_limit() { return max_sites; }
+
 // Private benchmark ABI. The caller validates the point domain and buffers.
 extern "C" const char *resident(const unsigned char *uuid, const void *src, unsigned batch,
                                unsigned n, unsigned weighted, unsigned mode, unsigned step,
                                unsigned capacity, unsigned *meta, uint4 *out) {
-    if (!batch || batch > 256 || n < 4 || n > 512 || capacity < 5 || capacity > 12*n ||
+    if (!batch || batch > 256 || n < 4 || n > max_sites || capacity < 5 || capacity > 12*n ||
         step < 1 || step > n || mode > 2 || weighted > 1) return "invalid problem";
     int count = 0;
     cudaDeviceProp props{};
