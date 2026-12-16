@@ -1,7 +1,8 @@
 # Replaying power predicates
 
 These standalone tests exercise one ordinary and weighted predicate on
-recorded queries. See [the measurements](../../devguide/device_results.md)
+recorded queries. See [the first device measurements](../../devguide/device_results.md)
+and [the precision comparison](../../devguide/precision_results.md)
 for timing boundaries, hardware and limitations. Nothing under this
 directory is linked into the TetraRex extension.
 
@@ -18,8 +19,8 @@ work=$(mktemp -d)
 export CARGO_INCREMENTAL=0 PYTHONDONTWRITEBYTECODE=1
 export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1
 export NUMEXPR_NUM_THREADS=1 RAYON_NUM_THREADS=1
-sha256sum --quiet -c devguide/evidence/device.sha256
-python -m pytest --receptor=llm -o cache_dir="$work/pytest" benchmarks/device/test_replay.py
+sha256sum --quiet -c devguide/evidence/precision.sha256
+python -m pytest --receptor=llm -o cache_dir="$work/pytest" benchmarks/device
 mkdir "$work/capture"
 cp -R Cargo.toml Cargo.lock src "$work/capture/"
 cp benchmarks/device/probe.rs "$work/capture/src/probe.rs"
@@ -50,6 +51,16 @@ It records five zero-based indices per query in encounter order. Each
 trace stores three little-endian u32 values (site count, query count,
 weighted flag), then four f64 values per site (x, y, z, w), five u32
 indices per query and one exact sign byte per query.
+
+For the [precision experiment](#precision-experiment), keep the CPU
+trace and run the following command before the device measurements.
+It rebuilds meshes with original Rust predicates and exactly widened
+binary32 inputs. The rounding step explicitly changes the input geometry.
+
+```bash
+nice -n 10 taskset -c 10,11,12,13 env RAYON_NUM_THREADS=4 \
+    python -m benchmarks.device.rounding "$work" "$bin" >"$work/rounding.jsonl"
+```
 
 ## Device binaries
 
@@ -142,3 +153,35 @@ The [verifier](verify.py) recomputes independent integer determinants for
 the synthetic queries, a molecular sample and every unresolved decision.
 Keep the summaries and the source and binary hashes. Remove disposable
 workspaces after checking the records.
+
+## Precision experiment
+
+Use the CPU, rounding and device-selection steps above. Define `trial`
+as shown above and use a separate fresh workspace for this series.
+The following replaces the device loops. Use the same `opencl` build
+as above for the optional FP64 OpenCL regression. The `probe` binary
+only measures which queries pass the first filter. The `mixed` binary
+also retries unresolved decisions in FP64 inside the same CUDA kernel.
+
+```bash
+for engine in cuda mixed probe; do
+    flags=()
+    if test "$engine" != cuda; then flags+=("-DTRX_${engine^^}"); fi
+    nvcc -std=c++17 -ccbin /opt/apps/gcc/11.4.0/bin/g++ \
+        -Xcompiler "--sysroot=$CONDA_PREFIX/x86_64-conda-linux-gnu/sysroot" \
+        -arch=sm_75 -O3 --fmad=false --ftz=false -DTRX_CUDA "${flags[@]}" \
+        -x cu "$PWD/benchmarks/device/replay.cpp" -o "$work/$engine"
+    sha256sum "$work/$engine"
+done
+for case in stress-plain stress-weighted 5CNA-plain 5CNA-weighted QN-plain QN-weighted; do
+    for engine in cuda mixed probe; do trial first "$engine" "$case" 12; done
+done
+for case in QN-weighted QN-plain 5CNA-weighted 5CNA-plain; do
+    for engine in mixed cuda; do trial repeat "$engine" "$case" 12; done
+done
+python benchmarks/device/verify.py "$work" --precision >"$work/precision.jsonl"
+```
+
+To run only the synthetic controls, omit the molecular cases and second
+loop. The optional OpenCL control uses `trial first opencl "$case" 12` for
+each available trace and `verify.py "$work" --engines opencl`.

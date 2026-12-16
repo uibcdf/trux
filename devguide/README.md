@@ -27,6 +27,7 @@ with their consumers.
 
 | Where to start | What it covers |
 | --- | --- |
+| [Mixed precision](precision_results.md) | Connectivity after binary32 input rounding and adaptive CUDA power filters |
 | [Device power predicates](device_results.md) | CUDA, SYCL and OpenCL replay, transfer costs, insertion dependencies and exact signs |
 | [Parallel regular output](regular_results.md) | Weighted checks, key ranges and complete CPU measurements |
 | [Topology emission](emission_results.md) | Edge lookup, face allocation, weighted checks and complete CPU timings |
@@ -48,6 +49,9 @@ with their consumers.
 | [Evaluation](evaluation.md) | Executable tests, benchmarks, reproducibility and independent controls |
 | [Measurements](results.md) | First single-core evidence and what can be inferred from it |
 
+For the original device replay, use
+`c0699a4d0cb9dc48e1abd2843f602fd68d028079`
+as shown in [the precision study](precision_results.md#reproduction).
 For the parallel regular output study, use
 `8b0177b528f2da91d6e5a536b9e9f6dfa1487417`
 as shown in [the device study](device_results.md#reproduction).

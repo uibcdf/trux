@@ -1,0 +1,14 @@
+--- a/power.h
++++ b/power.h
+@@ -66,0 +67,5 @@
++    TrxVec yz = trx_cross(y,z);
++    TrxReal det = trx_dot(x,yz) * (trx_dot(v,v) + dv)
++               - trx_dot(v,yz) * (trx_dot(x,x) + dx)
++               - trx_dot(v,trx_cross(z,x)) * (trx_dot(y,y) + dy)
++               - trx_dot(v,trx_cross(x,y)) * (trx_dot(z,z) + dz);
+@@ -77,5 +81,0 @@
+-    TrxVec yz = trx_cross(y,z);
+-    TrxReal det = trx_dot(x,yz) * (trx_dot(v,v) + dv)
+-               - trx_dot(v,yz) * (trx_dot(x,x) + dx)
+-               - trx_dot(v,trx_cross(z,x)) * (trx_dot(y,y) + dy)
+-               - trx_dot(v,trx_cross(x,y)) * (trx_dot(z,z) + dz);

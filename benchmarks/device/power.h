@@ -15,14 +15,23 @@
 #endif
 #endif
 
-typedef struct { double x, y, z; } TrxVec;
+// Keep original site reads and subtractions in binary64. Only narrow
+// translated values. The same determinant is used for both passes.
+#ifdef TRX_NARROW
+typedef float TrxReal;
+#else
+typedef double TrxReal;
+#endif
+
+typedef struct { TrxReal x, y, z; } TrxVec;
 
 TRX_FN TrxVec trx_sub(TRX_GLOBAL const double *p, TRX_GLOBAL const double *a) {
-    TrxVec r = {p[0] - a[0], p[1] - a[1], p[2] - a[2]};
+    TrxVec r = {(TrxReal)(p[0] - a[0]), (TrxReal)(p[1] - a[1]),
+                (TrxReal)(p[2] - a[2])};
     return r;
 }
 
-TRX_FN double trx_dot(TrxVec u, TrxVec v) {
+TRX_FN TrxReal trx_dot(TrxVec u, TrxVec v) {
     return u.x * v.x + u.y * v.y + u.z * v.z;
 }
 
@@ -32,9 +41,9 @@ TRX_FN TrxVec trx_cross(TrxVec u, TrxVec v) {
     return r;
 }
 
-TRX_FN double trx_abs(double x) { return x < 0 ? -x : x; }
-TRX_FN double trx_max(double x, double y) { return x > y ? x : y; }
-TRX_FN double trx_span(TrxVec u) {
+TRX_FN TrxReal trx_abs(TrxReal x) { return x < 0 ? -x : x; }
+TRX_FN TrxReal trx_max(TrxReal x, TrxReal y) { return x > y ? x : y; }
+TRX_FN TrxReal trx_span(TrxVec u) {
     return trx_max(trx_max(trx_abs(u.x), trx_abs(u.y)), trx_abs(u.z));
 }
 
@@ -51,18 +60,25 @@ TRX_FN unsigned char trx_power(TRX_GLOBAL const double *p,
     TRX_GLOBAL const double *q = p + 4 * ids[4];
     TrxVec x = trx_sub(b, a), y = trx_sub(c, a);
     TrxVec z = trx_sub(d, a), v = trx_sub(q, a);
-    double dx = weighted ? a[3] - b[3] : 0.0;
-    double dy = weighted ? a[3] - c[3] : 0.0;
-    double dz = weighted ? a[3] - d[3] : 0.0;
-    double dv = weighted ? a[3] - q[3] : 0.0;
+    TrxReal dx = weighted ? (TrxReal)(a[3] - b[3]) : (TrxReal)0;
+    TrxReal dy = weighted ? (TrxReal)(a[3] - c[3]) : (TrxReal)0;
+    TrxReal dz = weighted ? (TrxReal)(a[3] - d[3]) : (TrxReal)0;
+    TrxReal dv = weighted ? (TrxReal)(a[3] - q[3]) : (TrxReal)0;
+    TrxReal m = trx_max(trx_max(trx_span(x), trx_span(y)), trx_max(trx_span(z), trx_span(v)));
+    TrxReal width = trx_max(trx_max(trx_abs(dx), trx_abs(dy)), trx_max(trx_abs(dz), trx_abs(dv)));
+#ifdef TRX_NARROW
+    // Experimental filter only. Keep m^5 and the threshold well inside
+    // the binary32 exponent range. Fall back for other input scales.
+    if (!(m >= 0x1.0p-10f && m <= 0x1.0p10f && width <= 0x1.0p20f)) return 0;
+    TrxReal limit = (512.0f * 0x1.0p-23f) * m * m * m * (3.0f * m * m + width);
+#else
+    TrxReal limit = (512.0 * 0x1.0p-52) * m * m * m * (3.0 * m * m + width);
+#endif
     TrxVec yz = trx_cross(y,z);
-    double det = trx_dot(x,yz) * (trx_dot(v,v) + dv)
+    TrxReal det = trx_dot(x,yz) * (trx_dot(v,v) + dv)
                - trx_dot(v,yz) * (trx_dot(x,x) + dx)
                - trx_dot(v,trx_cross(z,x)) * (trx_dot(y,y) + dy)
                - trx_dot(v,trx_cross(x,y)) * (trx_dot(z,z) + dz);
-    double m = trx_max(trx_max(trx_span(x), trx_span(y)), trx_max(trx_span(z), trx_span(v)));
-    double width = trx_max(trx_max(trx_abs(dx), trx_abs(dy)), trx_max(trx_abs(dz), trx_abs(dv)));
-    double limit = (512.0 * 0x1.0p-52) * m * m * m * (3.0 * m * m + width);
     if (!(trx_abs(det) > limit)) return 0;
     return det < 0 ? 1 : 2;
 }

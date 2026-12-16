@@ -163,6 +163,23 @@ An experiment with extra cores available only to the driver is still
 a device replay. Keep an optional Rust host and CUDA Driver API path
 under consideration for integration, as used in OpenCASTp.
 
+### Input and arithmetic precision
+
+Keep prepared binary64 buffers and the original integer fallback.
+[Input rounding](precision_results.md) changed the actual cells for
+ordinary and weighted QN. A future binary32 input option should treat
+the supplied values as authoritative. Widening those values is exact.
+Require an explicit choice before discarding any input bits. Separate
+input storage from the choice of predicate arithmetic.
+
+Evaluate the [mixed filter](precision_results.md#cuda-replay) on a
+large independent stage alongside the double reference. Require a
+reviewed binary32 error analysis, scale and underflow controls, and
+exact recovery from the original bits before admitting any route.
+Retain full double precision as a candidate for small batches. Test
+orientation, cavity decisions, ties and final connectivity separately
+before using mixed precision during construction.
+
 ### Portability beyond NVIDIA
 
 Keep execution mode (GPU or hybrid), hardware provider and requested

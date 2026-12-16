@@ -130,7 +130,7 @@ if __name__ == "__main__":
     parser.add_argument(
         "--engines",
         nargs="+",
-        choices=["cuda", "opencl", "sycl"],
+        choices=["cuda", "opencl", "sycl", "mixed", "probe"],
         default=["cuda", "opencl", "sycl"],
     )
     group = parser.add_mutually_exclusive_group()
@@ -140,9 +140,25 @@ if __name__ == "__main__":
     group.add_argument(
         "--full", action="store_true", help="also check repeated molecular runs"
     )
+    group.add_argument(
+        "--precision",
+        action="store_true",
+        help="verify CUDA FP64, first pass and mixed replays",
+    )
     args = parser.parse_args()
     for cpu in map(json.loads, (args.work / "cpu.jsonl").read_text().splitlines()):
         runs = [("first", 1)]
+        if args.precision:
+            rows = list(verify(args.work, cpu, ["cuda", "mixed", "probe"], runs))
+            if not cpu["name"].startswith("stress-"):
+                rows.extend(verify(args.work, cpu, ["mixed", "cuda"], [("repeat", 1)]))
+            if len({r["repaired"] for r in rows}) != 1:
+                raise ValueError("different results after exact repair")
+            if len({r["output"] for r in rows if r["backend"] != "probe"}) != 1:
+                raise ValueError("different FP64 and mixed decisions")
+            for row in rows:
+                print(json.dumps(row))
+            continue
         if args.sites:
             if cpu["name"].startswith("stress-") or not cpu["weighted"]:
                 continue

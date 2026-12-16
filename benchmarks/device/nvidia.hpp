@@ -63,11 +63,33 @@ struct Device {
     }
 };
 #else
+#if defined(TRX_PROBE) || defined(TRX_MIXED)
+namespace narrow {
+#define TRX_NARROW
+#include "power.h"
+#undef TRX_NARROW
+}
+#ifdef TRX_MIXED
+constexpr auto backend = "mixed";
+#else
+constexpr auto backend = "probe";
+#endif
+#else
 constexpr auto backend = "cuda";
+#endif
 __global__ void classify(const double *p, const unsigned *ids, unsigned char *out,
                          unsigned n, unsigned weighted) {
     unsigned i = blockIdx.x * blockDim.x + threadIdx.x;
-    if (i < n) out[i] = trx_power(p, ids + 5*i, weighted);
+    if (i >= n) return;
+#if defined(TRX_PROBE) || defined(TRX_MIXED)
+    auto sign = narrow::trx_power(p, ids + 5*i, weighted);
+#ifdef TRX_MIXED
+    if (!sign) sign = trx_power(p, ids + 5*i, weighted);
+#endif
+    out[i] = sign;
+#else
+    out[i] = trx_power(p, ids + 5*i, weighted);
+#endif
 }
 
 struct Device {
