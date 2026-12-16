@@ -202,7 +202,7 @@ impl<'a, const WEIGHTED: bool> Filters<'a, WEIGHTED> {
 
     // A negative result puts q below the lifted plane of a positive tetrahedron.
     // Ordinary mode eliminates weight loads and arithmetic at compile time.
-    #[inline]
+    #[inline(always)]
     pub(crate) fn power(&self, ids: [u32; 5]) -> Ordering {
         let p = self.p;
         let weights = self.w;
@@ -228,6 +228,14 @@ impl<'a, const WEIGHTED: bool> Filters<'a, WEIGHTED> {
         if det.abs() > self.power_limit {
             return certified_sign(det);
         }
+        self.local_power(ids, det, [x, y, z, v])
+    }
+
+    #[inline(never)]
+    fn local_power(&self, ids: [u32; 5], det: f64, [x, y, z, v]: [Point; 4]) -> Ordering {
+        let p = self.p;
+        let weights = self.w;
+        let delta = |i: usize| weights[ids[0] as usize] - weights[ids[i] as usize];
         let m = max_magnitude(
             max_magnitude(span(x), span(y)),
             max_magnitude(span(z), span(v)),

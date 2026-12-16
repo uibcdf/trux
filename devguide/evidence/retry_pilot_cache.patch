@@ -1,0 +1,77 @@
+--- a/src/mesh.rs
++++ b/src/mesh.rs
+@@ -3 +3 @@
+-use crate::predicates::{Filters, cross, dot, sub};
++use crate::predicates::{Filters, Translations, cross, dot, sub};
+@@ -68 +68 @@
+-    fn power_sign(&self, cell: &Tet, q: u32) -> Ordering {
++    fn power_sign(&self, cell: &Tet, q: u32, translated: &mut Translations) -> Ordering {
+@@ -70 +70 @@
+-        self.filters.power([a, b, c, d, q])
++        self.filters.translated([a, b, c, d, q], translated)
+@@ -74,2 +74,2 @@
+-    fn conflict(&self, cell: &Tet, q: u32) -> Result<bool> {
+-        match self.power_sign(cell, q) {
++    fn conflict(&self, cell: &Tet, q: u32, translated: &mut Translations) -> Result<bool> {
++        match self.power_sign(cell, q, translated) {
+@@ -251,0 +252 @@
++    translated: Translations,
+@@ -265,0 +267 @@
++            translated: Translations::new(n),
+@@ -415,0 +418 @@
++        self.translated.begin();
+@@ -445 +448 @@
+-                        s.conflict(&self.cells[other], q)?
++                        s.conflict(&self.cells[other], q, &mut self.translated)?
+@@ -449 +452 @@
+-                (!W && id == seed) || s.conflict(tet, q)?
++                (!W && id == seed) || s.conflict(tet, q, &mut self.translated)?
+--- a/src/predicates.rs
++++ b/src/predicates.rs
+@@ -92,0 +93,19 @@
++pub(crate) struct Translations {
++    rows: Vec<(u32, Point, f64)>,
++    pub(crate) generation: u32,
++}
++impl Translations {
++    pub(crate) fn begin(&mut self) {
++        self.generation += 1;
++        if self.generation == 65536 {
++            self.generation = 1;
++            self.rows.fill((0, [0.; 3], 0.));
++        }
++    }
++    pub(crate) fn new(_n: usize) -> Self {
++        Self {
++            rows: vec![(0, [0.; 3], 0.); 64],
++            generation: 0,
++        }
++    }
++}
+@@ -202,0 +222,26 @@
++    #[inline]
++    pub(crate) fn translated(&self, ids: [u32; 5], cache: &mut Translations) -> Ordering {
++        let [a, b, c, d, q] = ids;
++        let mut row = |i: u32| {
++            let key = (cache.generation << 16) | i;
++            let entry = &mut cache.rows[(i & 63) as usize];
++            if entry.0 != key {
++                let u = sub(self.p[i as usize], self.p[q as usize]);
++                let h = if WEIGHTED {
++                    dot(u, u) + (self.w[q as usize] - self.w[i as usize])
++                } else {
++                    dot(u, u)
++                };
++                *entry = (key, u, h);
++            }
++            (entry.1, entry.2)
++        };
++        let [(x, hx), (y, hy), (z, hz), (v, hv)] = [a, b, c, d].map(&mut row);
++        let yz = cross(y, z);
++        let xv = cross(x, v);
++        let det = (dot(x, yz) * hv - dot(v, yz) * hx) + (dot(y, xv) * hz - dot(z, xv) * hy);
++        if det.abs() > self.power_limit {
++            return certified_sign(det);
++        }
++        self.power(ids)
++    }

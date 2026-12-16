@@ -52,6 +52,8 @@ with their consumers.
 
 | Where to start | What it covers |
 | --- | --- |
+| [Power tests during insertion](retry_results.md) | Repeated work, query-relative determinants and paired CPU measurements |
+| [Execution and precision matrix](mode_results.md) | Output subsets, tie policies, paired meshes and experimental CPU and CUDA power filters |
 | [Spatial jobs](jobs_results.md) | Per-worker waits, cut directions, deferred insertions and direct two-region dispatch |
 | [Constructor walk](walk_results.md) | Shared face calculations, exact exit checks and spatial phase timings |
 | [Orientation checks](orientation_results.md) | Grouped checks, certified signs, error order and CPU timing |
@@ -83,6 +85,9 @@ with their consumers.
 | [Evaluation](evaluation.md) | Executable tests, benchmarks, reproducibility and independent controls |
 | [Measurements](results.md) | First single-core evidence and what can be inferred from it |
 
+For the spatial jobs study, use
+`77213d6227235138d5d26d45290ed7dc35b0e5d4`
+as shown in [the power test study](retry_results.md#reproduction).
 For the constructor walk study, use
 `9171f3b38b05c6587763d923bf21509232b1920a`
 as shown in [the spatial jobs study](jobs_results.md#reproduction).

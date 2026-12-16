@@ -10,6 +10,10 @@ See [construction and face checks](construction.md) for the
 follow-up on full mesh requests. The [weighted certificate benchmark](certificate.md)
 includes a CPU-only comparison and a hybrid comparison on changing meshes.
 
+The [precision matrix](../../devguide/mode_results.md) also tests a
+standalone CUDA binary32 filter on packets with their own exact signs.
+The full constructor still accepts binary64 arrays.
+
 ## CPU trace
 
 Start from the repository root. Use a new scratch directory outside the
@@ -23,14 +27,14 @@ work=$(mktemp -d)
 export CARGO_INCREMENTAL=0 PYTHONDONTWRITEBYTECODE=1
 export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1
 export NUMEXPR_NUM_THREADS=1 RAYON_NUM_THREADS=1
-sha256sum --quiet -c devguide/evidence/jobs.sha256
+sha256sum --quiet -c devguide/evidence/retry.sha256
 python -m pytest --receptor=llm -o cache_dir="$work/pytest" benchmarks/device
 mkdir "$work/capture"
 cp -R Cargo.toml Cargo.lock src "$work/capture/"
 cp benchmarks/device/probe.rs "$work/capture/src/probe.rs"
 (
     cd "$work/capture"
-    sed -i '/^        self.filters.power(\[a, b, c, d, q\])$/i\        crate::predicates::probe::record([a, b, c, d, q]);' src/mesh.rs
+    sed -i '/^        self.filters.power(\[q, a, b, c, d\])$/i\        crate::predicates::probe::record([a, b, c, d, q]);' src/mesh.rs
     test "$(grep -c 'probe::record' src/mesh.rs)" = 1
     printf '\n#[path = "probe.rs"]\npub(crate) mod probe;\n' >>src/predicates.rs
     export CARGO_TARGET_DIR="$work/capture-target"
@@ -45,6 +49,10 @@ cna="$shared/whole-analysis-restored-2026-12-03/inputs/5cna-input.npz"
 nice -n 10 taskset -c 10,11,12,13 env RAYON_NUM_THREADS=4 \
     python benchmarks/device/packets.py "$bin" "$work" --qn "$qn" --cna "$cna" >"$work/cpu.jsonl"
 ```
+
+The probe records the cell vertices first and the query last for comparison
+with historical packets. The constructor now evaluates the equivalent even
+permutation with the query first. This replay measures the recorded order.
 
 Omit both packet arguments to generate only the two synthetic traces.
 The local molecular packets belong to OpenCASTp. The [generator](packets.py)

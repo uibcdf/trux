@@ -134,11 +134,15 @@ The [job study](jobs_results.md) measures per-worker completion and
 replay. Keep the two-region join and the current four-region iterator.
 A narrower projected interval with nearby directions lowered four-worker
 retries by 2.99% but saved only 0.06% on complete weighted calls.
-Next, measure how often an attempted insertion reaches a foreign
-cell immediately, after testing the seed or after a longer flood.
-Count abandoned power tests and walk visits by round before attempting
-to reuse work. Preserve exact recovery, first errors, tie witnesses and
-region order. Repeat full calls with both timing orders and CPU sets.
+The [retry study](retry_results.md) found that only 6.43% of four-worker
+weighted replay tests had matching earlier inputs. Keep the query as
+the common subtraction origin. Skip the per-vertex caches.
+Next, separate the cost of local bounds from exact recovery by input
+scale. Measure the impact on the distant-site control and on small
+four-region requests. Preserve failure order and all tie witnesses.
+Run the [mode matrix](mode_results.md) when revising the predicates.
+The single and mixed filters need a reviewed error bound and tests of
+other geometric predicates before considering a public precision option.
 Retain independent CPU, GPU and hybrid evaluations.
 
 | Mode | First experiment | Evidence required to keep it |

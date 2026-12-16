@@ -55,16 +55,23 @@ int main(int argc, char **argv) try {
     read_block(in,header,3);
     const auto sites=header[0], n=header[1], weighted=header[2];
     require(sites>=5 && sites<=40000 && n && n<=2000000 && weighted<=1, "invalid header");
-    std::vector<double> p(sites*4);
+    std::vector<double> input(sites*4);
     std::vector<unsigned> ids(n*5);
     std::vector<unsigned char> oracle(n), output(n), first(n);
-    read_block(in,p.data(),p.size());
+    read_block(in,input.data(),input.size());
     read_block(in,ids.data(),ids.size());
     read_block(in,oracle.data(),oracle.size());
     require(in.peek()==EOF, "unexpected trace suffix");
-    for (double value : p)
+    for (double value : input)
         require(value==0 || (std::abs(value)>=0x1.0p-100 && std::abs(value)<=0x1.0p100),
                 "input outside numeric domain");
+#ifdef TRX_SINGLE
+    // Refuse to round a packet whose reference describes other inputs.
+    std::vector<float> p(input.begin(),input.end());
+    require(std::equal(input.begin(),input.end(),p.begin()), "single input is not binary32");
+#else
+    const auto &p = input;
+#endif
     for (auto id : ids) require(id<sites, "invalid site index");
     for (auto sign : oracle) require(sign>=1 && sign<=3, "invalid reference sign");
     std::ifstream file(argv[2]);

@@ -62,12 +62,13 @@ impl<'a, const WEIGHTED: bool> Sites<'a, WEIGHTED> {
         self.filters.orient([a, b, c, q])
     }
 
-    // Return only the sign from the large predicate. Keep the
-    // diagnostic payload off the common nonzero path in each flood.
-    #[inline(never)]
+    // Use the same subtraction origin throughout the flood. Moving q
+    // to the front takes four swaps, preserving the determinant sign.
+    // Keep the original cell and query order for tie witnesses below.
+    #[inline(always)]
     fn power_sign(&self, cell: &Tet, q: u32) -> Ordering {
         let [a, b, c, d] = cell.sites;
-        self.filters.power([a, b, c, d, q])
+        self.filters.power([q, a, b, c, d])
     }
 
     #[inline(always)]
@@ -947,6 +948,44 @@ fn edge_table(rows: impl Iterator<Item = [i32; 4]>, count: usize, sites: usize) 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn query_origin_preserves_signs_and_original_witness() {
+        let cell = Tet {
+            sites: [0, 1, 2, 3],
+            links: [FAR; 4],
+        };
+        let witness = [0, 1, 2, 3, 4];
+        for base in [0., 2f64.powi(40)] {
+            let mut p = [
+                [0.; 3],
+                [1., 0., 0.],
+                [0., 1., 0.],
+                [0., 0., 1.],
+                [1.; 3],
+                [2f64.powi(100); 3],
+            ];
+            for point in &mut p[..5] {
+                *point = point.map(|x| x + base);
+            }
+            let plain = Sites::<false>::new(&p, &[], None);
+            assert_eq!(plain.conflict(&cell, 4), Err(PowerTie(witness)));
+            for delta in [-1., -2f64.powi(-90), 0., 2f64.powi(-90), 1.] {
+                let weights = [0., 0., 0., 0., delta, 0.];
+                let weighted = Sites::<true>::new(&p, &weights, None);
+                assert_eq!(
+                    weighted.power_sign(&cell, 4),
+                    weighted.filters.power(witness)
+                );
+                let expected = if delta == 0. {
+                    Err(PowerTie(witness))
+                } else {
+                    Ok(delta > 0.)
+                };
+                assert_eq!(weighted.conflict(&cell, 4), expected);
+            }
+        }
+    }
 
     #[test]
     fn failed_cone_check_rejects_final_and_overlapped_blocks() {

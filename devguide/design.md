@@ -330,6 +330,15 @@ Allowing for the rounding of the bounds themselves, the implemented
 thresholds are `64ε ‖x‖∞ ‖y‖∞ ‖z‖∞` and `512ε m³ H`. These thresholds
 choose arithmetic precision. They do not define geometric equality.
 
+During [construction](retry_results.md) we evaluate this formula with
+the rows in the order `[q,a,b,c,d]`. The inserted site then serves as
+the subtraction origin throughout a cavity traversal. Moving it across
+four rows preserves the sign of the five-row determinant, including
+zero. The bound applies to any row order. The local test and integer
+recovery use the same order as the quick test. Symbolic resolution and
+strict errors still receive `[a,b,c,d,q]` from the original cell.
+A particular query can take a different precision path after rotation.
+
 ### Mesh-wide bounds
 
 Each constructor computes two upper bounds before selecting the seed.

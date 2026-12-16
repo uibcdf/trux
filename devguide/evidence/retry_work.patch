@@ -1,0 +1,84 @@
+--- a/src/mesh.rs
++++ b/src/mesh.rs
+@@ -239,0 +240,8 @@
++#[derive(Default)]
++struct Attempt {
++    walk: usize,
++    owned: usize,
++    seed: [u32; 4],
++    power: Vec<([u32; 4], bool)>,
++}
++
+@@ -240,0 +249,2 @@
++    trace: Attempt,
++    retries: Vec<(u32, Attempt)>,
+@@ -256,0 +267,2 @@
++            trace: Attempt::default(),
++            retries: Vec::new(),
+@@ -379 +391 @@
+-    fn locate<const W: bool>(&self, s: &Sites<W>, q: u32) -> Result<u32> {
++    fn locate<const W: bool>(&mut self, s: &Sites<W>, q: u32) -> Result<u32> {
+@@ -382,0 +395 @@
++            self.trace.walk += 1;
+@@ -414,0 +428,3 @@
++        self.trace.walk = 0;
++        self.trace.owned = 0;
++        self.trace.power.clear();
+@@ -415,0 +432 @@
++        self.trace.seed = self.cells[seed as usize].sites;
+@@ -432,0 +450 @@
++            self.trace.owned += 1;
+@@ -445 +463,3 @@
+-                        s.conflict(&self.cells[other], q)?
++                        let sign = s.conflict(&self.cells[other], q)?;
++                        self.trace.power.push((self.cells[other].sites, sign));
++                        sign
+@@ -449 +469,5 @@
+-                (!W && id == seed) || s.conflict(tet, q)?
++                (!W && id == seed) || {
++                    let sign = s.conflict(tet, q)?;
++                    self.trace.power.push((tet.sites, sign));
++                    sign
++                }
+--- a/src/spatial.rs
++++ b/src/spatial.rs
+@@ -167 +167,8 @@
+-            for q in deferred.into_iter().flatten() {
++            let mut pending = std::mem::take(&mut self.retries);
++            for peer in &mut peers {
++                pending.append(&mut peer.retries);
++            }
++            assert_eq!(deferred.iter().map(Vec::len).sum::<usize>(), pending.len());
++            let mut counts = [0usize; 12];
++            for (q, (old_q, old)) in deferred.into_iter().flatten().zip(pending) {
++                assert_eq!(q, old_q);
+@@ -168,0 +176,25 @@
++                let new = &self.trace;
++                counts[old.owned.min(2)] += 1;
++                counts[3] += old.walk;
++                counts[4] += new.walk;
++                counts[5] += old.power.len();
++                counts[6] += new.power.len();
++                counts[7] += usize::from(old.seed == new.seed && !old.seed.contains(&FAR));
++                counts[8] += old.power.iter().zip(&new.power).take_while(|(a,b)| a==b).count();
++                for (i, &(ids, sign)) in new.power.iter().enumerate() {
++                    let mut key = ids;
++                    key.sort_unstable();
++                    let mut matching = false;
++                    let mut unordered = false;
++                    for &(mut earlier, value) in &old.power {
++                        matching |= earlier == ids;
++                        earlier.sort_unstable();
++                        if earlier == key {
++                            assert_eq!(sign, value);
++                            unordered = true;
++                        }
++                    }
++                    counts[9] += usize::from(matching);
++                    counts[10] += usize::from(unordered);
++                    counts[11] += usize::from(i == 0 && matching);
++                }
+@@ -169,0 +202 @@
++            eprintln!("[{},{},{:?}]", stride, end - done, counts);
+@@ -270,0 +304 @@
++                self.retries.push((q, std::mem::take(&mut self.trace)));

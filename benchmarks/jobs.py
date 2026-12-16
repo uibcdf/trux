@@ -9,7 +9,8 @@ from pathlib import Path
 from statistics import median
 
 
-def capture(api, points, weights, threads):
+def capture(api, points, weights, threads, *, profile="regular"):
+    from profiles import buffers
     from two_cpu import digest
 
     # Only use this in a dedicated benchmark process. The probe writes
@@ -21,7 +22,7 @@ def capture(api, points, weights, threads):
             result = api.triangulate(
                 points,
                 weights=weights,
-                profile="regular",
+                profile=profile,
                 execution="cpu_spatial",
                 threads=threads,
             )
@@ -32,7 +33,7 @@ def capture(api, points, weights, threads):
         levels = list(map(json.loads, trace))
     if not levels:
         raise ValueError("expected a spatial probe build")
-    return levels, digest(result.simplices, result.hidden)
+    return levels, digest(*buffers(result))
 
 
 def record(path, baseline, n, rounds, cpus):

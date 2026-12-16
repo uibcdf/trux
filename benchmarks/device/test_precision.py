@@ -1,4 +1,4 @@
-"""Exercise the experimental mixed filter without a GPU or accelerator SDK."""
+"""Exercise single, double and mixed filters without a GPU or accelerator SDK."""
 
 import ctypes
 import shutil
@@ -13,7 +13,7 @@ from benchmarks.device import packets, rounding, verify
 
 
 @pytest.fixture(scope="module", params=["-O0", "-O3"])
-def classify(tmp_path_factory, request):
+def filters(tmp_path_factory, request):
     compiler = shutil.which("g++")
     if not compiler or not sys.platform.startswith("linux"):
         pytest.skip("host check requires Linux and g++")
@@ -26,6 +26,19 @@ def classify(tmp_path_factory, request):
 namespace narrow {
 #define TRX_NARROW
 #include "power.h"
+#undef TRX_NARROW
+}
+namespace single {
+#define TRX_SINGLE
+#include "power.h"
+#undef TRX_SINGLE
+}
+extern "C" unsigned decide32(const float *p, unsigned weighted) {
+    unsigned ids[] = {0,1,2,3,4};
+    std::feclearexcept(FE_ALL_EXCEPT);
+    unsigned sign = single::trx_power(p, ids, weighted);
+    if (std::fetestexcept(FE_INVALID | FE_OVERFLOW)) return 255;
+    return sign;
 }
 extern "C" unsigned decide(const double *p, unsigned weighted) {
     unsigned ids[] = {0,1,2,3,4};
@@ -53,13 +66,40 @@ extern "C" unsigned decide(const double *p, unsigned weighted) {
         ],
         check=True,
     )
-    decide = ctypes.CDLL(str(lib)).decide
+    dll = ctypes.CDLL(str(lib))
+    decide = dll.decide
+    single = dll.decide32
+    single.argtypes = [
+        np.ctypeslib.ndpointer(np.float32, shape=(5, 4), flags="C_CONTIGUOUS"),
+        ctypes.c_uint,
+    ]
+    single.restype = ctypes.c_uint
     decide.argtypes = [
         np.ctypeslib.ndpointer(np.float64, shape=(5, 4), flags="C_CONTIGUOUS"),
         ctypes.c_uint,
     ]
     decide.restype = ctypes.c_uint
+    return decide, single
+
+
+@pytest.fixture
+def classify(filters):
+    decide, _ = filters
     return lambda p, w: divmod(decide(np.ascontiguousarray(p), w), 4)
+
+
+@pytest.mark.parametrize("weighted", [False, True])
+def test_single_filter_uses_its_own_input_oracle(filters, weighted):
+    _, single = filters
+    data = packets.adversarial(weighted).astype("f4").reshape(-1, 5, 4)
+    accepted = 0
+    for sites in data:
+        expected = verify.lifted_sign(sites)
+        for p in (sites, sites[[4, 0, 1, 2, 3]]):
+            sign = single(p, weighted)
+            assert sign == 0 or (sign == expected and sign in (1, 2))
+            accepted += bool(sign)
+    assert 0 < accepted < 2 * len(data)
 
 
 def standard():

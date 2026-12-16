@@ -74,10 +74,12 @@ constexpr auto backend = "mixed";
 #else
 constexpr auto backend = "probe";
 #endif
+#elif defined(TRX_SINGLE)
+constexpr auto backend = "single";
 #else
 constexpr auto backend = "cuda";
 #endif
-__global__ void classify(const double *p, const unsigned *ids, unsigned char *out,
+__global__ void classify(const TrxInput *p, const unsigned *ids, unsigned char *out,
                          unsigned n, unsigned weighted) {
     unsigned i = blockIdx.x * blockDim.x + threadIdx.x;
     if (i >= n) return;
@@ -93,18 +95,18 @@ __global__ void classify(const double *p, const unsigned *ids, unsigned char *ou
 }
 
 struct Device {
-    double *p;
+    TrxInput *p;
     unsigned *ids;
     unsigned char *out;
     cudaStream_t stream;
     Device(size_t sites, size_t count, const char *) {
         check(cudaStreamCreate(&stream));
-        check(cudaMalloc(&p, sites*32));
+        check(cudaMalloc(&p, sites*4*sizeof(TrxInput)));
         check(cudaMalloc(&ids, count*20));
         check(cudaMalloc(&out, count));
     }
-    void points(const double *src, size_t n) {
-        check(cudaMemcpyAsync(p, src, n*32, cudaMemcpyHostToDevice, stream));
+    void points(const TrxInput *src, size_t n) {
+        check(cudaMemcpyAsync(p, src, n*4*sizeof(TrxInput), cudaMemcpyHostToDevice, stream));
     }
     void queries(const unsigned *src, size_t n) {
         check(cudaMemcpyAsync(ids, src, n*20, cudaMemcpyHostToDevice, stream));

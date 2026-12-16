@@ -1,5 +1,5 @@
 // One scalar predicate body for OpenCL C 1.2, CUDA C++ and SYCL.
-// Input is validated binary64 xyzw and five zero-based site indices.
+// Input is validated xyzw and five zero-based site indices.
 // 0 requests exact recovery. 1 is negative and 2 is positive.
 #ifdef __OPENCL_C_VERSION__
 #pragma OPENCL EXTENSION cl_khr_fp64 : enable
@@ -15,9 +15,18 @@
 #endif
 #endif
 
-// Keep original site reads and subtractions in binary64. Only narrow
-// translated values. The same determinant is used for both passes.
-#ifdef TRX_NARROW
+// Mixed precision narrows only after the differences. Single precision
+// requires binary32 input with its own reference signs.
+#ifdef TRX_SINGLE
+#if defined(TRX_NARROW) || defined(TRX_MIXED) || defined(TRX_PROBE) || defined(TRX_SYCL) || defined(__OPENCL_C_VERSION__)
+#error "single requires a separate host or CUDA replay"
+#endif
+typedef float TrxInput;
+#else
+typedef double TrxInput;
+#endif
+
+#if defined(TRX_NARROW) || defined(TRX_SINGLE)
 typedef float TrxReal;
 #else
 typedef double TrxReal;
@@ -25,7 +34,7 @@ typedef double TrxReal;
 
 typedef struct { TrxReal x, y, z; } TrxVec;
 
-TRX_FN TrxVec trx_sub(TRX_GLOBAL const double *p, TRX_GLOBAL const double *a) {
+TRX_FN TrxVec trx_sub(TRX_GLOBAL const TrxInput *p, TRX_GLOBAL const TrxInput *a) {
     TrxVec r = {(TrxReal)(p[0] - a[0]), (TrxReal)(p[1] - a[1]),
                 (TrxReal)(p[2] - a[2])};
     return r;
@@ -50,14 +59,14 @@ TRX_FN TrxReal trx_span(TrxVec u) {
 // Match the local bound of Filters::power in src/predicates.rs. No
 // relaxed math or contraction. The empirical check compares every
 // accepted sign to an integer determinant of the original input.
-TRX_FN unsigned char trx_power(TRX_GLOBAL const double *p,
+TRX_FN unsigned char trx_power(TRX_GLOBAL const TrxInput *p,
                                TRX_GLOBAL const unsigned int *ids,
                                unsigned int weighted) {
-    TRX_GLOBAL const double *a = p + 4 * ids[0];
-    TRX_GLOBAL const double *b = p + 4 * ids[1];
-    TRX_GLOBAL const double *c = p + 4 * ids[2];
-    TRX_GLOBAL const double *d = p + 4 * ids[3];
-    TRX_GLOBAL const double *q = p + 4 * ids[4];
+    TRX_GLOBAL const TrxInput *a = p + 4 * ids[0];
+    TRX_GLOBAL const TrxInput *b = p + 4 * ids[1];
+    TRX_GLOBAL const TrxInput *c = p + 4 * ids[2];
+    TRX_GLOBAL const TrxInput *d = p + 4 * ids[3];
+    TRX_GLOBAL const TrxInput *q = p + 4 * ids[4];
     TrxVec x = trx_sub(b, a), y = trx_sub(c, a);
     TrxVec z = trx_sub(d, a), v = trx_sub(q, a);
     TrxReal dx = weighted ? (TrxReal)(a[3] - b[3]) : (TrxReal)0;
@@ -66,7 +75,7 @@ TRX_FN unsigned char trx_power(TRX_GLOBAL const double *p,
     TrxReal dv = weighted ? (TrxReal)(a[3] - q[3]) : (TrxReal)0;
     TrxReal m = trx_max(trx_max(trx_span(x), trx_span(y)), trx_max(trx_span(z), trx_span(v)));
     TrxReal width = trx_max(trx_max(trx_abs(dx), trx_abs(dy)), trx_max(trx_abs(dz), trx_abs(dv)));
-#ifdef TRX_NARROW
+#if defined(TRX_NARROW) || defined(TRX_SINGLE)
     // Experimental filter only. Keep m^5 and the threshold well inside
     // the binary32 exponent range. Fall back for other input scales.
     if (!(m >= 0x1.0p-10f && m <= 0x1.0p10f && width <= 0x1.0p20f)) return 0;

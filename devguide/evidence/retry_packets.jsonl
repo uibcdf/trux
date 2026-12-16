@@ -1,0 +1,4 @@
+{"name": "stress-plain-64", "trace": "5a0c77ca2db710802575217ed66d474ba9f8f93c3993a18a0258e72cd1942c49", "weighted": false, "sites": 5340, "queries": 4272, "zeros": 24, "bits": 64}
+{"name": "stress-plain-32", "trace": "2af18f63d255e95b5abb51ab2c5608ca3f66cde93ecdccfe1bd0de20122d85ab", "weighted": false, "sites": 5340, "queries": 4272, "zeros": 72, "bits": 32}
+{"name": "stress-weighted-64", "trace": "d6f6895b3bce0d1fd6fe73919b8e769ac7cbf813297c4828e99486e6d61ceae8", "weighted": true, "sites": 5725, "queries": 4580, "zeros": 24, "bits": 64}
+{"name": "stress-weighted-32", "trace": "a284d1663a50097e99ff183f8a94eed0beacac7ab9289cb04b1523f3da988ac7", "weighted": true, "sites": 5725, "queries": 4580, "zeros": 72, "bits": 32}

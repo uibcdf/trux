@@ -1,0 +1,22 @@
+--- a/src/mesh.rs
++++ b/src/mesh.rs
+@@ -67 +67 @@
+-    #[inline(never)]
++    #[inline(always)]
+@@ -70 +70 @@
+-        self.filters.power([a, b, c, d, q])
++        self.filters.power([q, a, b, c, d])
+--- a/src/predicates.rs
++++ b/src/predicates.rs
+@@ -205 +205 @@
+-    #[inline]
++    #[inline(always)]
+@@ -230,0 +231,8 @@
++        self.local_power(ids, det, [x, y, z, v])
++    }
++
++    #[inline(never)]
++    fn local_power(&self, ids: [u32; 5], det: f64, [x, y, z, v]: [Point; 4]) -> Ordering {
++        let p = self.p;
++        let weights = self.w;
++        let delta = |i: usize| weights[ids[0] as usize] - weights[ids[i] as usize];

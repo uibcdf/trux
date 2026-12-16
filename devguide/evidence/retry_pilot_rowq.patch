@@ -1,0 +1,50 @@
+--- a/src/mesh.rs
++++ b/src/mesh.rs
+@@ -70 +70 @@
+-        self.filters.power([a, b, c, d, q])
++        self.filters.lifted_power([a, b, c, d, q])
+--- a/src/predicates.rs
++++ b/src/predicates.rs
+@@ -92,0 +93,4 @@
++#[repr(align(32))]
++#[derive(Clone, Copy)]
++struct Row(Point, f64);
++
+@@ -99,0 +104 @@
++    lifted: Vec<Row>,
+@@ -142,0 +148,13 @@
++            lifted: p
++                .iter()
++                .enumerate()
++                .map(|(i, &v)| {
++                    let r = sub(v, p[0]);
++                    let h = if WEIGHTED {
++                        dot(r, r) + (w[0] - w[i])
++                    } else {
++                        dot(r, r)
++                    };
++                    Row(v, h)
++                })
++                .collect(),
+@@ -202,0 +221,18 @@
++    #[inline]
++    pub(crate) fn lifted_power(&self, original: [u32; 5]) -> Ordering {
++        let ids = {
++            let [a, b, c, d, q] = original;
++            [q, a, b, c, d]
++        };
++        let [Row(o, h), Row(b, hb), Row(c, hc), Row(d, hd), Row(q, hq)] =
++            ids.map(|i| self.lifted[i as usize]);
++        let [x, y, z, v] = [b, c, d, q].map(|p| sub(p, o));
++        let yz = cross(y, z);
++        let xv = cross(x, v);
++        let det = (dot(x, yz) * (hq - h) - dot(v, yz) * (hb - h))
++            + (dot(y, xv) * (hd - h) - dot(z, xv) * (hc - h));
++        if det.abs() > 2.0 * self.power_limit {
++            return certified_sign(det);
++        }
++        self.power(original)
++    }
+@@ -205 +241 @@
+-    #[inline]
++    #[inline(never)]
