@@ -8,7 +8,7 @@ used the OpenCASTp process monitor with physical cores on one socket.
 ## Stored measurements
 
 ```bash
-sha256sum --quiet -c devguide/evidence/cofactor.sha256
+sha256sum --quiet -c devguide/evidence/flood.sha256
 python benchmarks/cofactors.py devguide/evidence/cofactor_{first,second}.jsonl \
     --device devguide/evidence/cofactor_paired.jsonl
 ```

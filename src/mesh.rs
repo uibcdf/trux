@@ -29,6 +29,19 @@ impl Tet {
     fn face(self, k: usize) -> Face {
         FACE[k].map(|i| self.sites[i])
     }
+
+    // A link's low bits identify the face we just crossed in this cell.
+    // Preserve the original push order of the three other faces.
+    #[inline]
+    fn forward_links(&self, entry: u32) -> [u32; 3] {
+        debug_assert!(entry < 4);
+        let [a, b, c, d] = self.links;
+        [
+            if entry == 0 { b } else { a },
+            if entry <= 1 { c } else { b },
+            if entry <= 2 { d } else { c },
+        ]
+    }
 }
 
 struct Sites<'a, const WEIGHTED: bool> {
@@ -224,6 +237,7 @@ const _: () = assert!(crate::MAX_SITES <= FOREIGN as usize);
 pub(crate) struct Mesh {
     cells: Vec<Tet>,
     free: Vec<u32>,
+    // Pending links encode both destination cell and entry face.
     stack: Vec<u32>,
     boundary: Vec<(Face, u32)>,
     local: LocalEdges,
@@ -362,8 +376,10 @@ impl Mesh {
             self.start = seed;
         }
         let first = self.free.len();
-        self.stack.push(seed);
-        while let Some(id) = self.stack.pop() {
+        // Use slot zero as a placeholder for the seed, which has no parent.
+        self.stack.push(seed * 4);
+        while let Some(link) = self.stack.pop() {
+            let id = link / 4;
             let index = id as usize;
             if self.marks[index] & !REMOVED == q {
                 continue;
@@ -395,7 +411,12 @@ impl Mesh {
             }
             self.marks[index] = q | REMOVED;
             self.free.push(id);
-            self.stack.extend(tet.links.map(|v| v / 4));
+            // The parent is already marked and cannot be recycled until
+            // the flood ends. Other paths can still revisit a marked cell.
+            if id == seed {
+                self.stack.push(tet.links[0]);
+            }
+            self.stack.extend(tet.forward_links(link % 4));
         }
         if self.free.len() == first {
             // A weighted site above the lower envelope can be hidden.
@@ -967,6 +988,26 @@ mod tests {
         let face = [1, 2, 3];
         assert!(local.prepare(&[(face, 0), (face, 1)], &[], 0));
         assert_eq!(local.neighbors(face, 0), Err(Inconsistent("open cavity")));
+    }
+
+    #[test]
+    fn forward_links_skip_only_the_entry_and_preserve_stack_order() {
+        let tet = Tet {
+            sites: [0, 1, FAR, 2],
+            links: [4 * LIMIT as u32 - 1, 8, 5, 14],
+        };
+        for entry in 0..4 {
+            let expected: Vec<_> = tet
+                .links
+                .iter()
+                .enumerate()
+                .filter_map(|(k, &link)| (k != entry).then_some(link))
+                .collect();
+            assert_eq!(tet.forward_links(entry as u32).as_slice(), expected);
+        }
+        let mut seed = vec![tet.links[0]];
+        seed.extend(tet.forward_links(0));
+        assert_eq!(seed, tet.links);
     }
 
     #[test]

@@ -119,10 +119,12 @@ workers and compares complete requests on two CPU sets. The
 [power determinant study](cofactor_results.md) reduces arithmetic in
 all CPU constructors, including deferred insertions. Combining density
 levels reduced copying but increased retries. Keep the current barriers.
-Next, measure how much of the deferred flood is spent on repeated
-neighbor visits. Try suppressing immediate backtracking while preserving
-the order of first visits, exact tie diagnostics and reciprocal links.
-Track total CPU time alongside latency.
+The [cavity traversal study](flood_results.md) removed immediate
+backtracking and preserved first visits and exact tie diagnostics.
+During replay this saved 23.75% of stack pops. Next, measure the cost of
+reading all four neighbors again to collect boundary faces. Compare
+with recording boundary candidates during traversal. Check boundary
+order, rollback, memory and total CPU time alongside latency.
 Retain independent CPU, GPU and hybrid evaluations.
 
 | Mode | First experiment | Evidence required to keep it |

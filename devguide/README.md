@@ -27,6 +27,7 @@ with their consumers.
 
 | Where to start | What it covers |
 | --- | --- |
+| [Cavity traversal](flood_results.md) | Incoming faces, ordered visits and complete CPU timings |
 | [Power determinant](cofactor_results.md) | Reusing cross products during CPU construction and comparing the GPU filters |
 | [Weighted certificate](certificate_results.md) | Cost of deferred planes on one, two and four CPU cores and reusable CUDA workspaces |
 | [Construction and face checks](construction_results.md) | Mixed Rust insertion, GPU verification of a fresh mesh and complete timings |
@@ -52,6 +53,9 @@ with their consumers.
 | [Evaluation](evaluation.md) | Executable tests, benchmarks, reproducibility and independent controls |
 | [Measurements](results.md) | First single-core evidence and what can be inferred from it |
 
+For the power determinant study, use
+`ffc02c2092501f17d1659197ca7e8bf12384e9bf`
+as shown in [the cavity study](flood_results.md#reproduction).
 For the weighted certificate study, use
 `13eab060083a7fe1565170532648e0522846f745`
 as shown in [the power study](cofactor_results.md#reproduction).

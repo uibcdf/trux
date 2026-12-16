@@ -126,6 +126,11 @@ elapsed times.
    every 64th site, then fill gaps at strides 32, 16, 8, 4, 2 and 1.
    The order improves spatial locality without renumbering sites.
 4. Walk from the last live finite cell. Flood through conflicting neighbors.
+   Store pending links as 32-bit words, including the reciprocal slot.
+   Expand the seed through all four faces. For each subsequent expansion,
+   omit the entry face and keep the remaining slots in their original
+   order. The parent remains marked until the flood ends. Other paths
+   still need the [duplicate check](flood_results.md).
    Exterior cells use hull visibility. On the supporting plane, compare
    the finite neighbor's lifted plane at the query. A weighted insertion
    can have an empty cavity. A single 32-bit mark per cell records

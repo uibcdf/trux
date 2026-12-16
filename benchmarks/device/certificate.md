@@ -14,7 +14,7 @@ study for a changed receiver. No checkout is edited by these commands.
 ## Read the recorded results
 
 ```bash
-sha256sum --quiet -c devguide/evidence/cofactor.sha256
+sha256sum --quiet -c devguide/evidence/flood.sha256
 python benchmarks/device/report_certificate.py
 ```
 
