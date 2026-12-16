@@ -1,0 +1,19 @@
+--- a/src/mesh.rs
++++ b/src/mesh.rs
+@@ -428,10 +428,12 @@
+         }
+         for &id in &self.free[first..] {
+             let tet = self.cells[id as usize];
+-            for (k, other) in tet.links.into_iter().enumerate() {
+-                if self.marks[(other / 4) as usize] & REMOVED == 0 {
+-                    self.boundary.push((tet.face(k), other));
+-                }
++            let [a, b, c, d] = tet.links.map(|link| self.marks[(link / 4) as usize] >> 31);
++            let mut exposed = 15 ^ (a | (b << 1) | (c << 2) | (d << 3));
++            while exposed != 0 {
++                let k = exposed.trailing_zeros() as usize;
++                self.boundary.push((tet.face(k), tet.links[k]));
++                exposed &= exposed - 1;
+             }
+         }
+         if self.boundary.is_empty() {

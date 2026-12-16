@@ -139,6 +139,12 @@ elapsed times.
    duplicate visits even after removal. A live cell cannot link to a
    previously freed slot, so a removed neighbor during this flood belongs
    to the current cavity. Reused slots start with a fresh mark.
+   Once the flood completes, visit removed cells in groups of at most
+   16. Each of the four slots writes its face and reciprocal link at
+   the next free position in a 64-entry scratch array. Only a surviving
+   neighbor advances that position. Append the valid prefix in order.
+   This [boundary pass](boundary_results.md) runs before any cell is
+   recycled and changes neither empty nor deferred insertions.
 5. Cone the boundary to the new site. Reuse dead cell slots and match
    local edge pairs with a reusable 64 × 64 table. A per-site word
    stores the cone generation in its upper 16 bits and the vertex rank

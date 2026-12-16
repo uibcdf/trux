@@ -121,10 +121,12 @@ all CPU constructors, including deferred insertions. Combining density
 levels reduced copying but increased retries. Keep the current barriers.
 The [cavity traversal study](flood_results.md) removed immediate
 backtracking and preserved first visits and exact tie diagnostics.
-During replay this saved 23.75% of stack pops. Next, measure the cost of
-reading all four neighbors again to collect boundary faces. Compare
-with recording boundary candidates during traversal. Check boundary
-order, rollback, memory and total CPU time alongside latency.
+During replay this saved 23.75% of stack pops. The [boundary comparison](boundary_results.md)
+retains a separate pass and compacts exposed faces in small groups.
+Next, measure repeated vertex rank lookups in cone assembly. Compare
+reusing the three local ranks per triangle with computing them again.
+Account for temporary storage, the 65-vertex fallback, exact link order
+and complete CPU time alongside latency.
 Retain independent CPU, GPU and hybrid evaluations.
 
 | Mode | First experiment | Evidence required to keep it |

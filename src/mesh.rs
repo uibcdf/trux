@@ -268,6 +268,27 @@ impl Mesh {
         self.cells[(b / 4) as usize].links[(b % 4) as usize] = a;
     }
 
+    #[inline]
+    fn collect_boundary(&mut self, first: usize) {
+        // Write one candidate at a time and advance only for exposed
+        // faces. An internal face is overwritten by the next candidate.
+        // Bound scratch independently of cavity size and keep the order
+        // used by the cone's reverse traversal and recycled slot assignment.
+        const CELLS: usize = 16;
+        let mut batch = [([0; 3], 0); 4 * CELLS];
+        for group in self.free[first..].chunks(CELLS) {
+            let mut count = 0;
+            for &id in group {
+                let tet = self.cells[id as usize];
+                for (k, other) in tet.links.into_iter().enumerate() {
+                    batch[count] = (tet.face(k), other);
+                    count += usize::from(self.marks[(other / 4) as usize] & REMOVED == 0);
+                }
+            }
+            self.boundary.extend_from_slice(&batch[..count]);
+        }
+    }
+
     // Cone each exposed face to the incoming site. Two base triangles
     // sharing an edge give exactly one pair of new opposing faces.
     fn cone<const W: bool, const BATCH: bool>(&mut self, s: &Sites<W>, q: u32) -> Result<()> {
@@ -426,14 +447,7 @@ impl Mesh {
                 Err(Inconsistent("missing ordinary site"))
             };
         }
-        for &id in &self.free[first..] {
-            let tet = self.cells[id as usize];
-            for (k, other) in tet.links.into_iter().enumerate() {
-                if self.marks[(other / 4) as usize] & REMOVED == 0 {
-                    self.boundary.push((tet.face(k), other));
-                }
-            }
-        }
+        self.collect_boundary(first);
         if self.boundary.is_empty() {
             return Err(Inconsistent("empty cavity boundary"));
         }
@@ -988,6 +1002,35 @@ mod tests {
         let face = [1, 2, 3];
         assert!(local.prepare(&[(face, 0), (face, 1)], &[], 0));
         assert_eq!(local.neighbors(face, 0), Err(Inconsistent("open cavity")));
+    }
+
+    #[test]
+    fn boundary_keeps_removal_order_face_winding_and_remote_slots() {
+        let mut mesh = Mesh::empty(20, 20);
+        // Four neighbors in a different order from the local slots.
+        let links = [11, 0, 14, 5];
+        let mut expected = Vec::new();
+        mesh.free.push(99); // A stale free slot is outside this flood.
+        for i in 0..33u32 {
+            let tet = Tet {
+                sites: [i, i + 1, FAR, i + 3],
+                links: links.map(|link| 16 * i + link),
+            };
+            mesh.cells.push(tet);
+            mesh.free.push(i);
+            mesh.marks.extend([REMOVED | 7; 4]);
+            // Cross two full blocks and a partial block. Exercise all
+            // exposure patterns, including an entirely internal cell.
+            let mask = if i == 32 { 15 } else { i % 16 };
+            for (k, other) in tet.links.into_iter().enumerate() {
+                if mask & (1 << k) != 0 {
+                    mesh.marks[(other / 4) as usize] = 7;
+                    expected.push((tet.face(k), other));
+                }
+            }
+        }
+        mesh.collect_boundary(1);
+        assert_eq!(mesh.boundary, expected);
     }
 
     #[test]

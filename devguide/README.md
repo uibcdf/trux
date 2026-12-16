@@ -17,7 +17,8 @@ origin URL with `trux.git`, keeping the same host and transport.
   digest recorded by each build. The rename changes provider identity.
   Numeric layouts, unit conventions, tie policies and profiles are unchanged.
 
-The [current source manifest](evidence/trux.sha256) covers this rename.
+The [rename manifest](evidence/trux.sha256) belongs to
+[853b873](https://git.uibcdf.org/MolI/trux/src/commit/853b873aa74f19a11952e6e3c0b70dd4a43bd027).
 For the [cavity study](flood_results.md) use the final
 [pre-rename commit](https://git.uibcdf.org/MolI/trux/src/commit/41513df5c14e5adc81cb6192d80c263df68bd6cf).
 Historical commands use the package, file names and manifests of the
@@ -51,6 +52,7 @@ with their consumers.
 
 | Where to start | What it covers |
 | --- | --- |
+| [Cavity boundary](boundary_results.md) | Ordered compaction, traversal alternatives and complete CPU timings |
 | [Cavity traversal](flood_results.md) | Incoming faces, ordered visits and complete CPU timings |
 | [Power determinant](cofactor_results.md) | Reusing cross products during CPU construction and comparing the GPU filters |
 | [Weighted certificate](certificate_results.md) | Cost of deferred planes on one, two and four CPU cores and reusable CUDA workspaces |

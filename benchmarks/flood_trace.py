@@ -25,7 +25,7 @@ def insert_once(text, anchor, extra):
     return text.replace(anchor, anchor + "\n" + extra)
 
 
-def prepare(source, destination):
+def prepare(source, destination, *, boundary=False):
     destination.mkdir()
     for file in ("Cargo.toml", "Cargo.lock"):
         shutil.copyfile(source / file, destination / file)
@@ -57,6 +57,32 @@ def prepare(source, destination):
         """            trace.expanded += 1;
             *trace.visits.last_mut().unwrap() |= REMOVED;""",
     )
+    if boundary:
+        # Both variants have completed the flood at this point. Measure
+        # extraction only, before independently enumerating every face.
+        text = insert_once(
+            text,
+            '                Err(Inconsistent("missing ordinary site"))\n            };\n        }',
+            "        let started = std::time::Instant::now();",
+        )
+        end = "        if self.boundary.is_empty() {"
+        if text.count(end) != 1:
+            raise ValueError("missing boundary check")
+        check = """        trace.boundary_ns = started.elapsed().as_nanos() as usize;
+        trace.candidates = (self.free.len() - first) * 4;
+        trace.faces = self.boundary.len();
+        let mut actual = self.boundary.iter();
+        for &cell in &self.free[first..] {
+            let t = self.cells[cell as usize];
+            for (k, &link) in t.links.iter().enumerate() {
+                if self.marks[(link / 4) as usize] & REMOVED == 0 {
+                    assert_eq!(actual.next(), Some(&(t.face(k), link)));
+                }
+            }
+        }
+        assert_eq!(actual.next(), None);
+"""
+        text = text.replace(end, check + end)
     file.write_text(text)
 
 
@@ -137,13 +163,17 @@ def compare(args):
                     phases = {}
                     for phase in PHASES:
                         a, b = before[0][phase], after[0][phase]
-                        n, pops, visits, expanded = a
+                        n, pops, visits, expanded = a[:4]
                         if (
-                            a[:1] + a[2:] != b[:1] + b[2:]
+                            a[:1] + a[2:4] != b[:1] + b[2:4]
                             or not n <= visits <= b[1] <= pops
                         ):
                             raise ValueError("inconsistent counters")
-                        if phase != "local" and pops != n + 4 * expanded:
+                        if (
+                            not args.boundary
+                            and phase != "local"
+                            and pops != n + 4 * expanded
+                        ):
                             raise ValueError("incomplete reference flood")
                         phases[phase] = dict(
                             sites=n,
@@ -152,6 +182,19 @@ def compare(args):
                             prior=pops,
                             current=b[1],
                         )
+                        if args.boundary:
+                            if a[:6] != b[:6] or len(a) != 7 or len(b) != 7:
+                                raise ValueError("boundary or traversal counts differ")
+                            if not 0 <= a[5] <= a[4] <= 4 * expanded or (
+                                phase != "local" and a[4] != 4 * expanded
+                            ):
+                                raise ValueError("invalid candidate count")
+                            phases[phase].update(
+                                candidates=a[4],
+                                faces=a[5],
+                                prior_ns=a[6],
+                                current_ns=b[6],
+                            )
                     print(
                         json.dumps(
                             dict(
@@ -178,8 +221,14 @@ if __name__ == "__main__":
     run.add_argument("prior", type=Path)
     run.add_argument("current", type=Path)
     run.add_argument("--case", nargs=2, action="append", required=True)
+    for command in (prep, run):
+        command.add_argument(
+            "--boundary",
+            action="store_true",
+            help="time and verify ordered cavity faces",
+        )
     args = parser.parse_args()
     if args.action == "prepare":
-        prepare(args.source, args.destination)
+        prepare(args.source, args.destination, boundary=args.boundary)
     else:
         compare(args)

@@ -1,0 +1,87 @@
+--- a/src/mesh.rs
++++ b/src/mesh.rs
+@@ -238,7 +238,8 @@
+     cells: Vec<Tet>,
+     free: Vec<u32>,
+     // Pending links encode both destination cell and entry face.
+-    stack: Vec<u32>,
++    stack: Vec<(u32, u32)>,
++    exposed: Vec<u8>,
+     boundary: Vec<(Face, u32)>,
+     local: LocalEdges,
+     edges: HashMap<[u32; 2], u32>,
+@@ -254,6 +255,7 @@
+             cells: Vec::with_capacity(capacity),
+             free: Vec::new(),
+             stack: Vec::new(),
++            exposed: Vec::new(),
+             boundary: Vec::new(),
+             local: LocalEdges::new(n),
+             edges: HashMap::new(),
+@@ -377,11 +379,15 @@
+         }
+         let first = self.free.len();
+         // Use slot zero as a placeholder for the seed, which has no parent.
+-        self.stack.push(seed * 4);
+-        while let Some(link) = self.stack.pop() {
++        self.exposed.clear();
++        self.stack.push((seed * 4, 0));
++        while let Some((link, origin)) = self.stack.pop() {
+             let id = link / 4;
+             let index = id as usize;
+             if self.marks[index] & !REMOVED == q {
++                if self.marks[index] == q {
++                    self.exposed[(origin / 4) as usize] |= 1 << (origin % 4);
++                }
+                 continue;
+             }
+             if LOCAL && self.marks[index] == FOREIGN {
+@@ -407,16 +413,27 @@
+             };
+             if !conflict {
+                 self.marks[index] = q;
++                if id != seed {
++                    self.exposed[(origin / 4) as usize] |= 1 << (origin % 4);
++                }
+                 continue;
+             }
+             self.marks[index] = q | REMOVED;
+             self.free.push(id);
+             // The parent is already marked and cannot be recycled until
+             // the flood ends. Other paths can still revisit a marked cell.
++            let base = (self.exposed.len() as u32) * 4;
++            self.exposed.push(0);
+             if id == seed {
+-                self.stack.push(tet.links[0]);
++                self.stack.push((tet.links[0], base));
+             }
+-            self.stack.extend(tet.forward_links(link % 4));
++            let entry = link % 4;
++            let [a, b, c] = tet.forward_links(entry);
++            self.stack.extend([
++                (a, base + u32::from(entry == 0)),
++                (b, base + 1 + u32::from(entry <= 1)),
++                (c, base + 2 + u32::from(entry <= 2)),
++            ]);
+         }
+         if self.free.len() == first {
+             // A weighted site above the lower envelope can be hidden.
+@@ -426,12 +443,13 @@
+                 Err(Inconsistent("missing ordinary site"))
+             };
+         }
+-        for &id in &self.free[first..] {
++        for (&id, &mask) in self.free[first..].iter().zip(&self.exposed) {
+             let tet = self.cells[id as usize];
+-            for (k, other) in tet.links.into_iter().enumerate() {
+-                if self.marks[(other / 4) as usize] & REMOVED == 0 {
+-                    self.boundary.push((tet.face(k), other));
+-                }
++            let mut exposed = mask;
++            while exposed != 0 {
++                let k = exposed.trailing_zeros() as usize;
++                self.boundary.push((tet.face(k), tet.links[k]));
++                exposed &= exposed - 1;
+             }
+         }
+         if self.boundary.is_empty() {

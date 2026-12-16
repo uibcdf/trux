@@ -1,0 +1,25 @@
+--- a/src/mesh.rs
++++ b/src/mesh.rs
+@@ -426,13 +426,17 @@
+                 Err(Inconsistent("missing ordinary site"))
+             };
+         }
+-        for &id in &self.free[first..] {
+-            let tet = self.cells[id as usize];
+-            for (k, other) in tet.links.into_iter().enumerate() {
+-                if self.marks[(other / 4) as usize] & REMOVED == 0 {
+-                    self.boundary.push((tet.face(k), other));
++        let mut batch = [([0; 3], 0); 64];
++        for group in self.free[first..].chunks(16) {
++            let mut count = 0;
++            for &id in group {
++                let tet = self.cells[id as usize];
++                for (k, other) in tet.links.into_iter().enumerate() {
++                    batch[count] = (tet.face(k), other);
++                    count += usize::from(self.marks[(other / 4) as usize] & REMOVED == 0);
+                 }
+             }
++            self.boundary.extend_from_slice(&batch[..count]);
+         }
+         if self.boundary.is_empty() {
+             return Err(Inconsistent("empty cavity boundary"));
