@@ -24,8 +24,24 @@ namespace single {
 #endif
 
 namespace {
-constexpr unsigned far_site = 1023, dead = 1024;
-#ifdef TRX_EXTENDED
+#if defined(TRX_WIDE) && !defined(TRX_LOCAL)
+#error "wide keys require the local constructor"
+#endif
+#if defined(TRX_HINTS) && !(defined(TRX_WIDE) && defined(TRX_STAR))
+#error "precomputed hints require the wide star constructor"
+#endif
+#ifdef TRX_WIDE
+using Key = unsigned long long;
+constexpr unsigned site_bits = 16;
+#else
+using Key = unsigned;
+constexpr unsigned site_bits = 10;
+#endif
+constexpr unsigned far_site = (1u << site_bits) - 1, dead = far_site + 1;
+#ifdef TRX_WIDE
+// Keep the strict host receiver available for every frame.
+constexpr unsigned max_sites = 40000;
+#elif defined(TRX_EXTENDED)
 constexpr unsigned max_sites = far_site;
 #else
 constexpr unsigned max_sites = 512;
@@ -52,8 +68,12 @@ __device__ Ball<F> marker(int tag) {
     return {0,0,0,F(tag)};
 }
 #endif
+#ifdef TRX_WIDE
+constexpr unsigned cavity = 384, buckets = 1024;
+#else
 constexpr unsigned cavity = 96, buckets = 512;
-constexpr unsigned reversed = 1u << 30, paired = 1u << 31;
+#endif
+constexpr Key reversed = Key(1) << (3 * site_bits), paired = reversed << 1;
 enum Failure : unsigned { flat = 1, uncertain = 2, overflow = 4, topology = 8, duplicate = 16 };
 
 struct Frame {
@@ -75,11 +95,11 @@ __device__ unsigned far_slot(uint4 t) {
            t.w == far_site ? 3 : 4;
 }
 
-__device__ unsigned oriented_key(uint3 f) {
+__device__ Key oriented_key(uint3 f) {
     unsigned a = min(min(f.x, f.y), f.z), c = max(max(f.x, f.y), f.z);
     unsigned b = f.x ^ f.y ^ f.z ^ a ^ c;
     unsigned parity = (f.x > f.y) ^ (f.x > f.z) ^ (f.y > f.z);
-    return a | (b << 10) | (c << 20) | (parity << 30);
+    return a | (Key(b) << site_bits) | (Key(c) << (2*site_bits)) | (parity ? reversed : 0);
 }
 
 #ifndef TRX_LOCAL
@@ -126,7 +146,9 @@ __device__ unsigned power(const T *p, uint4 t, unsigned q, bool weighted, Frame 
         if constexpr (Mixed) {
             unsigned sign = narrow::trx_power(p, ids, weighted);
             if (sign) return sign;
-            atomicAdd(&s->retries, 1u);
+            // A wide frame with repeated exhaustive scans can exceed
+            // the 32-bit diagnostic counter. Reject that frame immediately.
+            if (atomicAdd(&s->retries, 1u) == ~0u) return 0;
         }
         return trx_power(p, ids, weighted);
     }
@@ -448,6 +470,13 @@ cudaError_t construct(const void *src, unsigned batch, unsigned n, bool weighted
     // One reciprocal face link per slot of a uint4, then hints and marks.
     scratch += batch * (sizeof(unsigned long long) * n + sizeof(unsigned) * capacity);
 #endif
+#ifdef TRX_WIDE
+    scratch += sizeof(unsigned) * batch * n;
+#endif
+#ifdef TRX_HINTS
+    // Start the 64-bit hint array before the 32-bit marks and slots.
+    scratch += sizeof(Hint) * batch * n * TRX_HINTS;
+#endif
     char *storage = nullptr;
     cudaError_t status = cudaMalloc(&storage, sites + bytes + scratch + header);
     if (status != cudaSuccess) return status;
@@ -457,6 +486,14 @@ cudaError_t construct(const void *src, unsigned batch, unsigned n, bool weighted
     auto *total = reinterpret_cast<unsigned *>(frames + batch);
     status = cudaMemcpy(storage, src, sites, cudaMemcpyHostToDevice);
     if (status == cudaSuccess) status = cudaMemset(frames, 0, header);
+#ifdef TRX_HINTS
+    if (status == cudaSuccess) {
+        auto *keys = reinterpret_cast<Hint *>(dense + batch * capacity);
+        prepare_hints<<<(batch*n+3)/4,128>>>(reinterpret_cast<const T *>(storage),
+                                             batch*n,n,keys+batch*n);
+        status = cudaGetLastError();
+    }
+#endif
     for (unsigned q = 4; status == cudaSuccess && (q < n || q == 4); q += step) {
         insert<T,Mixed><<<batch,128>>>(reinterpret_cast<const T *>(storage), n,
                                       weighted, q, std::min(n,q+step), mesh, capacity, frames, dense);
@@ -502,7 +539,8 @@ extern "C" unsigned resident_limit() { return max_sites; }
 extern "C" const char *resident(const unsigned char *uuid, const void *src, unsigned batch,
                                unsigned n, unsigned weighted, unsigned mode, unsigned step,
                                unsigned capacity, unsigned *meta, uint4 *out) {
-    if (!batch || batch > 256 || n < 4 || n > max_sites || capacity < 5 || capacity > 12*n ||
+    if (!batch || batch > 256 || n < 4 || n > max_sites || batch*n > 262144 ||
+        capacity < 5 || capacity > 12*n ||
         step < 1 || step > n || mode > 2 || weighted > 1) return "invalid problem";
     int count = 0;
     cudaDeviceProp props{};

@@ -198,13 +198,17 @@ for individual requests. [Cached spheres and compact queues](exclusion_results.m
 reduced power evaluations and retries on QN and 5CNA. The
 [projection study](slabs_results.md) found that deferring vertex
 loads improved large batches more than either spatial index.
-Keep the tagged scan as a device control and the
-[nearest vertex search](local_results.md) as a candidate for large
-batches. Next measure how many initial hints are useful before the
-vertex search, including the cost of revisiting distant candidates.
-Test larger site identifiers and capacity limits on whole meshes
-before deriving any dispatch threshold. Keep a native CPU control.
-Validate exported adjacency and concurrent hybrid construction separately.
+Retain the tagged scan and [online vertex search](local_results.md)
+as controls. The [wide CUDA experiment](hints_results.md) prepares
+candidate sites across queries and constructs both complete prepared
+inputs. For one large mesh the measured CPU implementation still wins.
+For independent batches, compare storing only 16-bit site identifiers
+against the current full candidate keys. Put the closest candidate
+first so a failed probe can still seed the same vertex search.
+Include preparation and transfers in the comparison. A single large
+mesh needs a separate study of concurrent insertions and certified
+conflict resolution. Validate exported adjacency and concurrent
+CPU+GPU construction separately before choosing a public route.
 
 ### Input and arithmetic precision
 

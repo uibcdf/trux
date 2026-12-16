@@ -39,7 +39,7 @@ fn main() {
     let mut input = io::stdin().lock();
     let [batch, n, weighted, repeats] =
         std::array::from_fn(|_| u32::from_le_bytes(read(&mut input)) as usize);
-    assert!((1..=256).contains(&batch) && (4..=1023).contains(&n) && weighted <= 1);
+    assert!((1..=256).contains(&batch) && (4..=t_rux::MAX_SITES).contains(&n) && weighted <= 1);
     assert!((1..=32).contains(&repeats));
     let frames: Vec<_> = (0..batch)
         .map(|_| {

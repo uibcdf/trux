@@ -4,7 +4,13 @@
 #error "the local traversal owns its workspace"
 #endif
 using Hint = unsigned long long;
+#ifndef TRX_WIDE
 static_assert(12 * max_sites < (1 << 16));
+#endif
+
+#ifdef TRX_HINTS
+#include "hints.cuh"
+#endif
 
 #ifdef TRX_AUDIT
 // Count only completed searches. Validate all links after every edit,
@@ -41,23 +47,25 @@ __device__ int recheck(const T *p, uint4 t, unsigned q, bool weighted) {
 #endif
 
 // Each new side contains q. Pair it by the opposite edge of the cone.
-// Nine bits identify the first owner. Even malformed input has fewer
+// The low bits identify the first owner. Even malformed input has fewer
 // proposals than buckets, so linear probing cannot exhaust the table.
-constexpr unsigned max_cone = 170;
-static_assert(3 * max_cone < buckets && buckets == 512);
+constexpr unsigned slot_bits = buckets == 512 ? 9 : 10;
+constexpr unsigned max_cone = (buckets-1)/3;
+static_assert((1u << slot_bits) == buckets && 3 * max_cone < buckets);
+static_assert(2*site_bits + slot_bits <= 3*site_bits);
 
-__device__ unsigned pair_side(unsigned *table, uint3 f, unsigned q, unsigned slot) {
+__device__ unsigned pair_side(Key *table, uint3 f, unsigned q, unsigned slot) {
     unsigned a = f.x, b = f.y == q ? f.z : f.y;
-    unsigned edge = (min(a,b) << 10) | max(a,b);
+    unsigned edge = (min(a,b) << site_bits) | max(a,b);
     unsigned parity = (f.x > f.y) ^ (f.x > f.z) ^ (f.y > f.z);
-    unsigned word = (edge << 9) | slot | (parity << 30);
-    for (unsigned i = (edge * 2654435769u) >> 23; ; i = (i+1) % buckets) {
-        unsigned old = atomicCAS(table+i,0u,word);
+    Key word = (Key(edge) << slot_bits) | slot | (parity ? reversed : 0);
+    for (unsigned i = (edge * 2654435769u) >> (32-slot_bits); ; i = (i+1) % buckets) {
+        Key old = atomicCAS(table+i,Key(0),word);
         if (!old) return buckets;
-        if ((old >> 9 & 0xfffffu) == edge) {
+        if (((old & (reversed-1)) >> slot_bits) == edge) {
             if (!((old ^ word) & reversed) || (atomicOr(table+i,paired) & paired))
                 return buckets+1;
-            return old & 511;
+            return old & (buckets-1);
         }
     }
 }
@@ -73,8 +81,21 @@ __global__ void insert(const T *points, unsigned n, bool weighted, unsigned begi
     auto *links = base + blockIdx.x * 4 * capacity;
     auto *cache = reinterpret_cast<Hint *>(base + gridDim.x * 4 * capacity);
     auto *hints = cache + blockIdx.x * n;
-    auto *marks = reinterpret_cast<unsigned *>(cache + gridDim.x * n) + blockIdx.x * capacity;
-    __shared__ unsigned removed[cavity], boundary[max_cone], table[buckets];
+    auto *after = cache + gridDim.x * n;
+#ifdef TRX_HINTS
+    const Hint *seeds = after + blockIdx.x * n * TRX_HINTS;
+    after += gridDim.x * n * TRX_HINTS;
+#endif
+    auto *mark_base = reinterpret_cast<unsigned *>(after);
+    auto *marks = mark_base + blockIdx.x * capacity;
+#ifdef TRX_WIDE
+    auto *slots = mark_base + gridDim.x * capacity + blockIdx.x * n;
+    auto incident = [&](unsigned v) { return slots[v]; };
+#else
+    auto incident = [&](unsigned v) { return unsigned(hints[v] & 65535); };
+#endif
+    __shared__ unsigned removed[cavity], boundary[max_cone];
+    __shared__ Key table[buckets];
     __shared__ unsigned count, added, pairs;
 #ifdef TRX_STAR
     __shared__ Hint closest;
@@ -96,12 +117,17 @@ __global__ void insert(const T *points, unsigned n, bool weighted, unsigned begi
             mesh[tid+1] = make_uint4(f.y,f.x,f.z,far_site);
         }
         for (unsigned i = tid; i < capacity; i += blockDim.x) marks[i] = 0;
-        for (unsigned i = tid; i < n; i += blockDim.x) hints[i] = 0;
+        for (unsigned i = tid; i < n; i += blockDim.x) {
+            hints[i] = 0;
+#ifdef TRX_WIDE
+            slots[i] = 0;
+#endif
+        }
         size = 5;
         __syncthreads();
         unsigned bad = 0;
         if (tid < 20) {
-            unsigned key = oriented_key(face(mesh[tid/4],tid%4)) ^ reversed;
+            Key key = oriented_key(face(mesh[tid/4],tid%4)) ^ reversed;
             unsigned match = 20;
             for (unsigned j = 0; j < 20; ++j)
                 if (oriented_key(face(mesh[j/4],j%4)) == key) match = j;
@@ -125,6 +151,11 @@ __global__ void insert(const T *points, unsigned n, bool weighted, unsigned begi
         for (unsigned i = tid; i < buckets; i += blockDim.x) table[i] = 0;
         unsigned bad = 0;
         unsigned near = n;
+#ifdef TRX_HINTS
+        Hint candidate = tid < TRX_HINTS ? seeds[q*TRX_HINTS+tid] : ~Hint(0);
+        if (tid == 0 && candidate == ~Hint(0)) bad |= duplicate;
+        near = unsigned(candidate);
+#else
         T best = 0;
         // Use the existing coincidence scan to choose one hint per lane.
         // Distance affects only the starting set, never a predicate.
@@ -137,6 +168,10 @@ __global__ void insert(const T *points, unsigned n, bool weighted, unsigned begi
                 best = d;
             }
         }
+#ifdef TRX_STAR
+        Hint candidate = (Hint(__float_as_uint(float(best))) << 32) | near;
+#endif
+#endif
         if (failed(s,bad)) return;
         // Epochs survive kernel cuts. Atomic max preserves a concurrent hit.
         unsigned epoch = 4*q;
@@ -173,7 +208,7 @@ __global__ void insert(const T *points, unsigned n, bool weighted, unsigned begi
             }
         };
         if (near < n) {
-            unsigned i = unsigned(hints[near] & 65535);
+            unsigned i = incident(near);
             // A formerly visible vertex may have lost its entire star.
             uint4 t = mesh[i];
             if (t.w != dead && (t.x == near || t.y == near || t.z == near || t.w == near))
@@ -186,11 +221,11 @@ __global__ void insert(const T *points, unsigned n, bool weighted, unsigned begi
         if (!end_hit) {
             // A rounded distance is sufficient to choose where to look.
             if (near < n)
-                atomicMin(&closest,(Hint(__float_as_uint(float(best))) << 32) | near);
+                atomicMin(&closest,candidate);
             __syncthreads();
             unsigned v = unsigned(closest);
             if (!tid) {
-                unsigned i = unsigned(hints[v] & 65535);
+                unsigned i = incident(v);
                 uint4 t = mesh[i];
                 if (t.w != dead && (t.x == v || t.y == v || t.z == v || t.w == v))
                     visit(i,true);
@@ -233,22 +268,27 @@ __global__ void insert(const T *points, unsigned n, bool weighted, unsigned begi
         unsigned holes = count;
         if (!holes && !weighted) bad |= topology;
 #ifdef TRX_AUDIT
-        if (!tid) {
-            atomicAdd(local_counts,1ULL);
-            if (!end_hit) atomicAdd(local_counts+1,1ULL);
-            if (!holes) atomicAdd(local_counts+2,1ULL);
-            atomicAdd(local_counts+5,Hint(holes));
+        // A full audit is quadratic. Keep all insertions up to 2,048
+        // sites. Above that, check regular cuts and the final insertion.
+        bool inspect = n <= 2048 || (q+1)%256 == 0 || q+1 == n;
+        if (inspect) {
+            if (!tid) {
+                atomicAdd(local_counts,1ULL);
+                if (!end_hit) atomicAdd(local_counts+1,1ULL);
+                if (!holes) atomicAdd(local_counts+2,1ULL);
+                atomicAdd(local_counts+5,Hint(holes));
+            }
+            unsigned active = 0, visited = 0;
+            for (unsigned i = tid; i < size; i += blockDim.x) {
+                if (mesh[i].w == dead) continue;
+                active++;
+                visited += marks[i] >= epoch;
+                int sign = recheck(p,mesh[i],q,weighted);
+                if (!sign || (sign > 0) != (marks[i] == epoch+2)) bad |= topology;
+            }
+            atomicAdd(local_counts+3,Hint(active));
+            atomicAdd(local_counts+4,Hint(visited));
         }
-        unsigned active = 0, visited = 0;
-        for (unsigned i = tid; i < size; i += blockDim.x) {
-            if (mesh[i].w == dead) continue;
-            active++;
-            visited += marks[i] >= epoch;
-            int sign = recheck(p,mesh[i],q,weighted);
-            if (!sign || (sign > 0) != (marks[i] == epoch+2)) bad |= topology;
-        }
-        atomicAdd(local_counts+3,Hint(active));
-        atomicAdd(local_counts+4,Hint(visited));
 #endif
         if (failed(s,bad)) return;
         if (!holes) continue;
@@ -279,7 +319,11 @@ __global__ void insert(const T *points, unsigned n, bool weighted, unsigned begi
             links[4*i+3] = b;
             links[b] = 4*i+3;
             // Choose by insertion and face, independently of allocation order.
+#ifdef TRX_WIDE
+            Hint key = (Hint(q) << 48) | (oriented_key(f) & (reversed-1));
+#else
             Hint key = (Hint(q) << 46) | (Hint(oriented_key(f) & (reversed-1)) << 16) | i;
+#endif
             if (f.x != far_site) atomicMax(hints+f.x,key);
             if (f.y != far_site) atomicMax(hints+f.y,key);
             if (f.z != far_site) atomicMax(hints+f.z,key);
@@ -288,6 +332,19 @@ __global__ void insert(const T *points, unsigned n, bool weighted, unsigned begi
         for (unsigned pos = made+tid; pos < holes; pos += blockDim.x)
             mesh[removed[pos]] = make_uint4(0,0,0,dead);
         if (failed(s,bad)) return;
+#ifdef TRX_WIDE
+        // Four 16-bit IDs fill the key. Publish the winning cell in a
+        // separate array after the vote, without truncating its index.
+        for (unsigned pos = tid; pos < made; pos += blockDim.x) {
+            unsigned i = index(pos);
+            uint3 f = face(mesh[i],3);
+            Hint key = (Hint(q) << 48) | (oriented_key(f) & (reversed-1));
+            if (f.x != far_site && hints[f.x] == key) slots[f.x] = i;
+            if (f.y != far_site && hints[f.y] == key) slots[f.y] = i;
+            if (f.z != far_site && hints[f.z] == key) slots[f.z] = i;
+            if (hints[q] == key) slots[q] = i;
+        }
+#endif
         for (unsigned j = tid; j < 3*made; j += blockDim.x) {
             unsigned i = index(j/3);
             unsigned owner = pair_side(table,face(mesh[i],j%3),q,j);
@@ -303,7 +360,7 @@ __global__ void insert(const T *points, unsigned n, bool weighted, unsigned begi
         if (made > holes) size += made - holes;
         if (2*pairs != 3*made) bad |= topology;
 #ifdef TRX_AUDIT
-        bad |= check_links(mesh,links,size);
+        if (inspect) bad |= check_links(mesh,links,size);
 #endif
         if (failed(s,bad)) return;
     }

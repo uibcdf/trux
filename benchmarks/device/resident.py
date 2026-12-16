@@ -23,7 +23,9 @@ def prepare(p, weights, mode, *, max_sites=512):
     if mode not in MODES or p.ndim != 3 or p.shape[2] != 3 or p.dtype != dtype:
         raise ValueError("wrong mode, coordinates or precision")
     batch, n, _ = p.shape
-    if max_sites not in (512, 1023) or not (1 <= batch <= 256 and 4 <= n <= max_sites):
+    if max_sites not in (512, 1023, 40000) or not (
+        1 <= batch <= 256 and 4 <= n <= max_sites and batch * n <= 262144
+    ):
         raise ValueError("frame bounds")
     if weights is not None and (weights.shape != (batch, n) or weights.dtype != dtype):
         raise ValueError("weights must match the frame shape and precision")
