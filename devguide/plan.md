@@ -198,11 +198,13 @@ for individual requests. [Cached spheres and compact queues](exclusion_results.m
 reduced power evaluations and retries on QN and 5CNA. The
 [projection study](slabs_results.md) found that deferring vertex
 loads improved large batches more than either spatial index.
-Keep the tagged scan as the next device baseline. For larger meshes
-investigate local traversal and adjacency costs, including the work of
-updating cavities, the cost of exact recovery and the encoding limit.
-Keep a native CPU control and separate validation for adjacency, large
-meshes and any concurrent hybrid route.
+Keep the tagged scan as a device control and the
+[nearest vertex search](local_results.md) as a candidate for large
+batches. Next measure how many initial hints are useful before the
+vertex search, including the cost of revisiting distant candidates.
+Test larger site identifiers and capacity limits on whole meshes
+before deriving any dispatch threshold. Keep a native CPU control.
+Validate exported adjacency and concurrent hybrid construction separately.
 
 ### Input and arithmetic precision
 

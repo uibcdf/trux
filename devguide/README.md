@@ -55,6 +55,7 @@ with their consumers.
 | [OpenCL precision](opencl_results.md) | Single, double and mixed filters, CUDA controls and query order on molecular traces |
 | [Resident CUDA meshes](resident_results.md) | Independent small meshes, host recovery, exact controls and whole-batch measurements |
 | [GPU exclusion and grouping](exclusion_results.md) | Conservative spheres, compact candidate queues, rational checks and batch timings |
+| [GPU cavity traversal](local_results.md) | Reciprocal face links, nearest vertex search and full conflict checks |
 | [GPU spatial indices](slabs_results.md) | Deferred vertex loads, two projection indices and 1,023-site frame controls |
 | [Power tests during insertion](retry_results.md) | Repeated work, query-relative determinants and paired CPU measurements |
 | [Execution and precision matrix](mode_results.md) | Output subsets, tie policies, paired meshes and experimental CPU and CUDA power filters |

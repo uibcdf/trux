@@ -7,6 +7,9 @@ See [conservative exclusion and grouping](../../devguide/exclusion_results.md)
 for the optional scan variants and their independent checks.
 The [spatial scan comparison](../../devguide/slabs_results.md) adds
 cell tags and two indices with an optional 1,023-site experiment.
+The [local search comparison](../../devguide/local_results.md)
+maintains face links and tests a search through cells incident to
+the nearest vertex before falling back to a full scan.
 
 ## Replaying power predicates
 
@@ -39,7 +42,7 @@ work=$(mktemp -d)
 export CARGO_INCREMENTAL=0 PYTHONDONTWRITEBYTECODE=1
 export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1
 export NUMEXPR_NUM_THREADS=1 RAYON_NUM_THREADS=1
-sha256sum --quiet -c devguide/evidence/slabs.sha256
+sha256sum --quiet -c devguide/evidence/local.sha256
 python -m pytest --receptor=llm -o cache_dir="$work/pytest" benchmarks/device
 mkdir "$work/capture"
 cp -R Cargo.toml Cargo.lock src "$work/capture/"

@@ -18,10 +18,10 @@ SHAPES = ((1, 128), (128, 32), (128, 128), (64, 512), (64, 1023))
 ORDERS = tuple(tuple(LAYOUTS[(i + j) % 4] for j in (0, 1, 3, 2)) for i in range(4))
 
 
-def load(directory):
+def load(directory, builds=(*LAYOUTS, "audit_mask", "audit_bitmap")):
     devices = {}
     hashes = {}
-    for key in (*LAYOUTS, "audit_mask", "audit_bitmap"):
+    for key in builds:
         path = (directory / (key + ".so")).resolve()
         gpu = Device(path)
         gpu.path = path
@@ -91,9 +91,9 @@ def reference(p, w):
     return result, signature(p, result, reference=True, weights=w)
 
 
-def run(args):
+def run(args, *, loader=load, comparison=compare):
     if args.directory:
-        devices, programs = load(args.directory)
+        devices, programs = loader(args.directory)
     else:
         programs = {"cpu": hashlib.sha256(args.control.read_bytes()).hexdigest()}
     for batch, n in SHAPES:
@@ -122,7 +122,7 @@ def run(args):
                 results = {}
                 for mode in MODES if bits == 32 else MODES[1:]:
                     dtype = "f4" if mode == "single" else "f8"
-                    results[mode] = compare(
+                    results[mode] = comparison(
                         devices,
                         p.astype(dtype, copy=False),
                         None if w is None else w.astype(dtype, copy=False),

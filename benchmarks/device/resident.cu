@@ -75,14 +75,18 @@ __device__ unsigned far_slot(uint4 t) {
            t.w == far_site ? 3 : 4;
 }
 
-// Three 10-bit site IDs plus orientation parity. A face has one or two
-// owners in the cavity. With fewer than 512 proposals the table cannot fill.
-__device__ bool propose(unsigned *table, uint3 f) {
+__device__ unsigned oriented_key(uint3 f) {
     unsigned a = min(min(f.x, f.y), f.z), c = max(max(f.x, f.y), f.z);
     unsigned b = f.x ^ f.y ^ f.z ^ a ^ c;
     unsigned parity = (f.x > f.y) ^ (f.x > f.z) ^ (f.y > f.z);
-    unsigned key = a | (b << 10) | (c << 20);
-    unsigned word = key | (parity << 30);
+    return a | (b << 10) | (c << 20) | (parity << 30);
+}
+
+#ifndef TRX_LOCAL
+// Three 10-bit site IDs plus orientation parity. A face has one or two
+// owners in the cavity. With fewer than 512 proposals the table cannot fill.
+__device__ bool propose(unsigned *table, uint3 f) {
+    unsigned word = oriented_key(f), key = word & (reversed-1);
     for (unsigned i = (key * 2654435769u) >> 23; ; i = (i + 1) % buckets) {
         unsigned old = atomicCAS(table + i, 0u, word);
         if (!old) return true;
@@ -92,6 +96,7 @@ __device__ bool propose(unsigned *table, uint3 f) {
         }
     }
 }
+#endif
 
 template<class T>
 __device__ int side(const T *p, uint3 f, unsigned q) {
@@ -134,6 +139,13 @@ __device__ bool failed(Frame *s, unsigned reason) {
     if (reason) atomicOr(&s->failed, reason);
     return true;
 }
+
+#if defined(TRX_STAR) && !defined(TRX_LOCAL)
+#error "vertex star search requires reciprocal face links"
+#endif
+#ifdef TRX_LOCAL
+#include "local.cuh"
+#else
 
 template<class T, bool Mixed>
 __global__ void insert(const T *points, unsigned n, bool weighted, unsigned begin,
@@ -388,6 +400,7 @@ __global__ void insert(const T *points, unsigned n, bool weighted, unsigned begi
 #endif
     if (!tid) s->size = size;
 }
+#endif
 
 // Reserve one contiguous range per successful frame for a single bulk read.
 __global__ void pack(const uint4 *cells, unsigned capacity, Frame *states,
@@ -423,13 +436,17 @@ cudaError_t construct(const void *src, unsigned batch, unsigned n, bool weighted
     size_t sites = sizeof(T) * batch * n * 4;
     size_t bytes = sizeof(uint4) * batch * capacity;
     size_t header = sizeof(Frame) * batch + sizeof(unsigned);
-    // Enclosures die before packing. Reuse their memory for the output.
+    // Construction indices die before packing. Reuse their memory for the output.
     size_t scratch = bytes;
 #ifdef TRX_BALL
     scratch = sizeof(Ball<Scalar<T,Mixed>>) * batch * capacity;
 #endif
 #ifdef TRX_INDEX
     scratch += batch * (slabs::bytes + sizeof(slabs::Grid));
+#endif
+#ifdef TRX_LOCAL
+    // One reciprocal face link per slot of a uint4, then hints and marks.
+    scratch += batch * (sizeof(unsigned long long) * n + sizeof(unsigned) * capacity);
 #endif
     char *storage = nullptr;
     cudaError_t status = cudaMalloc(&storage, sites + bytes + scratch + header);
@@ -460,6 +477,15 @@ cudaError_t construct(const void *src, unsigned batch, unsigned n, bool weighted
     return status == cudaSuccess ? released : status;
 }
 } // namespace
+
+#if defined(TRX_LOCAL) && defined(TRX_AUDIT)
+extern "C" int drain_local(Hint *host) {
+    Hint empty[6]{};
+    cudaError_t status = cudaMemcpyFromSymbol(host, local_counts, sizeof(empty));
+    if (status != cudaSuccess) return status;
+    return cudaMemcpyToSymbol(local_counts, empty, sizeof(empty));
+}
+#endif
 
 #if defined(TRX_AUDIT) && defined(TRX_INDEX)
 extern "C" int drain_index(unsigned long long *host) {
