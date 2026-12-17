@@ -57,6 +57,7 @@ with their consumers.
 
 | Where to start | What it covers |
 | --- | --- |
+| [One large mesh on CUDA](whole_results.md) | Cooperative insertion, ranking costs, six CPU schedules and recovery across three precisions |
 | [Finding the next cell](search_results.md) | Screening CPU walk exits and probing neighboring CUDA cells, with matched batch timings and precision controls |
 | [Detecting exterior cells](exterior_results.md) | CPU insertion and output, paired molecular and synthetic inputs, visit order and four-worker variability |
 | [Independent Geogram comparison](geogram_results.md) | Replaying the same 28 one-core requests, weight conversion and first-call memory |

@@ -10,12 +10,19 @@ Measurements from 16 December 2026 on Ixtlilton, Linux x86-64, Intel
 Xeon E5-2630 v4. The local `0.1.0` build runs on CPU. GPU and hybrid
 results come from separate experiments on an RTX 2080 Ti.
 
+On [one complete mesh](../devguide/whole_results.md), the new
+cooperative CUDA build saved a median **25.64%** across 64 pairs
+against the previous 64-block build. With weights, 5CNA took 13.80 ms
+in mixed precision and 8GLV chain QN took 60.36 ms in double precision.
+The fastest matching CPU medians were 26.51 and 124.50 ms. Single
+precision required CPU recovery on all four complete inputs.
+
 The [point location experiments](../devguide/search_results.md)
 saved a median 1.19% on 384 paired CPU requests and 9.95% on 96
 paired CUDA requests. Each figure compares two builds of the same
 backend. On one complete weighted 5CNA mesh, a CPU core took
-29.17 ms and the new mixed-precision GPU kernel took 103.47 ms
-including transfers. On 32 independent weighted subsets of 2,048
+29.17 ms and the single-block mixed-precision GPU kernel took
+103.47 ms including transfers. On 32 independent weighted subsets of 2,048
 sites each, four CPU workers took 77.13 ms and the GPU took 63.41 ms.
 
 The [exterior cell study](../devguide/exterior_results.md) compares two

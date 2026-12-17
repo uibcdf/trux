@@ -15,6 +15,9 @@ a separate CUDA pass for candidate sites and covers all sites in each
 of two prepared inputs.
 The [neighbor probes](../../devguide/search_results.md#cuda-neighbor-probes)
 use a warp to test eight candidate cells and three neighbors of each.
+The [single-mesh study](../../devguide/whole_results.md) combines these
+probes with packed candidate positions and fixed assignments for checks
+between concurrent insertions. It compares six CPU schedules.
 The [trajectory experiment](../../devguide/stream_results.md) measures
 concurrent insertions into one mesh and fixed-weight sessions for
 live updates or variable chunks. Run the private controls before timing.

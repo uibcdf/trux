@@ -10,6 +10,9 @@ static_assert(12 * max_sites < (1 << 16));
 
 #ifdef TRX_HINTS
 #include "hints.cuh"
+#ifdef TRX_PACKED_HINTS
+#include "packed_hints.cuh"
+#endif
 #endif
 
 #ifdef TRX_AUDIT

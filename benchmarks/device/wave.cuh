@@ -4,6 +4,12 @@
 #error "simultaneous cavities require the wide constructor with prepared candidates"
 #endif
 constexpr unsigned workers = TRX_WAVE;
+#ifdef TRX_FIXED_PEER
+#ifndef TRX_WAVE_BALL
+#error "the fixed peer check needs conservative enclosures"
+#endif
+static_assert(128 % workers == 0);
+#endif
 static_assert(workers > 0 && workers <= 128 && max_sites < (1u << 16));
 #ifdef TRX_AUDIT
 static __device__ Hint wave_totals[8];
@@ -22,30 +28,54 @@ __device__ unsigned certify_group(const T *p, bool weighted, const uint4 *mesh,
     for (unsigned pos = threadIdx.x; pos < made; pos += blockDim.x) {
         uint4 t = mesh[pos < holes ? removed[pos] : base + pos - holes];
         if (far_slot(t) == 4) proofs[pos] = enclosure<F>(p,t,weighted);
+#ifdef TRX_FIXED_PEER
+        else proofs[pos] = Ball<F>{0,0,0,-1};
+#endif
     }
     __syncthreads();
 #endif
+#ifdef TRX_FIXED_PEER
+    // All 128 lanes have built the proofs. Each remaining lane now
+    // checks one peer against a disjoint subsequence of the new cells.
+    // Short launches have fewer peers but keep the same cell stride.
+    unsigned other = threadIdx.x % workers;
+    if (other >= gridDim.x || other == blockIdx.x || group[other] == dead) return 0;
+    unsigned site = group[other];
+    for (unsigned pos = threadIdx.x/workers; pos < made; pos += blockDim.x/workers) {
+        // Read a tetrahedron only when its enclosure cannot exclude this
+        // peer. Exterior cells have a negative bound and always reach side().
+        if (outside(proofs[pos],p + 4*site,weighted)) {
+#ifdef TRX_AUDIT
+            uint4 t = mesh[pos < holes ? removed[pos] : base + pos - holes];
+            if (recheck(p,t,site,weighted) != -1) bad |= topology;
+            atomicAdd(wave_totals+7,1ULL);
+#endif
+            continue;
+        }
+#else
     for (unsigned j = threadIdx.x; j < made*gridDim.x; j += blockDim.x) {
         unsigned other = j % gridDim.x;
         if (other == blockIdx.x || group[other] == dead) continue;
         unsigned pos = j / gridDim.x;
+        unsigned site = group[other];
+#endif
         uint4 t = mesh[pos < holes ? removed[pos] : base + pos - holes];
         unsigned k = far_slot(t);
         if (k < 4) {
-            int v = side(p,face(t,k),group[other]);
+            int v = side(p,face(t,k),site);
             if (!v) bad |= flat;
             if (v > 0) bad |= topology;
         } else {
-#ifdef TRX_WAVE_BALL
-            if (outside(proofs[pos],p + 4*group[other],weighted)) {
+#if defined(TRX_WAVE_BALL) && !defined(TRX_FIXED_PEER)
+            if (outside(proofs[pos],p + 4*site,weighted)) {
 #ifdef TRX_AUDIT
-                if (recheck(p,t,group[other],weighted) != -1) bad |= topology;
+                if (recheck(p,t,site,weighted) != -1) bad |= topology;
                 atomicAdd(wave_totals+7,1ULL);
 #endif
                 continue;
             }
 #endif
-            unsigned v = power<T,Mixed>(p,t,group[other],weighted,s);
+            unsigned v = power<T,Mixed>(p,t,site,weighted,s);
             if (!v) bad |= uncertain;
             if (v == 1) bad |= topology;
         }

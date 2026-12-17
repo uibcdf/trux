@@ -34,8 +34,8 @@ namespace {
 #if defined(TRX_HINTS) && !(defined(TRX_WIDE) && defined(TRX_STAR))
 #error "precomputed hints require the wide star constructor"
 #endif
-#if defined(TRX_NEIGHBORS) && (!defined(TRX_HINTS) || defined(TRX_WAVE))
-#error "neighbor probes require independent frames with precomputed hints"
+#if (defined(TRX_NEIGHBORS) || defined(TRX_PACKED_HINTS)) && !defined(TRX_HINTS)
+#error "neighbor probes and packed positions require precomputed hints"
 #endif
 #ifdef TRX_WIDE
 using Key = unsigned long long;
@@ -531,6 +531,20 @@ cudaError_t enqueue(const Storage &mem, unsigned batch, unsigned n, bool weighte
                 reuse_candidates<<<(rows*TRX_HINTS+127)/128,128>>>(p,rows,n,mem.ids,keys+rows);
                 status = cudaGetLastError();
             }
+#ifdef TRX_PACKED_HINTS
+        } else if (capacity >= n && n > 4) {
+            // The uninitialized cell array has one float4 per slot. Its
+            // first use as a mesh follows both kernels in the same stream.
+            auto *xyz = reinterpret_cast<float4 *>(mesh);
+            pack_positions<<<(rows+127)/128,128>>>(p,rows,xyz);
+            status = cudaGetLastError();
+            if (status == cudaSuccess) {
+                constexpr unsigned tile = 4*TRX_PACKED_HINTS;
+                dim3 grid((n-4+tile-1)/tile,batch);
+                rank_positions<<<grid,128>>>(p,xyz,n,keys+rows);
+                status = cudaGetLastError();
+            }
+#endif
         } else {
             prepare_hints<<<(rows+3)/4,128>>>(p,rows,n,keys+rows);
             status = cudaGetLastError();
