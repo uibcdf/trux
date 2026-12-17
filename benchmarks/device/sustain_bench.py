@@ -38,10 +38,26 @@ def indices(width):
     return [forward, *([backward + forward] * 8), backward]
 
 
-def timed(lib, chunks, seed, w, route):
+def live(session, frame, route):
+    start = now()
+    mesh = session.update(frame)
+    elapsed = now() - start
+    status = (
+        session.last_stats[:, 0].tolist()
+        if route == "gpu"
+        else session.last_stats["status"]
+    )
+    if status != [0]:
+        raise ValueError("unexpected live recovery")
+    return [mesh], dict(ns=elapsed, host=0, device=1, workers=0, status=status)
+
+
+def timed(lib, chunks, seed, w, route, *, collect=None):
     n = len(seed)
     width = WIDTH[n]
-    options = dict(frames=width, weights=w, buffers=2, reuse_candidates=True)
+    options = dict(
+        frames=width, weights=w, buffers=2, reuse_candidates=True, collect=collect
+    )
     calls, outputs = [], []
     start = now()
     if route == "gpu":
@@ -59,7 +75,10 @@ def timed(lib, chunks, seed, w, route):
             status = session.last_stats["status"]
         primed = now()
         for x in chunks:
-            result, stats = service(session, route, x, w, width)
+            if len(x) == 1:
+                result, stats = live(session, x[0], route)
+            else:
+                result, stats = service(session, route, x, w, width)
             outputs.append(result)
             calls.append(stats)
         served = now()

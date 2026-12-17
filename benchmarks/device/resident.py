@@ -55,7 +55,7 @@ def omitted(cells, n):
     return np.flatnonzero(~seen).astype("i4")
 
 
-def unpack(p, weights, meta, out):
+def unpack(p, weights, meta, out, *, collect=None):
     batch, n, _ = p.shape
     stats = meta[:-1].reshape(batch, 5)
     total = int(meta[-1])
@@ -74,6 +74,8 @@ def unpack(p, weights, meta, out):
     for i, (error, _, offset, count, _) in enumerate(stats.tolist()):
         if error:
             result.append(cpu(p[i], None if weights is None else weights[i]))
+        elif collect is not None:
+            result.append(collect(out[offset : offset + count], n))
         else:
             rows = out[offset : offset + count].copy()
             result.append((rows, omitted(rows, n)))

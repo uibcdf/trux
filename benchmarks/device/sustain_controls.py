@@ -31,8 +31,10 @@ def duplicate(session, points):
         raise ValueError("partial results after a failure")
 
 
-def run(directory):
-    devices, programs = load(directory, ["b5"])
+def run(directory, *, build="b5", collect=None):
+    devices, programs = load(directory, [build])
+    if collect is not None:
+        programs["collect"] = collect.digest
     for weighted, mode in product((False, True), MODES):
         xyz, w = data(mode, weighted, False)
         _, digest, disputes = reference(xyz, broadcast(xyz, w))
@@ -43,7 +45,7 @@ def run(directory):
         for workers, depth, cache in product((1, 2, 3), range(3), (False, True)):
             fixed = None if w is None else w.copy()
             with SustainedSession(
-                devices["b5"].path,
+                devices[build].path,
                 xyz.shape[1],
                 frames=3,
                 weights=fixed,
@@ -51,6 +53,7 @@ def run(directory):
                 mode=mode,
                 buffers=depth,
                 reuse_candidates=cache,
+                collect=collect,
             ) as session:
                 if fixed is not None:
                     fixed.fill(np.nan)

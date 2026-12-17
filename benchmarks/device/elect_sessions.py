@@ -49,8 +49,7 @@ def exercise(device, p, w, mode, expected):
     return records
 
 
-def run(directory, builds=BUILDS, sites=SITES):
-    devices, programs = load(directory, list(builds))
+def inputs(sites):
     rng = np.random.default_rng(23815)
     x = rng.normal(size=(sites, 3))
     frames = [x + rng.normal(scale=0.001, size=x.shape) for _ in range(4)]
@@ -61,28 +60,34 @@ def run(directory, builds=BUILDS, sites=SITES):
             dtype = "f4" if mode == "single" else "f8"
             p = np.array(frames, dtype=dtype)
             w = weights.astype(dtype) if weighted else None
-            batch = None if w is None else np.broadcast_to(w, p.shape[:2])
-            _, expected, disputes = reference(p, batch)
-            if disputes:
-                raise ValueError("unexpected reference disagreement")
-            results = {
-                name: exercise(device, p, w, mode, expected)
-                for name, device in devices.items()
-            }
-            print(
-                json.dumps(
-                    dict(
-                        programs=programs,
-                        native=trx.provider_info().native_sha256,
-                        n=sites,
-                        mode=mode,
-                        weighted=weighted,
-                        geometry=expected,
-                        results=results,
-                    )
-                ),
-                flush=True,
-            )
+            yield weighted, mode, p, w
+
+
+def run(directory, builds=BUILDS, sites=SITES):
+    devices, programs = load(directory, list(builds))
+    for weighted, mode, p, w in inputs(sites):
+        batch = None if w is None else np.broadcast_to(w, p.shape[:2])
+        _, expected, disputes = reference(p, batch)
+        if disputes:
+            raise ValueError("unexpected reference disagreement")
+        results = {
+            name: exercise(device, p, w, mode, expected)
+            for name, device in devices.items()
+        }
+        print(
+            json.dumps(
+                dict(
+                    programs=programs,
+                    native=trx.provider_info().native_sha256,
+                    n=sites,
+                    mode=mode,
+                    weighted=weighted,
+                    geometry=expected,
+                    results=results,
+                )
+            ),
+            flush=True,
+        )
 
 
 if __name__ == "__main__":

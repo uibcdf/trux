@@ -13,7 +13,7 @@ from .sustain import SustainedBalance
 from .sustain_bench import ROUTES, indices, lengths, schedule
 
 
-def check_trial(t, route, ref):
+def check_trial(t, route, ref, *, groups=None, extra_bytes=0):
     n = ref["n"]
     b = WIDTH[n]
     model = SustainedBalance(b, 3) if route == "sustained" else Balance(b, 3)
@@ -24,11 +24,15 @@ def check_trial(t, route, ref):
         or min(pieces) <= 0
         or sum(pieces) != t["ns"]
         or sum(c["ns"] for c in t["calls"]) > t["service_ns"]
-        or t["device"] != workspace(n, "mixed", "b5", b, 2, True)
+        or t["device"] != workspace(n, "mixed", "b5", b, 2, True) + extra_bytes
         or t["pinned"] != 2 * (192 * n * b + 20 * b + 4)
     ):
         raise ValueError("invalid route, timing or allocation")
-    for call, size, group in zip(t["calls"], lengths(b), indices(b), strict=True):
+    if groups is None:
+        groups, sizes = indices(b), lengths(b)
+    else:
+        sizes = list(map(len, groups))
+    for call, size, group in zip(t["calls"], sizes, groups, strict=True):
         count = 0 if route == "gpu" else model.choose(size)
         if (
             call["ns"] <= 0
@@ -41,7 +45,7 @@ def check_trial(t, route, ref):
         workers = call["workers"]
         if not int(count > 0) <= workers <= min(count, 3):
             raise ValueError("invalid CPU workers")
-        if route == "gpu":
+        if route == "gpu" or size == 1:
             continue
         device = call["device_ns"]
         span, overlap = call["host_span_ns"], call["overlap_worker_ns"]
@@ -56,14 +60,16 @@ def check_trial(t, route, ref):
         model.observe(call)
 
 
-def check_controls(controls, native):
+def check_controls(controls, native, *, builds=("b5",)):
     expected = {
         (r["weighted"], r["mode"]): r["geometry"] for r in rows("balance_controls")
     }
     if not controls:
         raise ValueError("missing controls")
     programs = controls[0]["programs"]
-    if set(programs) != {"b5"} or len(bytes.fromhex(programs["b5"])) != 32:
+    if set(programs) != set(builds) or any(
+        len(bytes.fromhex(digest)) != 32 for digest in programs.values()
+    ):
         raise ValueError("incorrect device program")
     for row, key in zip(controls, product((False, True), MODES), strict=True):
         if (

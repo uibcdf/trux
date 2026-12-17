@@ -64,8 +64,10 @@ that the release has shipped.
    The [adaptive experiment](balance_results.md) measures predicted
    completion times, CPU snapshots, transfers, tail groups and recovery.
    [Ten consecutive calls](sustain_results.md) test later calibration
-   and cumulative cost on repeated synthetic positions. Next measure
-   fresh frames from held-out trajectories, actual host CPU time and
+   and cumulative cost on repeated synthetic positions.
+   [Interleaving frames and chunks](collect_results.md) measures
+   the wider grid and a combined output copy. Next measure fresh
+   frames from held-out trajectories, actual host CPU time and
    interruption during native calls. Check the return on extra CPU
    work before selecting a dispatch rule.
 4. Replay supported outputs, precision choices and failures on held-out
@@ -286,8 +288,9 @@ transfer slots. The [chunk study](chunk_results.md) tests occupancy
 limits and group sizes on synthetic displacements of two structures.
 The [wider grid study](span_results.md) tests up to 256 simultaneous
 proposals for large meshes. It improves latency on 8GLV QN when one
-frame has the GPU to itself. Compare the same construction policy
-under hybrid scheduling and on more structures and permutations.
+frame has the GPU to itself. The [hybrid trial](collect_results.md)
+measures both that change and the time to return owned cells and
+hidden IDs. Test the combined path on more structures and permutations.
 Next test real trajectories, sustained operation, long-term candidate
 quality and transfer budgets on additional devices.
 Measure live latency separately. Validate exported adjacency and

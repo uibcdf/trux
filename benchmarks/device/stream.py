@@ -75,6 +75,7 @@ class Session:
         step=None,
         reuse_candidates=False,
         buffers=0,
+        collect=None,
     ):
         n, b = operator.index(sites), operator.index(frames)
         step = n if step is None else operator.index(step)
@@ -94,6 +95,7 @@ class Session:
         self._lock = threading.RLock()
         self._depth = depth
         self._prime = bool(reuse_candidates)
+        self._collect = collect
         self._meta = np.empty(5 * b + 1, dtype="u4")
         self._out = np.empty((12 * n * b, 4), dtype="i4")
         module = ct.CDLL(str(library.resolve()))
@@ -155,7 +157,7 @@ class Session:
             if self._weights is None
             else np.broadcast_to(self._weights, p.shape[:2])
         )
-        return unpack(p, w, header, out)
+        return unpack(p, w, header, out, collect=self._collect)
 
     def update(self, xyz):
         """Return one (cells, hidden) pair for 2D input or a list for 3D input."""

@@ -10,6 +10,16 @@ Measurements from 16–17 December 2026 on Ixtlilton, Linux x86-64, Intel
 Xeon E5-2630 v4. The local `0.1.0` build runs on CPU. GPU and hybrid
 results come from separate experiments on an RTX 2080 Ti.
 
+[Interleaving frame updates and hybrid chunks](../devguide/collect_results.md)
+tested a wider grid and a single host pass to copy and validate cells.
+On weighted 8GLV QN, single-frame latency fell from **30.61 to 24.79 ms**.
+Long chunks took **9.20 ms per frame** with three CPU workers assisting
+the GPU and 10.04 ms with the same output operation on GPU-only service.
+The new hybrid route beat the previous one in 31 of 32 complete sessions
+across both inputs and geometries. On 5CNA, complete sessions with the
+optimized GPU alone came within 1% of the new hybrid route in median
+paired time. All four routes used synthetic motion and mixed precision.
+
 [Expanding the CUDA grid for one mesh](../devguide/span_results.md)
 reduced complete construction time by **6.91–11.25%** on 8GLV QN
 across ordinary and weighted triangulation in double and mixed

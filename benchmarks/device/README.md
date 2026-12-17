@@ -49,6 +49,13 @@ frame counts for each call.
 The [continuous run](../../devguide/sustain_results.md) delays the
 first CPU probe and verifies every output after ten calls and close.
 
+The [combined session study](../../devguide/collect_results.md) uses
+the wider grid with both individual updates and hybrid chunks.
+Pass a `Collector` from [collect.py](collect.py) with the optional
+`collect=` argument to use the combined copy and index check. The
+existing NumPy route remains the default. Both return independent
+arrays that survive the next submission and session close.
+
 ## Replaying power predicates
 
 These standalone tests exercise one ordinary and weighted predicate on

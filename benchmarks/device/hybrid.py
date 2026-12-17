@@ -93,11 +93,15 @@ class HybridSession:
         self.last_stats = None
 
     def prime(self, frame):
+        return self.update(frame)
+
+    def update(self, frame):
+        """Serve one arriving frame immediately, without changing the split model."""
         with self._lock:
             if not self._pool:
                 raise RuntimeError("session closed")
             if not isinstance(frame, np.ndarray) or frame.ndim != 2:
-                raise ValueError("prime with one frame")
+                raise ValueError("expected one frame")
             self.last_stats = None
             result = self._device.update(frame)
             self.last_stats = dict(status=self._device.last_stats[:, 0].tolist())
