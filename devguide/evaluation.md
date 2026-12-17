@@ -16,7 +16,7 @@ export CARGO_TARGET_DIR="$work/cargo" CARGO_BUILD_JOBS=2
 export OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
 export RAYON_NUM_THREADS=1 NUMEXPR_NUM_THREADS=1
 export RUFF_CACHE_DIR="$work/ruff" PYTHONDONTWRITEBYTECODE=1
-sha256sum --quiet -c devguide/evidence/hints.sha256
+sha256sum --quiet -c devguide/evidence/stream.sha256
 sha256sum Cargo.toml Cargo.lock src/*.rs python/trux/*.py
 cargo fmt --check
 cargo clippy --features python --lib --locked -- -D warnings
@@ -65,6 +65,11 @@ of frames recovered on the host for every precision and layout.
 For candidate preparation and wide keys include the
 [wide input matrix](hints_results.md#reproduction). Test late duplicates,
 indices across 1,023, complete inputs and agreement across launch cuts.
+Run the [session and concurrency checks](stream_results.md#reproduction)
+for simultaneous cavities, cached candidate IDs and persistent buffers.
+Compare the same ordered frames with and without caching and against
+strict independent reconstructions. Test changing chunk lengths, late
+duplicates, repeated close, old outputs and recovery after an error.
 Record raw Qhull discrepancies. Recheck the affected cells with integer
 determinants on the represented inputs before accepting any alternative.
 Record input rounding, filter arithmetic, exact recovery and the actual

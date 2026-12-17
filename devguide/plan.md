@@ -201,13 +201,15 @@ loads improved large batches more than either spatial index.
 Retain the tagged scan and [online vertex search](local_results.md)
 as controls. The [wide CUDA experiment](hints_results.md) prepares
 candidate sites across queries and constructs both complete prepared
-inputs. For one large mesh the measured CPU implementation still wins.
-For independent batches, compare storing only 16-bit site identifiers
-against the current full candidate keys. Put the closest candidate
-first so a failed probe can still seed the same vertex search.
-Include preparation and transfers in the comparison. A single large
-mesh needs a separate study of concurrent insertions and certified
-conflict resolution. Validate exported adjacency and concurrent
+inputs.
+The [cooperative CUDA study](stream_results.md) tests concurrent
+cavities in one mesh and reuse across updates. Keep two performance
+objectives for TopoMT and OpenCASTp. Measure end-to-end latency for
+one arriving frame, and completed frames per second for a trajectory
+chunk. Share immutable weights, validate particle order in the consumer
+and rebuild each mesh independently. Next test real trajectories,
+long-term candidate quality, several chunk widths and independent
+cooperative groups per chunk. Validate exported adjacency and concurrent
 CPU+GPU construction separately before choosing a public route.
 
 ### Input and arithmetic precision

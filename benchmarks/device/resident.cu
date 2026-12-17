@@ -1,9 +1,13 @@
 // Experimental independent meshes, one cooperative block per frame.
 // No production dispatch. Build with --fmad=false --ftz=false.
 #include <cuda_runtime.h>
+#ifdef TRX_WAVE
+#include <cooperative_groups.h>
+#endif
 #include <algorithm>
 #include <cstdint>
 #include <cstring>
+#include <new>
 #include <type_traits>
 
 #define TRX_CUDA
@@ -19,7 +23,7 @@ namespace single {
 #undef TRX_SINGLE
 }
 
-#ifdef TRX_BALL
+#if defined(TRX_BALL) || defined(TRX_WAVE_BALL)
 #include "exclusion.cuh"
 #endif
 
@@ -452,9 +456,18 @@ __global__ void pack(const uint4 *cells, unsigned capacity, Frame *states,
     }
 }
 
+// The active chunk may be shorter than the allocation. The mesh and
+// workspace bases remain fixed. Rebuild all geometric state on each call.
+struct Storage {
+    char *points = nullptr;
+    uint4 *mesh, *dense;
+    Frame *frames;
+    unsigned short *ids;
+    size_t bytes;
+};
+
 template<class T, bool Mixed>
-cudaError_t construct(const void *src, unsigned batch, unsigned n, bool weighted,
-                      unsigned step, unsigned capacity, unsigned *meta, uint4 *out) {
+cudaError_t allocate(Storage &mem, unsigned batch, unsigned n, unsigned capacity, size_t extra = 0) {
     size_t sites = sizeof(T) * batch * n * 4;
     size_t bytes = sizeof(uint4) * batch * capacity;
     size_t header = sizeof(Frame) * batch + sizeof(unsigned);
@@ -477,28 +490,62 @@ cudaError_t construct(const void *src, unsigned batch, unsigned n, bool weighted
     // Start the 64-bit hint array before the 32-bit marks and slots.
     scratch += sizeof(Hint) * batch * n * TRX_HINTS;
 #endif
-    char *storage = nullptr;
-    cudaError_t status = cudaMalloc(&storage, sites + bytes + scratch + header);
+#ifdef TRX_WAVE
+    scratch += sizeof(unsigned) * workers * (capacity+1);
+#endif
+    mem.bytes = sites + bytes + scratch + header + extra;
+    cudaError_t status = cudaMalloc(&mem.points,mem.bytes);
     if (status != cudaSuccess) return status;
-    auto *mesh = reinterpret_cast<uint4 *>(storage + sites);
-    auto *dense = mesh + batch * capacity;
-    auto *frames = reinterpret_cast<Frame *>(storage + sites + bytes + scratch);
+    mem.mesh = reinterpret_cast<uint4 *>(mem.points + sites);
+    mem.dense = mem.mesh + batch * capacity;
+    mem.frames = reinterpret_cast<Frame *>(mem.points + sites + bytes + scratch);
+    mem.ids = reinterpret_cast<unsigned short *>(mem.points + mem.bytes - extra);
+    return cudaSuccess;
+}
+
+template<class T, bool Mixed>
+cudaError_t compute(const Storage &mem, unsigned batch, unsigned n, bool weighted,
+                    unsigned step, unsigned capacity, unsigned *meta, uint4 *out,
+                    bool reuse = false) {
+    size_t header = sizeof(Frame) * batch + sizeof(unsigned);
+    auto *storage = mem.points;
+    auto *mesh = mem.mesh, *dense = mem.dense;
+    auto *frames = mem.frames;
     auto *total = reinterpret_cast<unsigned *>(frames + batch);
-    status = cudaMemcpy(storage, src, sites, cudaMemcpyHostToDevice);
-    if (status == cudaSuccess) status = cudaMemset(frames, 0, header);
+    cudaError_t status = cudaMemset(frames,0,header);
 #ifdef TRX_HINTS
     if (status == cudaSuccess) {
         auto *keys = reinterpret_cast<Hint *>(dense + batch * capacity);
-        prepare_hints<<<(batch*n+3)/4,128>>>(reinterpret_cast<const T *>(storage),
-                                             batch*n,n,keys+batch*n);
-        status = cudaGetLastError();
+        auto *p = reinterpret_cast<const T *>(storage);
+        unsigned rows = batch*n;
+        if (reuse) {
+            auto *table = reinterpret_cast<unsigned *>(mesh);
+            status = cudaMemset(table,0xff,2*rows*sizeof(unsigned));
+            if (status == cudaSuccess) {
+                check_duplicates<<<(rows+127)/128,128>>>(p,rows,n,table,frames);
+                status = cudaGetLastError();
+            }
+            if (status == cudaSuccess) {
+                reuse_candidates<<<(rows*TRX_HINTS+127)/128,128>>>(p,rows,n,mem.ids,keys+rows);
+                status = cudaGetLastError();
+            }
+        } else {
+            prepare_hints<<<(rows+3)/4,128>>>(p,rows,n,keys+rows);
+            status = cudaGetLastError();
+        }
     }
 #endif
+#ifdef TRX_WAVE
+    if (status == cudaSuccess)
+        status = launch_waves<T,Mixed>(reinterpret_cast<const T *>(storage),n,weighted,
+                                       step,mesh,capacity,frames,dense);
+#else
     for (unsigned q = 4; status == cudaSuccess && (q < n || q == 4); q += step) {
         insert<T,Mixed><<<batch,128>>>(reinterpret_cast<const T *>(storage), n,
                                       weighted, q, std::min(n,q+step), mesh, capacity, frames, dense);
         status = cudaGetLastError();
     }
+#endif
     if (status == cudaSuccess) {
         pack<<<batch,128>>>(mesh, capacity, frames, total, dense);
         status = cudaGetLastError();
@@ -510,8 +557,35 @@ cudaError_t construct(const void *src, unsigned batch, unsigned n, bool weighted
         if (rows > batch * capacity) status = cudaErrorInvalidValue;
         else if (rows) status = cudaMemcpy(out, dense, rows * sizeof(uint4), cudaMemcpyDeviceToHost);
     }
-    cudaError_t released = cudaFree(storage);
+    return status;
+}
+
+template<class T, bool Mixed>
+cudaError_t construct(const void *src, unsigned batch, unsigned n, bool weighted,
+                      unsigned step, unsigned capacity, unsigned *meta, uint4 *out) {
+    Storage mem;
+    cudaError_t status = allocate<T,Mixed>(mem,batch,n,capacity);
+    if (status != cudaSuccess) return status;
+    status = cudaMemcpy(mem.points,src,sizeof(T)*batch*n*4,cudaMemcpyHostToDevice);
+    if (status == cudaSuccess)
+        status = compute<T,Mixed>(mem,batch,n,weighted,step,capacity,meta,out);
+    cudaError_t released = cudaFree(mem.points);
     return status == cudaSuccess ? released : status;
+}
+
+const char *select_device(const unsigned char *uuid, unsigned batch) {
+    int count = 0;
+    cudaDeviceProp props{};
+    cudaError_t status = cudaGetDeviceCount(&count);
+    if (status != cudaSuccess) return cudaGetErrorString(status);
+    if (count != 1) return "expose exactly one CUDA device";
+    status = cudaGetDeviceProperties(&props, 0);
+    if (status != cudaSuccess) return cudaGetErrorString(status);
+    if (std::memcmp(uuid, props.uuid.bytes, 16)) return "wrong CUDA device";
+#ifdef TRX_WAVE
+    if (batch != 1 || !props.cooperativeLaunch) return "require one mesh and cooperative launch";
+#endif
+    return nullptr;
 }
 } // namespace
 
@@ -533,6 +607,15 @@ extern "C" int drain_index(unsigned long long *host) {
 }
 #endif
 
+#if defined(TRX_AUDIT) && defined(TRX_WAVE)
+extern "C" int drain_waves(Hint *host) {
+    Hint empty[8]{};
+    cudaError_t status = cudaMemcpyFromSymbol(host,wave_totals,sizeof(empty));
+    if (status != cudaSuccess) return status;
+    return cudaMemcpyToSymbol(wave_totals,empty,sizeof(empty));
+}
+#endif
+
 extern "C" unsigned resident_limit() { return max_sites; }
 
 // Private benchmark ABI. The caller validates the point domain and buffers.
@@ -542,16 +625,13 @@ extern "C" const char *resident(const unsigned char *uuid, const void *src, unsi
     if (!batch || batch > 256 || n < 4 || n > max_sites || batch*n > 262144 ||
         capacity < 5 || capacity > 12*n ||
         step < 1 || step > n || mode > 2 || weighted > 1) return "invalid problem";
-    int count = 0;
-    cudaDeviceProp props{};
-    cudaError_t status = cudaGetDeviceCount(&count);
-    if (status != cudaSuccess) return cudaGetErrorString(status);
-    if (count != 1) return "expose exactly one CUDA device";
-    status = cudaGetDeviceProperties(&props, 0);
-    if (status != cudaSuccess) return cudaGetErrorString(status);
-    if (std::memcmp(uuid, props.uuid.bytes, 16)) return "wrong CUDA device";
+    if (const char *error = select_device(uuid,batch)) return error;
     auto run = mode == 0 ? construct<float,false> :
                mode == 1 ? construct<double,false> : construct<double,true>;
-    status = run(src, batch, n, weighted, step, capacity, meta, out);
+    auto status = run(src, batch, n, weighted, step, capacity, meta, out);
     return status == cudaSuccess ? nullptr : cudaGetErrorString(status);
 }
+
+#if defined(TRX_WIDE) && defined(TRX_HINTS)
+#include "stream.cuh"
+#endif
