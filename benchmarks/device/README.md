@@ -62,6 +62,13 @@ The [single-frame study](../../devguide/live_results.md) checks every
 mesh and separates direct update latency from pinned staging, session
 costs and CUDA event timings. Larger batches retain the existing copy.
 
+With the same configuration, `-DTRX_EARLY_READ` reads each cell
+after checking its index and before looking up its visit status.
+The [insertion study](../../devguide/fetch_results.md) compares
+identical inputs and memory budgets. For synchronous updates alone,
+[measure the cost](../../devguide/fetch_results.md#session-capacity)
+of reserving pinned slots and unused frame capacity separately.
+
 ## Replaying power predicates
 
 These standalone tests exercise one ordinary and weighted predicate on

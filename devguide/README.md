@@ -26,6 +26,7 @@ For the [cavity study](flood_results.md) use the final
 Historical commands use the package, file names and manifests of the
 revision under test. Run those commands from the indicated revision
 in a separate tree. Existing measurement files keep their original keys.
+The `live` source manifest belongs to revision `c421e0d`.
 Use revision `562365d` for the `collect` source manifest, `4a023d9` for
 `span`, and `52e0bf3` for `sustain`, `balance` and `chunk`.
 
@@ -59,6 +60,7 @@ with their consumers.
 
 | Where to start | What it covers |
 | --- | --- |
+| [Earlier reads during CUDA insertion](fetch_results.md) | Update latency, per-phase costs and the effect of session capacity on time and memory |
 | [Latency of individual CUDA updates](live_results.md) | Parallel output compaction, pinned staging, per-phase timings and whole sessions |
 | [Individual frames and chunks in one session](collect_results.md) | Hybrid latency, CPU assignments and a single pass to copy and check CUDA outputs |
 | [Wider CUDA insertion groups](span_results.md) | Up to 256 blocks per mesh, avoiding full scans, timing and correctness of the second group of 128 |

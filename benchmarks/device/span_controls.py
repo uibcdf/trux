@@ -23,8 +23,8 @@ STEPS = (SITES, 127, 128, 129, 255, 256, 257)
 
 
 def checked(devices, p, w, mode, step, expected):
-    _, status = execute(devices["s256"], p, w, mode, step, expected)
-    audit = devices["audit_s256"]
+    device, audit = devices
+    _, status = execute(device, p, w, mode, step, expected)
     _, other = execute(audit, p, w, mode, step, expected)
     np.testing.assert_array_equal(other, status)
     schedule, searches = drain(audit)
@@ -55,8 +55,11 @@ def fallback(devices):
     return trials
 
 
-def run(directory):
-    devices, programs = load(directory, [*BUILDS, "audit_s256"])
+def run(directory, builds=BUILDS):
+    prior, candidate = builds
+    audit = "audit_" + candidate
+    devices, programs = load(directory, [prior, candidate, audit])
+    pair = devices[candidate], devices[audit]
     rng = np.random.default_rng(57821)
     points = rng.uniform(-5, 5, (2, SITES, 3))
     weights = rng.uniform(-0.01, 0.01, points.shape[:2])
@@ -77,7 +80,7 @@ def run(directory):
                 dict(
                     n=n,
                     geometry=expected,
-                    **checked(devices, p, y, "mixed", n, expected),
+                    **checked(pair, p, y, "mixed", n, expected),
                 )
             )
         for mode in ("double", "mixed"):
@@ -87,7 +90,7 @@ def run(directory):
                 y = None if w is None else w[:frames]
                 expected = signature(p, ref[:frames])
                 for step in STEPS:
-                    t = checked(devices, p, y, mode, step, expected)
+                    t = checked(pair, p, y, mode, step, expected)
                     records.append(
                         dict(frames=frames, step=step, geometry=expected, **t)
                     )
@@ -97,9 +100,9 @@ def run(directory):
                 name: failures(
                     devices[name], points, w, mode, ref, start=START, offset=128
                 )
-                for name in BUILDS
+                for name in builds
             }
-            if errors["w128"] != errors["s256"]:
+            if errors[prior] != errors[candidate]:
                 raise ValueError("different failure paths")
             cases.append(
                 dict(
@@ -117,7 +120,7 @@ def run(directory):
                 programs=programs,
                 native=trx.provider_info().native_sha256,
                 cases=cases,
-                fallback=fallback(devices),
+                fallback=fallback(pair),
             )
         ),
         flush=True,
@@ -151,6 +154,11 @@ def smoke(directory):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("directory", type=Path)
-    parser.add_argument("--smoke", action="store_true")
+    control = parser.add_mutually_exclusive_group()
+    control.add_argument("--smoke", action="store_true")
+    control.add_argument("--builds", nargs=2, default=BUILDS)
     args = parser.parse_args()
-    (smoke if args.smoke else run)(args.directory)
+    if args.smoke:
+        smoke(args.directory)
+    else:
+        run(args.directory, args.builds)

@@ -295,7 +295,10 @@ measures both that change and the time to return owned cells and
 hidden IDs. Test the combined path on more structures and permutations.
 Next test real trajectories, sustained operation, long-term candidate
 quality and transfer budgets on additional devices.
-Profile the remaining insertion cost on QN and election on 5CNA.
+[Earlier cell reads](fetch_results.md) reduce insertion time and
+the [capacity measurements](fetch_results.md#session-capacity) show a
+trade-off between reservation size and update latency on QN. Check
+longer streams before setting a policy for individual updates.
 Validate exported adjacency and
 concurrent CPU+GPU construction before choosing a public route.
 

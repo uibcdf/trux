@@ -1,0 +1,91 @@
+--- a/benchmarks/device/local.cuh
++++ b/benchmarks/device/local.cuh
+@@ -158,6 +158,9 @@
+ #endif
+     auto visit = [&](unsigned i, bool around = false, bool scan = false) {
+         if (i >= size) { bad |= topology; return; }
++#ifdef TRX_READ_CELL
++        uint4 t = mesh[i];
++#endif
+ #ifdef TRX_BLOCK_MARKS
+         unsigned slot = 0;
+         unsigned old = scan ? table.state(i) : table.touch(i,around,slot,bad);
+@@ -173,7 +176,9 @@
+         }
+ #endif
+         if (old >= epoch) return;
++#ifndef TRX_READ_CELL
+         uint4 t = mesh[i];
++#endif
+         if (t.w == dead) return;
+         unsigned k = far_slot(t);
+         bool hit;
+@@ -197,6 +202,12 @@
+             else bad |= overflow;
+         }
+     };
++#ifdef TRX_STAR_HEAD
++#if !defined(TRX_NEIGHBORS) || !defined(TRX_BLOCK_MARKS) || !defined(TRX_STAR)
++#error "the first frontier needs four probes per vertex and block-local marks"
++#endif
++    unsigned initial = 0;
++#endif
+     if (near < n) {
+         unsigned i = incident(near);
+         // A formerly visible vertex may have lost its entire star.
+@@ -208,6 +219,9 @@
+             if (f.x == near || f.y == near || f.z == near)
+                 i = links[4*i+k]/4;
+ #endif
++#ifdef TRX_STAR_HEAD
++            initial = i;
++#endif
+             visit(i);
+         }
+ #ifdef TRX_WAVE
+@@ -229,12 +243,19 @@
+             atomicMin(&closest,candidate);
+         __syncthreads();
+         unsigned v = unsigned(closest);
++#ifdef TRX_STAR_HEAD
++        // All four probes of the closest usable vertex were tested
++        // above. Expand their star together. The table records each
++        // frontier member once even if a hint was repeated.
++        if (v < n && near == v) visit(initial,true);
++#else
+         if (!tid && v < n) {
+             unsigned i = incident(v);
+             uint4 t = mesh[i];
+             if (t.w != dead && (t.x == v || t.y == v || t.z == v || t.w == v))
+                 visit(i,true);
+         }
++#endif
+         if (failed(s,bad)) return false;
+         unsigned lo = 0, hi = length;
+         __syncthreads();
+@@ -245,6 +266,9 @@
+                 unsigned i = star[j/4];
+                 uint3 f = face(mesh[i],j%4);
+                 if (f.x == v || f.y == v || f.z == v) visit(links[4*i+j%4]/4,true);
++#ifdef TRX_STAR_EARLY
++                else if (j/4 < 128) visit(links[4*i+j%4]/4);
++#endif
+             }
+             if (failed(s,bad)) return false;
+             lo = hi;
+@@ -260,6 +284,7 @@
+         // and let the usual flood expand every hit.
+         constexpr unsigned shell_limit = 128;
+         static_assert(4*TRX_HINTS + 2*shell_limit + 4*cavity + 4 < BlockMarks::count);
++#ifndef TRX_STAR_EARLY
+         if (!end_hit && hi && hi <= shell_limit) {
+             for (unsigned j = tid; j < hi; j += blockDim.x) {
+                 unsigned i = star[j];
+@@ -272,6 +297,7 @@
+             end_hit = count;
+             __syncthreads();
+         }
++#endif
+ #endif
+     }
+ #endif

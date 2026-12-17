@@ -66,14 +66,14 @@ def measure(device, p, w, ids, collector):
     return dict(ns=wall, offsets_ms=offsets.tolist())
 
 
-def run(directory, path):
+def run(directory, path, builds=BUILDS):
     ref, p, w = sequence(path, True)
-    devices, programs = load(directory, BUILDS)
+    devices, programs = load(directory, builds)
     collect = Collector(directory / "collect.so")
     programs["collect"] = collect.digest
     ids = ref["frames"]
     trials = []
-    for name in (*BUILDS, *BUILDS[::-1]):
+    for name in (*builds, *builds[::-1]):
         trials.append(dict(name=name, **measure(devices[name], p, w, ids, collect)))
     print(
         json.dumps(
@@ -95,5 +95,6 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("directory", type=Path)
     parser.add_argument("input", type=Path)
+    parser.add_argument("--builds", nargs=2, default=BUILDS)
     args = parser.parse_args()
-    run(args.directory, args.input)
+    run(args.directory, args.input, args.builds)

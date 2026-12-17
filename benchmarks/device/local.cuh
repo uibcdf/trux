@@ -158,6 +158,11 @@ __device__ bool propose_cavity(const T *p, unsigned n, bool weighted, unsigned q
 #endif
     auto visit = [&](unsigned i, bool around = false, bool scan = false) {
         if (i >= size) { bad |= topology; return; }
+#ifdef TRX_EARLY_READ
+        // Mesh cells are immutable throughout proposal. Issue the load
+        // before the visited-table lookup, after checking the index.
+        uint4 t = mesh[i];
+#endif
 #ifdef TRX_BLOCK_MARKS
         unsigned slot = 0;
         unsigned old = scan ? table.state(i) : table.touch(i,around,slot,bad);
@@ -173,7 +178,9 @@ __device__ bool propose_cavity(const T *p, unsigned n, bool weighted, unsigned q
         }
 #endif
         if (old >= epoch) return;
+#ifndef TRX_EARLY_READ
         uint4 t = mesh[i];
+#endif
         if (t.w == dead) return;
         unsigned k = far_slot(t);
         bool hit;

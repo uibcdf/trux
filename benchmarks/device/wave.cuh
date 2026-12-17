@@ -154,7 +154,15 @@ __device__ unsigned audit_ridges(const double *p, bool weighted, const uint4 *me
 #endif
 
 template<class T, bool Mixed, bool Elect>
-__global__ void wave(const T *p, unsigned n, bool weighted, unsigned begin,
+__global__ void wave(
+#ifdef TRX_EARLY_READ
+                     // The xyzw rows occupy a disjoint read-only region
+                     // for the lifetime of this cooperative launch.
+                     const T *__restrict__ p,
+#else
+                     const T *p,
+#endif
+                     unsigned n, bool weighted, unsigned begin,
                      unsigned end, uint4 *mesh, unsigned capacity, Frame *s, void *scratch,
                      unsigned batch, unsigned first, unsigned *finished) {
     auto grid = cooperative_groups::this_grid();

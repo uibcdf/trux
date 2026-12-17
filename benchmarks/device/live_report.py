@@ -62,10 +62,10 @@ def rounded(data, known):
         raise ValueError("incomplete rounded cases")
 
 
-def intervals(trial, n, count):
-    width = WIDTH[n]
+def intervals(trial, n, count, *, width=None, buffers=2):
+    width = WIDTH[n] if width is None else width
     variant = trial["variant"]
-    size = workspace(n, "mixed", "overlay", width, 2, True)
+    size = workspace(n, "mixed", "overlay", width, buffers, True)
     cut = {"w4096": 4096, "w6144": 6144}.get(variant, 8192)
     limit = int(variant[1:]) if variant in WIDE[1:] else 256
     added = 4 * max(0, min(n - cut, limit) - 128)
@@ -73,7 +73,7 @@ def intervals(trial, n, count):
     times = trial["ns"]
     if (
         trial["device"] != size + width * added
-        or trial["pinned"] != 2 * (192 * n * width + 20 * width + 4)
+        or trial["pinned"] != buffers * (192 * n * width + 20 * width + 4)
         or len(times) != count - 1
         or min(parts + times) <= 0
         or sum(parts) != trial["total_ns"]
@@ -143,16 +143,16 @@ def verify(data, refs, known):
     return result
 
 
-def diagnostics(data, refs, known):
+def diagnostics(data, refs, known, builds=BUILDS):
     for row, n in zip(data, reversed(NAMES), strict=True):
         ref = refs[n, True]
-        programs(row, (*BUILDS, "collect"), ref["native"], known)
+        programs(row, (*builds, "collect"), ref["native"], known)
         if any(
             row[k] != ref[k] for k in ("n", "input", "input_digest", "frames")
         ) or row["stages"] != list(STAGES):
             raise ValueError("wrong diagnostic reference")
-        by_name = {name: [] for name in BUILDS}
-        for t, name in zip(row["trials"], (*BUILDS, *BUILDS[::-1]), strict=True):
+        by_name = {name: [] for name in builds}
+        for t, name in zip(row["trials"], (*builds, *builds[::-1]), strict=True):
             if t["name"] != name or len(t["ns"]) != len(ref["frames"]) - 1:
                 raise ValueError("wrong diagnostic order")
             for ns, offsets in zip(t["ns"], t["offsets_ms"], strict=True):

@@ -1,0 +1,48 @@
+--- a/benchmarks/device/resident.cu
++++ b/benchmarks/device/resident.cu
+@@ -144,12 +144,45 @@
+     return (volume > bound) - (volume < -bound);
+ }
+
++#ifdef TRX_PAIR
++// Points are immutable throughout construction. Each xyzw entry starts
++// at a 32-byte boundary in the double allocation, including batch rows.
++__device__ __forceinline__ void fetch_point(const double *p, unsigned i, double *dst) {
++#if TRX_PAIR <= 2
++    auto v = reinterpret_cast<const double2 *>(p + 4*i);
++#if TRX_PAIR == 2
++    double2 xy = __ldg(v), zw = __ldg(v+1);
++#else
++    double2 xy = v[0], zw = v[1];
++#endif
++    dst[0] = xy.x;
++    dst[1] = xy.y;
++    dst[2] = zw.x;
++    dst[3] = zw.y;
++#else
++    for (unsigned j=0; j<4; ++j)
++#if TRX_PAIR == 3
++        dst[j] = p[4*i+j];
++#else
++        dst[j] = __ldg(p+4*i+j);
++#endif
++#endif
++}
++#endif
++
+ template<class T, bool Mixed>
+ __device__ unsigned power(const T *p, uint4 t, unsigned q, bool weighted, Frame *s) {
+     unsigned ids[] = {q, t.x, t.y, t.z, t.w};
+     if constexpr (std::is_same_v<T, float>) {
+         return single::trx_power(p, ids, weighted);
+     } else {
++#ifdef TRX_PAIR
++        double points[20];
++        for (unsigned i = 0; i < 5; ++i) fetch_point(p,ids[i],points+4*i);
++        unsigned local[] = {0,1,2,3,4};
++        p = points;
++        for (unsigned i = 0; i < 5; ++i) ids[i] = local[i];
++#endif
+         if constexpr (Mixed) {
+             unsigned sign = narrow::trx_power(p, ids, weighted);
+             if (sign) return sign;

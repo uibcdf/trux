@@ -1,0 +1,49 @@
+--- a/benchmarks/device/live_bench.py
++++ b/benchmarks/device/live_bench.py
+@@ -34,7 +34,7 @@
+         frames=width,
+         weights=w,
+         mode=mode,
+-        buffers=2,
++        buffers=2 if variant == "fetch" else 0,
+         reuse_candidates=True,
+         collect=collector,
+     ) as session:
+@@ -91,8 +91,10 @@
+     n = ref["n"]
+     if args.screen:
+         p = p[:7]
+-    variants = SCREEN if args.screen else tuple(args.builds)
+-    names = [k for k in variants if k != "pinned"]
++    if args.screen or tuple(args.builds) != ("fetch",):
++        raise ValueError("capacity comparison requires the fetch binary")
++    variants = ("fetch", "sync", "direct")
++    names = ["fetch"]
+     devices, programs = load(args.directory, names)
+     collect = Collector(args.directory / "collect.so")
+     programs["collect"] = collect.digest
+@@ -106,10 +108,11 @@
+     trials = []
+     for order in orders(variants):
+         for name in order[::-1] if args.reverse else order:
+-            lib = devices["pack" if name == "pinned" else name].path
++            lib = devices["fetch"].path
++            width = 1 if name == "direct" else WIDTH[n]
+             try:
+                 os.sched_setaffinity(0, {min(mask)})
+-                trial, outputs = timed(lib, name, p, w, args.mode, WIDTH[n], collect)
++                trial, outputs = timed(lib, name, p, w, args.mode, width, collect)
+             finally:
+                 os.sched_setaffinity(0, mask)
+             with ThreadPoolExecutor(max_workers=4) as pool:
+--- a/benchmarks/device/insertion_bench.py
++++ b/benchmarks/device/insertion_bench.py
+@@ -21,7 +21,7 @@
+     try:
+         os.sched_setaffinity(0, {min(mask)})
+         with Session(
+-            devices["pack"].path,
++            devices["fetch"].path,
+             ref["n"],
+             weights=w,
+             mode=args.mode,

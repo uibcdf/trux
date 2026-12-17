@@ -10,6 +10,14 @@ Measurements from 16–17 December 2026 on Ixtlilton, Linux x86-64, Intel
 Xeon E5-2630 v4. The local `0.1.0` build runs on CPU. GPU and hybrid
 results come from separate experiments on an RTX 2080 Ti.
 
+[Earlier cell reads during insertion](../devguide/fetch_results.md)
+saved **1.87–4.17%** per update across the eight measured workloads
+in a paired comparison. The new build won 40 of 48 session medians.
+For individual calls, [session capacity](../devguide/fetch_results.md#session-capacity)
+also matters. On weighted QN, removing two unused transfer slots cut
+median opening time from 24.79 to 2.37 ms in a separate mixed run.
+All measurements use synthetic motion.
+
 [Individual updates in an open GPU session](../devguide/live_results.md)
 used the same writable array for each frame. Parallel compaction cut
 median latency from **22.17 to 20.60 ms** on weighted 8GLV QN in mixed

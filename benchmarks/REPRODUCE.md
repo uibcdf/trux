@@ -32,6 +32,10 @@ The [block-local marks study](../devguide/block_results.md#reproduction)
 includes collision and saturation tests, exhaustive searches, workspace
 checks and timing of complete calls and reused sessions.
 
+The [insertion study](../devguide/fetch_results.md#reproduction)
+checks the same searches and retries after a change in read order.
+It includes a separate comparison of three session allocations.
+
 The [single-frame study](../devguide/live_results.md#reproduction)
 includes uninstrumented timings, CUDA events, alternative insertion
 widths and isolated compaction checks with Compute Sanitizer.
