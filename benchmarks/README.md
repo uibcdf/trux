@@ -10,6 +10,15 @@ Measurements from 16 December 2026 on Ixtlilton, Linux x86-64, Intel
 Xeon E5-2630 v4. The local `0.1.0` build runs on CPU. GPU and hybrid
 results come from separate experiments on an RTX 2080 Ti.
 
+[Sharing CUDA blocks between frames](../devguide/chunk_results.md)
+saved **16.03%** in median paired time for complete synthetic sequences
+against the previous 128-block implementation. With two pinned slots,
+a group of 9 frames on weighted 5CNA reached 2.47 ms/frame and 3
+frames on weighted 8GLV chain QN reached 15.02 ms/frame in a separate
+rotation of six settings. These are warm mixed-precision measurements.
+See the [single-update table](../devguide/chunk_results.md#latency-and-throughput)
+for latency and device memory.
+
 [Storing visit marks in shared memory](../devguide/block_results.md)
 reduced the device allocation for one weighted QN frame in mixed
 precision from **232.36 to 20.30 MiB**. The 5CNA session went from

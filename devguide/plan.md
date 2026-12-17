@@ -278,8 +278,10 @@ one arriving frame, and completed frames per second for a trajectory
 chunk. Share immutable weights, validate particle order in the consumer
 and rebuild each mesh independently. The [combined batch experiment](grid_results.md)
 shares a cooperative grid between frames and measures two pinned
-transfer slots. Next test real trajectories, sustained operation,
-long-term candidate quality, memory limits and different chunk widths.
+transfer slots. The [chunk study](chunk_results.md) tests occupancy
+limits and group sizes on synthetic displacements of two structures.
+Next test real trajectories, sustained operation, long-term candidate
+quality and transfer budgets on additional devices.
 Measure live latency separately. Validate exported adjacency and
 concurrent CPU+GPU construction before choosing a public route.
 

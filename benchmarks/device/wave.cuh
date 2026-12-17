@@ -315,6 +315,15 @@ cudaError_t launch_waves(const T *p, unsigned n, bool weighted, unsigned step,
         status = cudaOccupancyMaxActiveBlocksPerMultiprocessor(&blocks,kernel,128,0);
         if (status == cudaSuccess) status = cudaDeviceGetAttribute(&sms,cudaDevAttrMultiProcessorCount,0);
         if (status != cudaSuccess) return status;
+#ifdef TRX_BATCH_BLOCKS
+        // Reserve a row for each active frame before widening any one
+        // row. An update of a single frame keeps the latency-oriented grid.
+        static_assert(TRX_BATCH_BLOCKS > 0);
+        if (batch > 1) {
+            unsigned budget = std::min<unsigned>(blocks,TRX_BATCH_BLOCKS)*sms;
+            width_limit = std::min(width_limit,std::max(1u,budget/batch));
+        }
+#endif
         for (; begin < last;) {
             unsigned end = std::min(last,begin+step);
             unsigned width = std::min(end-begin,width_limit);

@@ -31,12 +31,12 @@ def data(mode, weighted, short):
     return x, w
 
 
-def replay(path, mode, x, w, digest, buffers, cache, step):
+def replay(path, mode, x, w, digest, buffers, cache, step, *, frames=3):
     with Session(
         path,
         x.shape[1],
         weights=w,
-        frames=3,
+        frames=frames,
         mode=mode,
         buffers=buffers,
         reuse_candidates=cache,

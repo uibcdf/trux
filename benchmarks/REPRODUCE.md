@@ -32,6 +32,10 @@ The [block-local marks study](../devguide/block_results.md#reproduction)
 includes collision and saturation tests, exhaustive searches, workspace
 checks and timing of complete calls and reused sessions.
 
+The [CUDA chunk study](../devguide/chunk_results.md#reproduction)
+varies the block budget and batch size with moving coordinates, then
+rotates six transfer and grouping policies for each structure.
+
 ## Start a one-core run
 
 Use a Linux checkout with a working Rust toolchain, C compiler, Python

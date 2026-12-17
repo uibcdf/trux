@@ -57,6 +57,7 @@ with their consumers.
 
 | Where to start | What it covers |
 | --- | --- |
+| [Sharing the CUDA grid between frames](chunk_results.md) | Per-frame block budgets, latency, throughput and allocations for two moving structures |
 | [Block-local CUDA marks](block_results.md) | Shared-memory bounds, device allocation, session timings and collision tests |
 | [Larger CUDA grids](late_results.md) | Late insertion groups of up to 128 blocks, complete-call times, per-frame memory and failure isolation |
 | [CUDA cross checks](ridge_results.md) | Geometric proof for independent insertions, integer replay, direct pair audits and two timing series |
