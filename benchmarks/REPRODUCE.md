@@ -21,6 +21,9 @@ has its own checker, build commands and controls for complete meshes.
 The [insertion schedule experiment](../devguide/elect_results.md#reproduction)
 compares admission rules and checks live calls and fixed-weight chunks.
 
+The [cross-check study](../devguide/ridge_results.md#reproduction)
+adds the ridge certificate, direct CUDA audit and integer replay.
+
 ## Start a one-core run
 
 Use a Linux checkout with a working Rust toolchain, C compiler, Python

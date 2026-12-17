@@ -83,6 +83,25 @@ __device__ unsigned certify_group(const T *p, bool weighted, const uint4 *mesh,
     return bad;
 }
 
+#if defined(TRX_RIDGE) && defined(TRX_AUDIT)
+// Independent of the ridge argument, the mixed filter and ball exclusions.
+// Count only actual pair visits. An uncertain sign fails the audit.
+__device__ unsigned audit_ridges(const double *p, bool weighted, const uint4 *mesh,
+                                 const unsigned *removed, unsigned holes, unsigned made,
+                                 unsigned base, const unsigned *group) {
+    unsigned bad = 0, checks = 0;
+    for (unsigned j = threadIdx.x; j < made*gridDim.x; j += blockDim.x) {
+        unsigned other = j % gridDim.x, pos = j / gridDim.x;
+        if (other == blockIdx.x || group[other] == dead) continue;
+        uint4 t = mesh[pos < holes ? removed[pos] : base + pos - holes];
+        if (recheck(p,t,group[other],weighted) != -1) bad |= topology;
+        ++checks;
+    }
+    if (checks) atomicAdd(wave_totals+7,Hint(checks));
+    return bad;
+}
+#endif
+
 #ifdef TRX_ELECT_UNTIL
 #include "elect.cuh"
 #endif
@@ -168,8 +187,21 @@ __global__ void wave(const T *p, unsigned n, bool weighted, unsigned begin,
         if (win && holes) {
             // Face keys must have finished voting across the whole grid.
             publish_slots(mesh,hints,slots,removed,holes,made,base,stamp);
-            if (admitted > 1)
-                bad = certify_group<T,Mixed>(p,weighted,mesh,removed,holes,made,base,group,s);
+            if (admitted > 1) {
+#ifdef TRX_RIDGE
+                // Both old supporting inequalities hold strictly at each
+                // other winner. Their positive combination supports the
+                // new facet. See devguide/ridge_results.md for the proof.
+                if constexpr (std::is_same_v<T,double>) {
+#ifdef TRX_AUDIT
+                    bad = audit_ridges(p,weighted,mesh,removed,holes,made,base,group);
+#endif
+                } else
+#endif
+                {
+                    bad = certify_group<T,Mixed>(p,weighted,mesh,removed,holes,made,base,group,s);
+                }
+            }
         }
 #ifdef TRX_AUDIT
         if (active && !tid) {

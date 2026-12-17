@@ -98,18 +98,18 @@ def check(series, sessions):
         raise ValueError("missing session")
 
 
-def match_repeat(series, repeat):
+def match_repeat(series, repeat, variants=BUILDS):
     expected = [r for r in reversed(series) if r["bits"] == 64]
     for r, ref in zip(repeat, expected, strict=True):
         if (
             key(r) != key(ref)
             or any(r[k] != ref[k] for k in (*MATCH, "native"))
-            or r["programs"] != {k: ref["programs"][k] for k in BUILDS}
+            or r["programs"] != {k: ref["programs"][k] for k in variants}
             or set(r["results"]) != set(MODES[1:])
         ):
             raise ValueError("unmatched repeat")
         for mode, builds in r["results"].items():
-            if tuple(builds) != BUILDS[::-1]:
+            if tuple(builds) != variants[::-1]:
                 raise ValueError("wrong starting order")
             for name, result in builds.items():
                 original = ref["results"][mode][name]
@@ -121,7 +121,7 @@ def match_repeat(series, repeat):
                     raise ValueError("invalid repeat timing")
 
 
-def summary(series, repeat):
+def summary(series, repeat, variants=BUILDS):
     other = {key(r): r for r in repeat}
     trials = [[], []]
     for r in series:
@@ -132,7 +132,7 @@ def summary(series, repeat):
             paired = []
             for i, trial in enumerate((r, other[key(r)])):
                 results = trial["results"][mode]
-                a, b = (results[k]["ns"] for k in BUILDS)
+                a, b = (results[k]["ns"] for k in variants)
                 values = [100 * (1 - y / x) for x, y in zip(a, b, strict=True)]
                 trials[i].extend(values)
                 paired.extend(values)
@@ -141,7 +141,7 @@ def summary(series, repeat):
                 r["input"],
                 "weighted" if r["weighted"] else "ordinary",
                 mode,
-                *(r["results"][mode][k]["schedule"]["rounds"] for k in BUILDS),
+                *(r["results"][mode][k]["schedule"]["rounds"] for k in variants),
                 *(f"{t / 1e6:.2f}" for t in times),
                 f"{median(paired):.2f}%",
                 f"{sum(p > 0 for p in paired)}/{len(paired)}",

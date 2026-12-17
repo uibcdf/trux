@@ -20,6 +20,9 @@ probes with packed candidate positions and fixed assignments for checks
 between concurrent insertions. It compares six CPU schedules.
 The [insertion schedule study](../../devguide/elect_results.md) uses the
 conflict graph of pending proposals to reduce retries in early rounds.
+The [cross-check study](../../devguide/ridge_results.md) uses the signs
+at insertion boundaries to certify other winners. It includes an integer
+replay and a separate direct CUDA audit.
 The [trajectory experiment](../../devguide/stream_results.md) measures
 concurrent insertions into one mesh and fixed-weight sessions for
 live updates or variable chunks. Run the private controls before timing.

@@ -49,8 +49,8 @@ def exercise(device, p, w, mode, expected):
     return records
 
 
-def run(directory):
-    devices, programs = load(directory, list(BUILDS))
+def run(directory, builds=BUILDS):
+    devices, programs = load(directory, list(builds))
     rng = np.random.default_rng(23815)
     x = rng.normal(size=(SITES, 3))
     frames = [x + rng.normal(scale=0.001, size=x.shape) for _ in range(4)]
@@ -88,4 +88,6 @@ def run(directory):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("directory", type=Path)
-    run(parser.parse_args().directory)
+    parser.add_argument("--builds", nargs="+", default=BUILDS)
+    args = parser.parse_args()
+    run(args.directory, args.builds)

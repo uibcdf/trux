@@ -8,6 +8,10 @@ using Hint = unsigned long long;
 static_assert(12 * max_sites < (1 << 16));
 #endif
 
+#if defined(TRX_RIDGE) && !defined(TRX_WAVE)
+#error "ridge certificates require independent cavities on a cooperative grid"
+#endif
+
 #ifdef TRX_HINTS
 #include "hints.cuh"
 #ifdef TRX_PACKED_HINTS
@@ -271,6 +275,17 @@ __device__ bool propose_cavity(const T *p, unsigned n, bool weighted, unsigned q
     for (unsigned j = tid; j < 4*holes; j += blockDim.x) {
         unsigned b = links[4*removed[j/4]+j%4];
         if (marks[b/4] == epoch+2) continue;
+#ifdef TRX_RIDGE
+        if constexpr (std::is_same_v<T,double>) {
+            // The flood must have tested both old facets at this ridge.
+            // A live retained cell has epoch or epoch+1 (star visitation).
+            unsigned i = removed[j/4];
+            if (marks[i] != epoch+2 || marks[b/4] < epoch || marks[b/4] > epoch+1 ||
+                mesh[b/4].w == dead || links[b] != 4*i+j%4 ||
+                (oriented_key(face(mesh[i],j%4)) ^ oriented_key(face(mesh[b/4],b%4))) != reversed)
+                bad |= topology;
+        }
+#endif
         unsigned pos = atomicAdd(&added,1u);
         if (pos < max_cone) boundary[pos] = b;
         else bad |= overflow;

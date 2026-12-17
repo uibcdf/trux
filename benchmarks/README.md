@@ -10,6 +10,13 @@ Measurements from 16 December 2026 on Ixtlilton, Linux x86-64, Intel
 Xeon E5-2630 v4. The local `0.1.0` build runs on CPU. GPU and hybrid
 results come from separate experiments on an RTX 2080 Ti.
 
+[Certifying simultaneous insertions from the old mesh](../devguide/ridge_results.md)
+reduced median paired wall time by **27.27%** across 160 calls paired
+with the previous CUDA build. In mixed arithmetic on weighted 8GLV
+chain QN, the two runs went from 74.49 to 49.49 ms and from 74.69
+to 50.02 ms. The direct audit verified all 54,824,392 pairs for
+this input.
+
 [Resolving competing insertions](../devguide/elect_results.md) early in
 construction saved a median **9.42%** against the previous cooperative
 GPU build across 160 pairs. On weighted 5CNA the number of rounds fell
