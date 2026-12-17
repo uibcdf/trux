@@ -10,6 +10,13 @@ Measurements from 16 December 2026 on Ixtlilton, Linux x86-64, Intel
 Xeon E5-2630 v4. The local `0.1.0` build runs on CPU. GPU and hybrid
 results come from separate experiments on an RTX 2080 Ti.
 
+[Using up to 128 blocks after site 4,096](../devguide/late_results.md)
+saved **19.85%** in paired wall time on weighted 8GLV chain QN
+in mixed precision. The two runs went from 49.54 to 39.53 ms and
+from 49.61 to 39.87 ms. Weighted 5CNA saved **4.30%** in the same
+mode. This option needs an extra 106 MiB per resident QN frame
+or 21 MiB per 5CNA frame. The reference still uses 64 blocks.
+
 [Certifying simultaneous insertions from the old mesh](../devguide/ridge_results.md)
 reduced median paired wall time by **27.27%** across 160 calls paired
 with the previous CUDA build. In mixed arithmetic on weighted 8GLV

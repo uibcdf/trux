@@ -1,0 +1,44 @@
+--- a/benchmarks/device/wave.cuh
++++ b/benchmarks/device/wave.cuh
+@@ -6,2 +6,13 @@
+ constexpr unsigned workers = TRX_WAVE;
++#ifdef TRX_WAVE_THREADS
++#if !defined(TRX_RIDGE) || !defined(TRX_NEIGHBORS) || TRX_HINTS != 8 || TRX_WAVE != 64
++#error "the width trial requires eight neighbor hints and 64 ridge workers"
++#endif
++static_assert(TRX_WAVE_THREADS == 32 || TRX_WAVE_THREADS == 64 ||
++              TRX_WAVE_THREADS == 128 || TRX_WAVE_THREADS == 256);
++template<class T> constexpr unsigned wave_threads =
++    std::is_same_v<T,double> ? TRX_WAVE_THREADS : 128;
++#else
++template<class T> constexpr unsigned wave_threads = 128;
++#endif
+ #ifdef TRX_FIXED_PEER
+@@ -182,4 +193,15 @@
+
+-        unsigned admitted = __syncthreads_count(tid < gridDim.x && group[tid] != dead);
+-        unsigned rank = __syncthreads_count(tid < worker && group[tid] != dead);
++        unsigned admitted, rank;
++        if constexpr (wave_threads<T> == 32) {
++            // Each lane owns one vote in each half of the row. Mask
++            // the short final group before fetching a peer's site ID.
++            unsigned low = __ballot_sync(~0u,tid < gridDim.x && group[tid] != dead);
++            unsigned high = __ballot_sync(~0u,tid+32 < gridDim.x && group[tid+32] != dead);
++            Hint votes = Hint(low) | (Hint(high) << 32);
++            admitted = __popcll(votes);
++            rank = __popcll(votes & ((Hint(1) << worker)-1));
++        } else {
++            admitted = __syncthreads_count(tid < gridDim.x && group[tid] != dead);
++            rank = __syncthreads_count(tid < worker && group[tid] != dead);
++        }
+         size = s->size;
+@@ -280,3 +302,3 @@
+         int blocks = 0, sms = 0;
+-        status = cudaOccupancyMaxActiveBlocksPerMultiprocessor(&blocks,kernel,128,0);
++        status = cudaOccupancyMaxActiveBlocksPerMultiprocessor(&blocks,kernel,wave_threads<T>,0);
+         if (status == cudaSuccess) status = cudaDeviceGetAttribute(&sms,cudaDevAttrMultiProcessorCount,0);
+@@ -296,3 +318,3 @@
+                                 &batch,&first,&finished};
+-                status = cudaLaunchCooperativeKernel((void*)kernel,dim3(width,rows),128,args);
++                status = cudaLaunchCooperativeKernel((void*)kernel,dim3(width,rows),wave_threads<T>,args);
+                 if (status != cudaSuccess) return status;

@@ -4,6 +4,28 @@
 #error "simultaneous cavities require the wide constructor with prepared candidates"
 #endif
 constexpr unsigned workers = TRX_WAVE;
+#ifdef TRX_LATE_WAVE
+#if !defined(TRX_RIDGE) || !defined(TRX_ELECT_UNTIL) || TRX_WAVE != 64
+#error "late waves require the 64-block election and ridge certificates"
+#endif
+static_assert(TRX_LATE_WAVE > workers && TRX_LATE_WAVE <= 128);
+#endif
+
+// Keep the two 32-bit election words and the single-precision peer
+// mapping unchanged. Only the later one-vote kernel can use more blocks.
+template<class T>
+__host__ __device__ constexpr unsigned wave_stride(unsigned n) {
+#ifdef TRX_LATE_WAVE
+    if constexpr (std::is_same_v<T,double>) {
+        if (n > TRX_ELECT_UNTIL + workers) {
+            unsigned tail = n - TRX_ELECT_UNTIL;
+            return tail < TRX_LATE_WAVE ? tail : TRX_LATE_WAVE;
+        }
+    }
+#endif
+    return workers;
+}
+
 #ifdef TRX_FIXED_PEER
 #ifndef TRX_WAVE_BALL
 #error "the fixed peer check needs conservative enclosures"
@@ -129,8 +151,9 @@ __global__ void wave(const T *p, unsigned n, bool weighted, unsigned begin,
     auto *seeds = base_seeds + frame*n*TRX_HINTS;
     auto *claims = base_claims + frame*capacity;
     auto *slots = base_slots + frame*n;
-    auto *group = groups + frame*workers;
-    auto *marks = groups + batch*workers + (frame*workers + worker)*capacity;
+    unsigned stride = wave_stride<T>(n);
+    auto *group = groups + frame*stride;
+    auto *marks = groups + batch*stride + (frame*stride + worker)*capacity;
     __shared__ unsigned removed[cavity], boundary[max_cone], base;
     unsigned q = begin+worker, next = begin+gridDim.x, left = end-begin;
     unsigned stop = s->failed, size = s->size;
@@ -145,7 +168,7 @@ __global__ void wave(const T *p, unsigned n, bool weighted, unsigned begin,
         bool win, overlap = false, adjacent = false;
 #ifdef TRX_ELECT_UNTIL
         if constexpr (Elect) {
-            auto *upper = groups + batch*workers*(capacity+1);
+            auto *upper = groups + batch*stride*(capacity+1);
             auto *edges = upper + batch*capacity;
             win = elect_site(grid,ready,q,removed,boundary,holes,made,group,claims,
                              upper+frame*capacity,edges+frame*2*workers,s,overlap,adjacent);
@@ -262,8 +285,9 @@ cudaError_t launch_waves(const T *p, unsigned n, bool weighted, unsigned step,
     if (status != cudaSuccess || begin == n) return status;
     auto *claims = reinterpret_cast<unsigned *>(static_cast<uint4 *>(scratch)+batch*capacity)
                    + 2*batch*n*(1+TRX_HINTS);
-    auto *marks = claims + batch*(capacity+n+workers);
-    auto *finished = marks + batch*workers*capacity;
+    unsigned stride = wave_stride<T>(n);
+    auto *marks = claims + batch*(capacity+n+stride);
+    auto *finished = marks + batch*stride*capacity;
 #ifdef TRX_ELECT_UNTIL
     auto *high = finished;
     finished += batch*(capacity+2*workers);
@@ -272,18 +296,18 @@ cudaError_t launch_waves(const T *p, unsigned n, bool weighted, unsigned step,
 #endif
     status = cudaMemsetAsync(claims,0,sizeof(unsigned)*batch*capacity);
     if (status == cudaSuccess)
-        status = cudaMemsetAsync(marks,0,sizeof(unsigned)*batch*workers*capacity);
+        status = cudaMemsetAsync(marks,0,sizeof(unsigned)*batch*stride*capacity);
     if (status != cudaSuccess) return status;
     // Split the range at a launch boundary. Each grid uses exactly one
     // election policy, even when its rows finish at different times.
-    auto run = [&](auto kernel, unsigned last) -> cudaError_t {
+    auto run = [&](auto kernel, unsigned last, unsigned width_limit) -> cudaError_t {
         int blocks = 0, sms = 0;
         status = cudaOccupancyMaxActiveBlocksPerMultiprocessor(&blocks,kernel,128,0);
         if (status == cudaSuccess) status = cudaDeviceGetAttribute(&sms,cudaDevAttrMultiProcessorCount,0);
         if (status != cudaSuccess) return status;
         for (; begin < last;) {
             unsigned end = std::min(last,begin+step);
-            unsigned width = std::min(end-begin,workers);
+            unsigned width = std::min(end-begin,width_limit);
             unsigned limit = unsigned(blocks*sms)/width;
             if (!limit) return cudaErrorCooperativeLaunchTooLarge;
             for (unsigned first = 0; first < batch; first += limit) {
@@ -302,8 +326,8 @@ cudaError_t launch_waves(const T *p, unsigned n, bool weighted, unsigned step,
         return cudaSuccess;
     };
 #ifdef TRX_ELECT_UNTIL
-    status = run(wave<T,Mixed,true>,std::min(n,unsigned(TRX_ELECT_UNTIL)));
+    status = run(wave<T,Mixed,true>,std::min(n,unsigned(TRX_ELECT_UNTIL)),workers);
     if (status != cudaSuccess || begin == n) return status;
 #endif
-    return run(wave<T,Mixed,false>,n);
+    return run(wave<T,Mixed,false>,n,stride);
 }

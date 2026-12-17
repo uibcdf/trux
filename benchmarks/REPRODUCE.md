@@ -24,6 +24,10 @@ compares admission rules and checks live calls and fixed-weight chunks.
 The [cross-check study](../devguide/ridge_results.md#reproduction)
 adds the ridge certificate, direct CUDA audit and integer replay.
 
+The [larger grid study](../devguide/late_results.md#reproduction)
+covers synchronization experiments, partial launches, failure isolation
+and memory cost for fixed-weight sessions.
+
 ## Start a one-core run
 
 Use a Linux checkout with a working Rust toolchain, C compiler, Python

@@ -53,7 +53,8 @@ def compare(devices, names, p, w, mode, expected, repeats, audit):
             r["schedule"], r["searches"] = drain(gpu)
             np.testing.assert_array_equal(other, s)
             if not r["status"]:
-                check_schedule("b96" if name == "wide" else "b64", r["schedule"], n)
+                widths = {"wide": 96, "w96": 96, "w112": 112, "w128": 128}
+                check_schedule(f"b{widths.get(name, 64)}", r["schedule"], n)
             _, cut = execute(devices[name], p, w, mode, min(257, n), expected)
             r["cut"] = int(cut[0, 0])
             if mode != "single" and r["cut"]:

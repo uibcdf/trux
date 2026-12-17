@@ -1,4 +1,4 @@
-"""Check frame and chunk calls that cross the 4,096-site election boundary."""
+"""Check frame and chunk calls at or beyond the election boundary."""
 
 import argparse
 import json
@@ -22,11 +22,11 @@ def exercise(device, p, w, mode, expected):
     for width, buffers, reuse in SETTINGS:
         with Session(
             device.path,
-            SITES,
+            p.shape[1],
             weights=w,
             frames=width,
             mode=mode,
-            step=257 if reuse else SITES,
+            step=257 if reuse else p.shape[1],
             reuse_candidates=reuse,
             buffers=buffers,
         ) as session:
@@ -49,13 +49,13 @@ def exercise(device, p, w, mode, expected):
     return records
 
 
-def run(directory, builds=BUILDS):
+def run(directory, builds=BUILDS, sites=SITES):
     devices, programs = load(directory, list(builds))
     rng = np.random.default_rng(23815)
-    x = rng.normal(size=(SITES, 3))
+    x = rng.normal(size=(sites, 3))
     frames = [x + rng.normal(scale=0.001, size=x.shape) for _ in range(4)]
     frames.append(frames[0])
-    weights = rng.uniform(-0.0001, 0.0001, SITES)
+    weights = rng.uniform(-0.0001, 0.0001, sites)
     for weighted in (False, True):
         for mode in MODES:
             dtype = "f4" if mode == "single" else "f8"
@@ -74,7 +74,7 @@ def run(directory, builds=BUILDS):
                     dict(
                         programs=programs,
                         native=trx.provider_info().native_sha256,
-                        n=SITES,
+                        n=sites,
                         mode=mode,
                         weighted=weighted,
                         geometry=expected,
@@ -89,5 +89,6 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("directory", type=Path)
     parser.add_argument("--builds", nargs="+", default=BUILDS)
+    parser.add_argument("--sites", type=int, default=SITES)
     args = parser.parse_args()
-    run(args.directory, args.builds)
+    run(args.directory, args.builds, args.sites)

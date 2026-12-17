@@ -494,7 +494,7 @@ cudaError_t allocate(Storage &mem, unsigned batch, unsigned n, unsigned capacity
     scratch += sizeof(Hint) * batch * n * TRX_HINTS;
 #endif
 #ifdef TRX_WAVE
-    scratch += sizeof(unsigned) * (batch*workers*(capacity+1) + 1);
+    scratch += sizeof(unsigned) * (batch*wave_stride<T>(n)*(capacity+1) + 1);
 #ifdef TRX_ELECT_UNTIL
     scratch += sizeof(unsigned) * batch*(capacity+2*workers);
 #endif

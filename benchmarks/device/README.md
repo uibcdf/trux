@@ -23,6 +23,9 @@ conflict graph of pending proposals to reduce retries in early rounds.
 The [cross-check study](../../devguide/ridge_results.md) uses the signs
 at insertion boundaries to certify other winners. It includes an integer
 replay and a separate direct CUDA audit.
+The [larger grid study](../../devguide/late_results.md) keeps the
+64-block election and tests up to 128 concurrent insertions after
+site 4,096. It records the extra device storage per resident frame.
 The [trajectory experiment](../../devguide/stream_results.md) measures
 concurrent insertions into one mesh and fixed-weight sessions for
 live updates or variable chunks. Run the private controls before timing.

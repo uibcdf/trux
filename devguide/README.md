@@ -57,6 +57,7 @@ with their consumers.
 
 | Where to start | What it covers |
 | --- | --- |
+| [Larger CUDA grids](late_results.md) | Late insertion groups of up to 128 blocks, complete-call times, per-frame memory and failure isolation |
 | [CUDA cross checks](ridge_results.md) | Geometric proof for independent insertions, integer replay, direct pair audits and two timing series |
 | [Simultaneous CUDA insertions](elect_results.md) | Resolve competing edits in early rounds, with two series of complete calls and fixed-weight session checks |
 | [One large mesh on CUDA](whole_results.md) | Cooperative insertion, ranking costs, six CPU schedules and recovery across three precisions |
