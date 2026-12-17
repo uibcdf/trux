@@ -1,5 +1,5 @@
-// A cooperatively launched grid owns one mesh. All blocks, including
-// inactive lanes in the tail, must traverse the same grid barriers.
+// Each row of a cooperative grid owns one mesh. Every block, including
+// completed and failed rows, must traverse the same grid barriers.
 #if !defined(TRX_WIDE) || !defined(TRX_STAR) || !defined(TRX_HINTS)
 #error "simultaneous cavities require the wide constructor with prepared candidates"
 #endif
@@ -55,27 +55,40 @@ __device__ unsigned certify_group(const T *p, bool weighted, const uint4 *mesh,
 
 template<class T, bool Mixed>
 __global__ void wave(const T *p, unsigned n, bool weighted, unsigned begin,
-                     unsigned end, uint4 *mesh, unsigned capacity, Frame *s, void *scratch) {
+                     unsigned end, uint4 *mesh, unsigned capacity, Frame *s, void *scratch,
+                     unsigned batch, unsigned first, unsigned *finished) {
     auto grid = cooperative_groups::this_grid();
     unsigned tid = threadIdx.x, worker = blockIdx.x;
-    auto *links = static_cast<unsigned *>(scratch);
-    auto *hints = reinterpret_cast<Hint *>(links + 4*capacity);
-    auto *seeds = hints + n;
-    auto *claims = reinterpret_cast<unsigned *>(seeds + n*TRX_HINTS);
-    auto *slots = claims + capacity;
-    auto *group = slots + n;
-    auto *marks = group + workers + worker*capacity;
+    unsigned frame = first + blockIdx.y;
+    p += 4*n*frame;
+    mesh += capacity*frame;
+    s += frame;
+    // The prefix uses the same structure-of-arrays layout across the
+    // entire batch, even when only a subset of rows fits in this grid.
+    auto *base_links = static_cast<unsigned *>(scratch);
+    auto *base_hints = reinterpret_cast<Hint *>(base_links + 4*capacity*batch);
+    auto *base_seeds = base_hints + n*batch;
+    auto *base_claims = reinterpret_cast<unsigned *>(base_seeds + batch*n*TRX_HINTS);
+    auto *base_slots = base_claims + batch*capacity;
+    auto *groups = base_slots + batch*n;
+    auto *links = base_links + frame*4*capacity;
+    auto *hints = base_hints + frame*n;
+    auto *seeds = base_seeds + frame*n*TRX_HINTS;
+    auto *claims = base_claims + frame*capacity;
+    auto *slots = base_slots + frame*n;
+    auto *group = groups + frame*workers;
+    auto *marks = groups + batch*workers + (frame*workers + worker)*capacity;
     __shared__ unsigned removed[cavity], boundary[max_cone], base;
     unsigned q = begin+worker, next = begin+gridDim.x, left = end-begin;
     unsigned stop = s->failed, size = s->size;
     grid.sync();
-    if (stop) return;
-    for (unsigned stamp = begin; left; ++stamp) {
+    for (unsigned stamp = begin; ; ++stamp) {
+        bool active = left && !stop;
         unsigned holes = 0, made = 0;
         // The oldest pending site wins every contest it enters. A fresh
         // round dominates all previous claims, including across launches.
         unsigned bid = (stamp << 16) | (65535u-q);
-        bool pending = q < end;
+        bool pending = active && q < end;
         bool ready = pending && propose_cavity<T,Mixed>(
             p,n,weighted,q,stamp,mesh,size,s,links,marks,seeds,hints,slots,
             removed,boundary,holes,made,n <= 2048 || (q+1)%256 == 0 || q+1 == n);
@@ -115,7 +128,7 @@ __global__ void wave(const T *p, unsigned n, bool weighted, unsigned begin,
                 bad = certify_group<T,Mixed>(p,weighted,mesh,removed,holes,made,base,group,s);
         }
 #ifdef TRX_AUDIT
-        if (!tid) {
+        if (active && !tid) {
             if (!worker) {
                 atomicAdd(wave_totals,1ULL);
                 atomicAdd(wave_totals+4,Hint(admitted));
@@ -127,25 +140,34 @@ __global__ void wave(const T *p, unsigned n, bool weighted, unsigned begin,
             if (win) atomicAdd(wave_totals+6,Hint(made)*(admitted-1));
         }
 #endif
+        // An uncertain predicate can reject the only pending site.
+        // Report lack of progress only if no earlier failure explains it.
+        if (active && !admitted && !worker && !tid)
+            atomicCAS(&s->failed,0u,unsigned(topology));
+        if (active && admitted > left) bad |= topology;
         if (bad) atomicOr(&s->failed,bad);
         grid.sync();
         stop = s->failed;
-        grid.sync();
-        if (stop) return;
-        if (!admitted || admitted > left) {
-            if (!worker && !tid) s->failed = topology;
-            return;
-        }
 #ifdef TRX_AUDIT
-        if (n <= 2048 || admitted == left) {
-            unsigned invalid = check_links(mesh,links,size,worker,gridDim.x);
-            if (invalid) atomicOr(&s->failed,topology);
-            grid.sync();
-            stop = s->failed;
-            grid.sync();
-            if (stop) return;
+        // Do not traverse an aborted edit or a failed capacity reservation.
+        grid.sync();
+        if (!stop && active && (n <= 2048 || admitted == left)) {
+            if (check_links(mesh,links,size,worker,gridDim.x))
+                atomicOr(&s->failed,topology);
         }
+        grid.sync();
+        stop = s->failed;
 #endif
+        // Count a row exactly once, even if the prefix already failed.
+        // The next round cannot edit the mesh until all rows have read
+        // their status and voted. The last row ends the entire grid.
+        if (left && (stop || admitted == left)) {
+            left = 0;
+            if (gridDim.y > 1 && !worker && !tid) atomicAdd(finished,1u);
+        }
+        grid.sync();
+        if (gridDim.y == 1 ? !left : *finished == gridDim.y) return;
+        if (!left) continue;
         // Keep losers in place. Refill winning workers in block order.
         if (win) q = next+rank;
         left -= admitted;
@@ -155,18 +177,20 @@ __global__ void wave(const T *p, unsigned n, bool weighted, unsigned begin,
 
 template<class T, bool Mixed>
 cudaError_t launch_waves(const T *p, unsigned n, bool weighted, unsigned step,
-                         uint4 *mesh, unsigned capacity, Frame *s, void *scratch) {
+                         uint4 *mesh, unsigned capacity, Frame *s, void *scratch, unsigned batch) {
     // The serial prefix initializes slots and links. Reuse its expired
     // marks for ownership votes, with a separate mark plane per worker.
     unsigned begin = std::min(n,32u);
-    insert<T,Mixed><<<1,128>>>(p,n,weighted,4,begin,mesh,capacity,s,scratch);
+    insert<T,Mixed><<<batch,128>>>(p,n,weighted,4,begin,mesh,capacity,s,scratch);
     auto status = cudaGetLastError();
     if (status != cudaSuccess || begin == n) return status;
-    auto *claims = reinterpret_cast<unsigned *>(static_cast<uint4 *>(scratch)+capacity)
-                   + 2*n*(1+TRX_HINTS);
-    status = cudaMemset(claims,0,sizeof(unsigned)*capacity);
+    auto *claims = reinterpret_cast<unsigned *>(static_cast<uint4 *>(scratch)+batch*capacity)
+                   + 2*batch*n*(1+TRX_HINTS);
+    auto *marks = claims + batch*(capacity+n+workers);
+    auto *finished = marks + batch*workers*capacity;
+    status = cudaMemsetAsync(claims,0,sizeof(unsigned)*batch*capacity);
     if (status == cudaSuccess)
-        status = cudaMemset(claims+capacity+n+workers,0,sizeof(unsigned)*workers*capacity);
+        status = cudaMemsetAsync(marks,0,sizeof(unsigned)*batch*workers*capacity);
     if (status != cudaSuccess) return status;
     int blocks = 0, sms = 0;
     status = cudaOccupancyMaxActiveBlocksPerMultiprocessor(&blocks,wave<T,Mixed>,128,0);
@@ -175,10 +199,19 @@ cudaError_t launch_waves(const T *p, unsigned n, bool weighted, unsigned step,
     for (; begin < n; begin += step) {
         unsigned end = std::min(n,begin+step);
         unsigned width = std::min(end-begin,workers);
-        if (width > unsigned(blocks*sms)) return cudaErrorCooperativeLaunchTooLarge;
-        void *args[] = {&p,&n,&weighted,&begin,&end,&mesh,&capacity,&s,&scratch};
-        status = cudaLaunchCooperativeKernel((void*)wave<T,Mixed>,width,128,args);
-        if (status != cudaSuccess) break;
+        unsigned limit = unsigned(blocks*sms)/width;
+        if (!limit) return cudaErrorCooperativeLaunchTooLarge;
+        for (unsigned first = 0; first < batch; first += limit) {
+            unsigned rows = std::min(limit,batch-first);
+            if (rows > 1) {
+                status = cudaMemsetAsync(finished,0,sizeof(unsigned));
+                if (status != cudaSuccess) return status;
+            }
+            void *args[] = {&p,&n,&weighted,&begin,&end,&mesh,&capacity,&s,&scratch,
+                            &batch,&first,&finished};
+            status = cudaLaunchCooperativeKernel((void*)wave<T,Mixed>,dim3(width,rows),128,args);
+            if (status != cudaSuccess) return status;
+        }
     }
     return status;
 }

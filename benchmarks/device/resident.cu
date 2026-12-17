@@ -1,4 +1,4 @@
-// Experimental independent meshes, one cooperative block per frame.
+// Experimental independent meshes with one block or a cooperative row per frame.
 // No production dispatch. Build with --fmad=false --ftz=false.
 #include <cuda_runtime.h>
 #ifdef TRX_WAVE
@@ -491,7 +491,7 @@ cudaError_t allocate(Storage &mem, unsigned batch, unsigned n, unsigned capacity
     scratch += sizeof(Hint) * batch * n * TRX_HINTS;
 #endif
 #ifdef TRX_WAVE
-    scratch += sizeof(unsigned) * workers * (capacity+1);
+    scratch += sizeof(unsigned) * (batch*workers*(capacity+1) + 1);
 #endif
     mem.bytes = sites + bytes + scratch + header + extra;
     cudaError_t status = cudaMalloc(&mem.points,mem.bytes);
@@ -504,15 +504,14 @@ cudaError_t allocate(Storage &mem, unsigned batch, unsigned n, unsigned capacity
 }
 
 template<class T, bool Mixed>
-cudaError_t compute(const Storage &mem, unsigned batch, unsigned n, bool weighted,
-                    unsigned step, unsigned capacity, unsigned *meta, uint4 *out,
-                    bool reuse = false) {
+cudaError_t enqueue(const Storage &mem, unsigned batch, unsigned n, bool weighted,
+                    unsigned step, unsigned capacity, uint4 *out, bool reuse) {
     size_t header = sizeof(Frame) * batch + sizeof(unsigned);
     auto *storage = mem.points;
     auto *mesh = mem.mesh, *dense = mem.dense;
     auto *frames = mem.frames;
     auto *total = reinterpret_cast<unsigned *>(frames + batch);
-    cudaError_t status = cudaMemset(frames,0,header);
+    cudaError_t status = cudaMemsetAsync(frames,0,header);
 #ifdef TRX_HINTS
     if (status == cudaSuccess) {
         auto *keys = reinterpret_cast<Hint *>(dense + batch * capacity);
@@ -520,7 +519,7 @@ cudaError_t compute(const Storage &mem, unsigned batch, unsigned n, bool weighte
         unsigned rows = batch*n;
         if (reuse) {
             auto *table = reinterpret_cast<unsigned *>(mesh);
-            status = cudaMemset(table,0xff,2*rows*sizeof(unsigned));
+            status = cudaMemsetAsync(table,0xff,2*rows*sizeof(unsigned));
             if (status == cudaSuccess) {
                 check_duplicates<<<(rows+127)/128,128>>>(p,rows,n,table,frames);
                 status = cudaGetLastError();
@@ -538,7 +537,7 @@ cudaError_t compute(const Storage &mem, unsigned batch, unsigned n, bool weighte
 #ifdef TRX_WAVE
     if (status == cudaSuccess)
         status = launch_waves<T,Mixed>(reinterpret_cast<const T *>(storage),n,weighted,
-                                       step,mesh,capacity,frames,dense);
+                                       step,mesh,capacity,frames,dense,batch);
 #else
     for (unsigned q = 4; status == cudaSuccess && (q < n || q == 4); q += step) {
         insert<T,Mixed><<<batch,128>>>(reinterpret_cast<const T *>(storage), n,
@@ -547,9 +546,19 @@ cudaError_t compute(const Storage &mem, unsigned batch, unsigned n, bool weighte
     }
 #endif
     if (status == cudaSuccess) {
-        pack<<<batch,128>>>(mesh, capacity, frames, total, dense);
+        pack<<<batch,128>>>(mesh, capacity, frames, total, out);
         status = cudaGetLastError();
     }
+    return status;
+}
+
+template<class T, bool Mixed>
+cudaError_t compute(const Storage &mem, unsigned batch, unsigned n, bool weighted, unsigned step,
+                    unsigned capacity, unsigned *meta, uint4 *out, bool reuse = false) {
+    auto status = enqueue<T,Mixed>(mem,batch,n,weighted,step,capacity,mem.dense,reuse);
+    size_t header = sizeof(Frame)*batch + sizeof(unsigned);
+    auto *frames = mem.frames;
+    auto *dense = mem.dense;
     if (status == cudaSuccess)
         status = cudaMemcpy(meta, frames, header, cudaMemcpyDeviceToHost);
     if (status == cudaSuccess) {
@@ -583,7 +592,7 @@ const char *select_device(const unsigned char *uuid, unsigned batch) {
     if (status != cudaSuccess) return cudaGetErrorString(status);
     if (std::memcmp(uuid, props.uuid.bytes, 16)) return "wrong CUDA device";
 #ifdef TRX_WAVE
-    if (batch != 1 || !props.cooperativeLaunch) return "require one mesh and cooperative launch";
+    if (!props.cooperativeLaunch) return "require cooperative launch";
 #endif
     return nullptr;
 }

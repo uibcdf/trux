@@ -16,6 +16,9 @@ of two prepared inputs.
 The [trajectory experiment](../../devguide/stream_results.md) measures
 concurrent insertions into one mesh and fixed-weight sessions for
 live updates or variable chunks. Run the private controls before timing.
+The [combined experiment](../../devguide/grid_results.md) runs multiple
+meshes in a cooperative grid and compares synchronous updates with
+one or two pinned buffers.
 
 ## Replaying power predicates
 
@@ -48,7 +51,7 @@ work=$(mktemp -d)
 export CARGO_INCREMENTAL=0 PYTHONDONTWRITEBYTECODE=1
 export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1
 export NUMEXPR_NUM_THREADS=1 RAYON_NUM_THREADS=1
-sha256sum --quiet -c devguide/evidence/stream.sha256
+sha256sum --quiet -c devguide/evidence/grid.sha256
 python -m pytest --receptor=llm -o cache_dir="$work/pytest" benchmarks/device
 mkdir "$work/capture"
 cp -R Cargo.toml Cargo.lock src "$work/capture/"

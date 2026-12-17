@@ -74,12 +74,15 @@ class Session:
         frames=1,
         step=None,
         reuse_candidates=False,
+        buffers=0,
     ):
         n, b = operator.index(sites), operator.index(frames)
         step = n if step is None else operator.index(step)
+        depth = operator.index(buffers)
         gpu = Device(library)
         if mode not in MODES or not (
-            4 <= n <= gpu.max_sites
+            0 <= depth <= 2
+            and 4 <= n <= gpu.max_sites
             and 1 <= b <= 256
             and b * n <= 262144
             and 1 <= step <= n
@@ -88,7 +91,9 @@ class Session:
         self._dtype = np.dtype("f4" if mode == "single" else "f8")
         self._n, self._batch, self._step = n, b, step
         self._weights = weights_copy(weights, n, self._dtype)
-        self._lock = threading.Lock()
+        self._lock = threading.RLock()
+        self._depth = depth
+        self._prime = bool(reuse_candidates)
         self._meta = np.empty(5 * b + 1, dtype="u4")
         self._out = np.empty((12 * n * b, 4), dtype="i4")
         module = ct.CDLL(str(library.resolve()))
@@ -124,6 +129,33 @@ class Session:
         self._release = weakref.finalize(self, close, self._handle)
         self.device_bytes = size.value
         self.last_stats = None
+        self.pinned_bytes = 0
+        if depth:
+            count = ct.POINTER(ct.c_size_t)
+            enable = bind(module, "buffers", ptr, uint, count, count)
+            self._submit = bind(module, "submit", ptr, uint, ptr, uint, uint)
+            self._receive = bind(
+                module, "receive", ptr, uint, uint, ptr, ct.POINTER(ptr)
+            )
+            extra, pinned = ct.c_size_t(), ct.c_size_t()
+            try:
+                check(enable(self._handle, depth, ct.byref(extra), ct.byref(pinned)))
+            except BaseException:
+                self.close()
+                raise
+            self.device_bytes += extra.value
+            self.pinned_bytes = pinned.value
+
+    def _decode(self, p, header, out):
+        self.last_stats = header[:-1].reshape(-1, 5)[:, [0, 3, 4]].copy()
+        if np.any(self.last_stats[:, 0] & 8):
+            raise RuntimeError("invalid CUDA topology")
+        w = (
+            None
+            if self._weights is None
+            else np.broadcast_to(self._weights, p.shape[:2])
+        )
+        return unpack(p, w, header, out)
 
     def update(self, xyz):
         """Return one (cells, hidden) pair for 2D input or a list for 3D input."""
@@ -145,16 +177,69 @@ class Session:
                     out.ctypes.data,
                 )
             )
-            self.last_stats = header[:-1].reshape(-1, 5)[:, [0, 3, 4]].copy()
-            if np.any(self.last_stats[:, 0] & 8):
-                raise RuntimeError("invalid CUDA topology")
-            w = (
-                None
-                if self._weights is None
-                else np.broadcast_to(self._weights, p.shape[:2])
-            )
-            results = unpack(p, w, header, out)
+            if not header[0]:
+                self._prime = False
+            results = self._decode(p, header, out)
             return results[0] if xyz.ndim == 2 else results
+
+    def _take(self, index, p):
+        b = len(p)
+        header = self._meta[: 5 * b + 1]
+        ptr = ct.c_void_p()
+        check(self._receive(self._handle, index, b, header.ctypes.data, ct.byref(ptr)))
+        # A borrowed view is valid until the next submission to this slot.
+        # unpack copies the finite cells before that happens.
+        block = (ct.c_int32 * (48 * b * self._n)).from_address(ptr.value)
+        return self._decode(p, header, np.ctypeslib.as_array(block).reshape(-1, 4))
+
+    def sequence(self, xyz):
+        """Process an ordered (frames, sites, 3) array in bounded groups.
+
+        buffers=0 runs update sequentially. With one or two pinned slots
+        the GPU still owns a single mesh workspace. Two slots allow the
+        next input and the previous output to travel during construction.
+        Keep the array stable until the complete ordered result returns.
+        """
+        with self._lock:
+            if not self._release.alive:
+                raise RuntimeError("session closed")
+            if not isinstance(xyz, np.ndarray) or xyz.ndim != 3 or not len(xyz):
+                raise ValueError("expected a nonempty array of frames")
+            chunks = range(0, len(xyz), self._batch)
+            result, stats = [], []
+            self.last_stats = None
+            pending = []
+            try:
+                for i in chunks:
+                    p = xyz[i : i + self._batch]
+                    if not self._depth or self._prime:
+                        result.extend(self.update(p))
+                        stats.append(self.last_stats)
+                        continue
+                    positions(p, self._n, self._batch, self._dtype)
+                    slot = (i // self._batch) % self._depth
+                    pending.append((slot, p))
+                    check(
+                        self._submit(
+                            self._handle, slot, p.ctypes.data, len(p), self._step
+                        )
+                    )
+                    if len(pending) == self._depth:
+                        result.extend(self._take(*pending[0]))
+                        stats.append(self.last_stats)
+                        pending.pop(0)
+                while pending:
+                    result.extend(self._take(*pending[0]))
+                    stats.append(self.last_stats)
+                    pending.pop(0)
+            except BaseException:
+                # A failed receive may leave another copy in flight. Drain
+                # native work before releasing the pinned storage.
+                if pending:
+                    self.close()
+                raise
+            self.last_stats = np.concatenate(stats)
+            return result
 
     def close(self):
         with self._lock:

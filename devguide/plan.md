@@ -207,10 +207,12 @@ cavities in one mesh and reuse across updates. Keep two performance
 objectives for TopoMT and OpenCASTp. Measure end-to-end latency for
 one arriving frame, and completed frames per second for a trajectory
 chunk. Share immutable weights, validate particle order in the consumer
-and rebuild each mesh independently. Next test real trajectories,
-long-term candidate quality, several chunk widths and independent
-cooperative groups per chunk. Validate exported adjacency and concurrent
-CPU+GPU construction separately before choosing a public route.
+and rebuild each mesh independently. The [combined batch experiment](grid_results.md)
+shares a cooperative grid between frames and measures two pinned
+transfer slots. Next test real trajectories, sustained operation,
+long-term candidate quality, memory limits and different chunk widths.
+Measure live latency separately. Validate exported adjacency and
+concurrent CPU+GPU construction before choosing a public route.
 
 ### Input and arithmetic precision
 
