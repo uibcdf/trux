@@ -1,5 +1,7 @@
 # Evaluation and test protocol
 
+[Benchmark tables](../benchmarks/README.md) · [Quick start](../benchmarks/REPRODUCE.md)
+
 ## Build and identify the candidate
 
 Use a compatible development interpreter, Rust toolchain and the build and
@@ -16,7 +18,6 @@ export CARGO_TARGET_DIR="$work/cargo" CARGO_BUILD_JOBS=2
 export OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
 export RAYON_NUM_THREADS=1 NUMEXPR_NUM_THREADS=1
 export RUFF_CACHE_DIR="$work/ruff" PYTHONDONTWRITEBYTECODE=1
-sha256sum --quiet -c devguide/evidence/hybrid.sha256
 sha256sum Cargo.toml Cargo.lock src/*.rs python/trux/*.py
 cargo fmt --check
 cargo clippy --features python --lib --locked -- -D warnings
@@ -31,6 +32,10 @@ python -c 'import trux as trx; print(trx._native.__file__)'
 sha256sum "$work"/receiver/trux/*so
 python -m pytest --receptor=llm -o cache_dir="$work/pytest" tests benchmarks
 ```
+
+Check historical manifests on their original revision. For instance,
+run `sha256sum --quiet -c devguide/evidence/hybrid.sha256` on
+`126158f`, before later README changes.
 
 For source iteration use `cargo build --locked --release --features python`
 and place the resulting `libt_rux.so` at `trux/_native.so` with `python/trux/__init__.py` in a
@@ -219,7 +224,13 @@ Use the [pair benchmark](pair_results.md#reproduction) for the dedicated
 two-CPU route. Compare equal numbers of completed meshes and keep
 single-mesh latency separate from throughput.
 
-## Independent comparison with CGAL
+## Independent comparisons
+
+Use the [Geogram replay](geogram_results.md#reproduction) for the same
+24 generated requests and four optional molecular requests. It requires
+the recorded inputs and canonical geometry to match the CGAL experiment.
+
+### CGAL
 
 Follow the [one-core protocol](cgal_results.md#reproduction) to compare
 prepared arrays with a separately compiled CGAL adapter. The synthetic

@@ -10,10 +10,18 @@ consistent units, with squared length units for power weights.
 
 The private development build targets `0.1.0`. The installed package
 runs on CPU. GPU and CPU+GPU construction are [research prototypes](devguide/hybrid_results.md).
-[Independent comparisons](devguide/cgal_results.md) cover synthetic
-point clouds and two molecular structures on one CPU core. The
-[roadmap](devguide/plan.md#scientific-computing-beyond-the-first-consumers)
-sets out what we still need to demonstrate.
+See the [roadmap](devguide/plan.md#scientific-computing-beyond-the-first-consumers)
+for planned capabilities and validation.
+
+## Benchmarks
+
+**[Compare T-Rux with CGAL, Geogram and SciPy/Qhull](benchmarks/README.md)**
+or [run a comparison on your machine](benchmarks/REPRODUCE.md).
+The results cover ordinary and weighted meshes, the cost of indexed
+topology, memory use and experimental CPU+GPU throughput. The synthetic
+comparisons run without any molecular software.
+
+## Project name
 
 The project was previously called TetraRex. Use `import trux as trx`
 in Python and `t_rux` in Rust with the Cargo package `t-rux`.

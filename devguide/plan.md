@@ -26,8 +26,9 @@ Use the following sequence to decide where to invest engineering work.
    The [one-core CGAL baseline](cgal_results.md) starts this with generated
    clouds and a Qhull check. Preserve failing and slower cases. Repeat on
    another host with held-out seeds and report where the ranking changes.
-2. Compare Geogram on the same cells and hidden-site contract. Extend
-   independent comparisons to connectivity and amortized point location.
+2. The [Geogram comparison](geogram_results.md) now covers the same
+   cells and hidden-site contract. Next compare connectivity and
+   amortized point location.
    For concurrency, match CPU budgets and distinguish a single mesh from
    several independent meshes. Include an optimized native comparison
    before attributing a gain to the construction algorithm.

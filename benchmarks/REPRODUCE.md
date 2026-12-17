@@ -1,0 +1,97 @@
+# Reproduce the T-Rux comparisons
+
+[Results](README.md) · [Protocol](../devguide/evaluation.md) · [Device experiments](device/README.md)
+
+## Check the published tables
+
+From the repository root, Python 3.11 or later can recalculate the
+[three summary tables](README.md) without any scientific packages.
+The check reads the committed records, recomputes the paired medians
+and compares the rendered tables with the README. It cannot confirm
+that a fresh build produces the same geometry.
+
+```bash
+python -m benchmarks.summary
+python -m benchmarks.summary --check
+```
+
+## Start a one-core run
+
+Use a Linux checkout with a working Rust toolchain, C compiler, Python
+headers and the [build and test dependencies](../pyproject.toml). The
+recorded environment used Python 3.14.10, NumPy 2.5.5, SciPy 1.18.1
+and Rust 1.100.0. For the exact candidate use the revision and native
+digest in each study. The commands below measure the selected checkout.
+
+Set `cpu` to one logical CPU available for this job. On a shared machine
+check the allocation and load first. Keep results and builds outside
+the checkout. Use the same Bash session for the remaining steps.
+
+```bash
+taskset -pc $$
+cpu=12
+work=$(mktemp -d)
+mkdir "$work/source"
+git archive HEAD | tar -x -C "$work/source"
+export CARGO_TARGET_DIR="$work/target" CARGO_BUILD_JOBS=2
+export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1
+export NUMEXPR_NUM_THREADS=1 RAYON_NUM_THREADS=1 PYTHONDONTWRITEBYTECODE=1
+python -m pip install --no-build-isolation --no-deps --target "$work/receiver" "$work/source"
+export PYTHONPATH="$work/receiver"
+git rev-parse HEAD
+python -c 'import trux as trx; print(trx.__version__, trx._native.__file__)'
+sha256sum "$work"/receiver/trux/*so
+```
+
+Keep a separate build directory per source variant. Confirm the imported
+file belongs to the receiver before interpreting timings.
+
+## SciPy and Qhull in a few seconds
+
+These two self-contained runs generate the same 2,000 sites. The first
+asks for cells and neighbors. The second adds reciprocal face slots
+and indexed face and edge tables. In each JSON line, compare the two
+values under `median_ms`. The ratio in the README is `qhull / trux`.
+
+```bash
+taskset -c "$cpu" python -m benchmarks.topology --sites 2000 --rounds 4 --raw
+taskset -c "$cpu" python -m benchmarks.topology --sites 2000 --rounds 4 --faces --edges
+```
+
+The published molecular timings use larger inputs. For those runs see
+[the array protocol](../devguide/results.md#installed-t-rux-comparison-on-16-december-2026).
+
+## CGAL and Geogram
+
+The two protocols below use the same 24 seeded requests. Each needs
+only its own optional C++ adapter. Neither
+requires data from a molecular application for the synthetic cases.
+
+| Compare against | What to run | Result |
+| --- | --- | --- |
+| CGAL | [Build the extension and run both seeds](../devguide/cgal_results.md#reproduction) | Per-input JSONL with paired times and independent checks |
+| Geogram | [Build the extension and replay the suite](../devguide/geogram_results.md#reproduction) | Per-input JSONL checked against the same inputs and mesh digests |
+| Either adapter | Use the separate first-call commands in the linked protocols | One process per measurement for CPU time and peak memory |
+
+For the optional 5CNA and QN runs, use the original prepared inputs
+described in the [evaluation guide](../devguide/evaluation.md).
+Structure identifiers alone do not determine site selection, order or
+radii. A different packet is a new experiment. The committed JSONL
+files contain digests and results. They do not contain the coordinates.
+
+## CPU scheduling, CUDA and hybrid experiments
+
+For one mesh, follow the [CPU schedule study](../devguide/orientation_results.md#reproduction).
+For a stream or chunk of frames, read the [CUDA requirements](device/README.md)
+and [hybrid protocol](../devguide/hybrid_results.md#reproduction).
+The existing results can be inspected on a CPU with the test dependencies
+installed and without initializing CUDA.
+
+```bash
+python -m benchmarks.device.hybrid_report
+```
+
+Record hardware, CPU affinity, source revision, binary hashes, versions,
+input hashes and raw timings alongside each new run. Retain failures
+and report cold-start and steady-state costs separately. Once you have
+saved the results, remove the scratch directory created for this run.

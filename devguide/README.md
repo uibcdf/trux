@@ -1,5 +1,7 @@
 # T-Rux developer guide
 
+[Benchmark overview](../benchmarks/README.md) · [Reproduction guide](../benchmarks/REPRODUCE.md)
+
 ## Project name
 
 On 16 December 2026 the TetraRex project became
@@ -55,6 +57,7 @@ with their consumers.
 
 | Where to start | What it covers |
 | --- | --- |
+| [Independent Geogram comparison](geogram_results.md) | Replaying the same 28 one-core requests, weight conversion and first-call memory |
 | [Independent CGAL comparison](cgal_results.md) | Synthetic and molecular inputs, ordinary and regular cells, time, memory and a disputed Qhull lift |
 | [OpenCL precision](opencl_results.md) | Single, double and mixed filters, CUDA controls and query order on molecular traces |
 | [Resident CUDA meshes](resident_results.md) | Independent small meshes, host recovery, exact controls and whole-batch measurements |

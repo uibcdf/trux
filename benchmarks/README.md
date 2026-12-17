@@ -1,0 +1,112 @@
+# T-Rux benchmarks
+
+[Reproduce a comparison](REPRODUCE.md) · [Raw records](../devguide/evidence/) · [Output definitions](../devguide/profiles.md) · [Back to T-Rux](../README.md)
+
+**What does it cost to get usable 3D mesh data into NumPy?** Start
+with the output your application needs. Cells, indexed topology and a
+stream of independent frames have different costs.
+
+Measurements from 16 December 2026 on Ixtlilton, Linux x86-64, Intel
+Xeon E5-2630 v4. The local `0.1.0` build runs on CPU. GPU and hybrid
+results come from separate experiments on an RTX 2080 Ti.
+
+## One CPU core with CGAL and Geogram
+
+We ran 14 clouds twice, once for oriented Delaunay cells (`minimal`)
+and once for canonical weighted cells and hidden site IDs (`regular`).
+Twelve clouds are generated from seeds. Two come from prepared molecular
+coordinates. The [input set](../devguide/cgal_results.md#paired-wall-times)
+ranges from 1,024 to 36,193 sites and includes uniform, clustered,
+thin and nearly spherical distributions.
+
+| Comparison | Requested output | Median ratio | Range | Faster T-Rux calls |
+| --- | --- | ---: | ---: | ---: |
+| CGAL 6.1.1 | `minimal` | **1.82×** | 1.64–2.00× | 84/84 |
+| CGAL 6.1.1 | `regular` | **1.98×** | 1.80–2.25× | 84/84 |
+| Geogram 1.10.1 | `minimal` | **1.25×** | 1.17–1.36× | 83/84 |
+| Geogram 1.10.1 | `regular` | **1.64×** | 1.48–1.75× | 84/84 |
+
+Each ratio divides the other adapter's median time by T-Rux's median
+on the same request. **Above 1× favors T-Rux.** The table gives the
+median and range across the 14 input ratios. The last column counts
+pairs where T-Rux finished first, six per input with alternating order. Each
+comparison has its own T-Rux timings.
+
+Both sides start with the same float64 arrays and finish with usable
+NumPy outputs. Times include conversion inside each adapter, insertion
+and output preparation. The results apply to these interfaces and this
+host. They cannot rank native algorithms independently of their bindings.
+
+- [CGAL timings and memory](../devguide/cgal_results.md) include an
+  [integer check](../devguide/cgal_results.md#five-disputed-sites-on-weighted-qn)
+  of five disputed sites on weighted QN.
+- [Geogram timings and memory](../devguide/geogram_results.md) include
+  the fourth coordinate used to encode weights. The original weights
+  remain authoritative during validation.
+
+## SciPy and Qhull on one CPU core
+
+The ordinary Delaunay request here includes neighbors. Full topology
+adds reciprocal slots, unique faces and edges, and the IDs relating
+them to each tetrahedron. SciPy returns the cells and neighbors.
+The reference uses NumPy to build the other requested tables.
+
+| Input | Output | SciPy/Qhull (ms) | T-Rux (ms) | Ratio |
+| --- | --- | ---: | ---: | ---: |
+| 5CNA | Cells and neighbors | 177.23 | 31.50 | 5.63× |
+| 5CNA | Full topology | 811.11 | 37.95 | 21.37× |
+| 8GLV QN | Cells and neighbors | 1,219.29 | 186.19 | 6.55× |
+| 8GLV QN | Full topology | 4,603.39 | 220.81 | 20.85× |
+
+Each time is the median of four alternating pairs after warm-up.
+The larger ratios include the cost of that NumPy reconstruction.
+An application that rebuilds the same tables may see little benefit,
+as the [first TopoMT graph trial](../devguide/results.md#time-to-a-topomt-graph)
+illustrates. [Full protocol](../devguide/results.md#installed-t-rux-comparison-on-16-december-2026)
+and [raw times](../devguide/evidence/topology_0_1_0.jsonl) are available.
+
+## From one mesh to many frames
+
+For **one mesh**, see [CPU scheduling](../devguide/orientation_results.md#complete-cpu-calls)
+and [two-thread execution](../devguide/pair_results.md). For **two
+independent meshes**, use the [paired API](../README.md#two-independent-meshes).
+These studies separate work within a mesh from work across meshes.
+
+For **trajectory chunks**, the following table gives median milliseconds
+per completed frame, using three passes of synthetic motion with fixed
+weights. The experimental CUDA and hybrid constructors return oriented
+cells and hidden sites. Each GPU column includes a host service thread.
+The number after the plus sign counts extra CPU workers building other
+frames. CPU (4) uses four independent workers.
+
+| Sites | GPU group | CPU (4) | GPU | GPU + 1 | GPU + 2 | GPU + 3 |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 128 | 32 | 0.149 | 0.084 | 0.143 | 0.093 | 0.084 |
+| 1,023 | 32 | 1.233 | 0.514 | 0.912 | 0.796 | 0.576 |
+| 7,232 | 8 | 8.983 | 4.437 | 5.966 | 6.860 | 4.545 |
+| 36,193 | 4 | 50.547 | 26.617 | 29.038 | 35.175 | 30.154 |
+
+The GPU alone had the smallest median for the three larger site counts. A fixed
+CPU split can leave one side waiting for the other. These warm service
+times include transfers and synchronization after the seed frame.
+See [startup and close costs](../devguide/hybrid_results.md#timings),
+[precision controls](../devguide/hybrid_results.md#validation-and-package-identity)
+and [device experiments](device/README.md).
+
+For **live updates**, measure time from the arrival of one frame to a
+usable result. In a separate [streaming trial](../devguide/stream_results.md#choosing-a-route),
+weighted QN took 59.2 ms per cached GPU update. The 26.6 ms above is
+a throughput figure for already available frames. Real trajectory
+behavior and complete molecular analyses still need validation.
+
+## Verify the tables
+
+From the repository root, use Python 3.11 or later. These commands read
+tracked JSONL files and require no compiled extension or GPU.
+
+```bash
+python -m benchmarks.summary
+python -m benchmarks.summary --check
+```
+
+To run new measurements, follow the [reproduction guide](REPRODUCE.md).
