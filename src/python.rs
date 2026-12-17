@@ -158,6 +158,34 @@ impl PyLocator {
     }
 }
 
+// Private host worker for the cooperative trajectory experiment. Borrowing
+// requires the GIL in selected(). Here only owned buffers cross detach().
+#[pyfunction(name = "_host_frame", signature=(points,weights=None))]
+fn host_frame<'py>(
+    py: Python<'py>,
+    points: PyReadonlyArray2<'py, f64>,
+    weights: Option<PyReadonlyArray1<'py, f64>>,
+) -> PyResult<RegularArrays<'py>> {
+    let points = point_slice(&points, true)?.to_vec();
+    let weights = weights
+        .as_ref()
+        .map(|w| {
+            if w.shape()[0] != points.len() {
+                return Err(err(Error::Invalid("expected one weight per site")));
+            }
+            Ok(weight_slice(w)?.to_vec())
+        })
+        .transpose()?;
+    let outputs = Outputs::SIMPLICES | Outputs::HIDDEN;
+    let result = py
+        .detach(move || triangulate(&points, weights.as_deref(), outputs, 1))
+        .map_err(err)?;
+    match (result.simplices, result.hidden) {
+        (Some(cells), Some(hidden)) => Ok((matrix(py, cells)?, hidden.into_pyarray(py))),
+        _ => Err(err(Error::Inconsistent("missing frame outputs"))),
+    }
+}
+
 // Borrow the two C-contiguous buffers only for the synchronous call.
 // Python remains attached. The locator owns all data it retains.
 #[pyfunction(name="triangulate", signature=(points, weights, mask, threads, dual=false, spatial=false))]
@@ -277,6 +305,7 @@ fn _native(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(symbolic, m)?)?;
     m.add_class::<PyLocator>()?;
     m.add_function(wrap_pyfunction!(selected, m)?)?;
+    m.add_function(wrap_pyfunction!(host_frame, m)?)?;
     m.add_function(wrap_pyfunction!(selected_pair, m)?)?;
     let flags = pyo3::types::PyDict::new(m.py());
     for (name, flag) in [

@@ -3,7 +3,7 @@
 <img src="devguide/trusty.png" width="200" alt="Trusty, the T-Rux mascot">
 
 T-Rux builds ordinary and weighted 3D Delaunay meshes in Rust. This
-private development version has a NumPy interface and runs on CPU.
+private development build targets `0.1.0`. Its installed NumPy interface currently runs on CPU.
 Its first design target is the connectivity required by TopoMT's DFND
 graph. It also supplies canonical weighted tetrahedra for OpenCASTp and reusable
 3D point location for interpolation experiments.

@@ -16,7 +16,7 @@ export CARGO_TARGET_DIR="$work/cargo" CARGO_BUILD_JOBS=2
 export OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
 export RAYON_NUM_THREADS=1 NUMEXPR_NUM_THREADS=1
 export RUFF_CACHE_DIR="$work/ruff" PYTHONDONTWRITEBYTECODE=1
-sha256sum --quiet -c devguide/evidence/grid.sha256
+sha256sum --quiet -c devguide/evidence/hybrid.sha256
 sha256sum Cargo.toml Cargo.lock src/*.rs python/trux/*.py
 cargo fmt --check
 cargo clippy --features python --lib --locked -- -D warnings
@@ -74,6 +74,10 @@ For [cooperative batches](grid_results.md#reproduction), verify that
 one failed frame cannot stall its neighbors. Cover groups that exceed
 device residency, shortened tails and exceptions with pending transfers.
 Keep opening, priming, steady-state work and closing separately visible.
+For [hybrid batches](hybrid_results.md#reproduction), verify CPU frame
+counts, device frame counts, worker budgets, original order and error
+propagation while another processor still holds input data. Compare
+against both standalone routes on the same installed extension.
 Record raw Qhull discrepancies. Recheck the affected cells with integer
 determinants on the represented inputs before accepting any alternative.
 Record input rounding, filter arithmetic, exact recovery and the actual

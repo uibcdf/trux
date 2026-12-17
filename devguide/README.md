@@ -58,6 +58,7 @@ with their consumers.
 | [GPU candidate preparation](hints_results.md) | Wider keys, candidate counts, complete prepared inputs and an integer check of a Qhull discrepancy |
 | [Concurrent insertion and trajectories](stream_results.md) | Fixed weights, live updates, variable chunks and complete timing controls |
 | [Cooperative frame batches](grid_results.md) | Blocks per mesh, pinned transfers, failure isolation and a matched CPU comparison |
+| [CPU and GPU on separate frames](hybrid_results.md) | Installed CPU checks, explicit concurrency, fixed splits and remaining delivery work |
 | [GPU cavity traversal](local_results.md) | Reciprocal face links, nearest vertex search and full conflict checks |
 | [GPU spatial indices](slabs_results.md) | Deferred vertex loads, two projection indices and 1,023-site frame controls |
 | [Power tests during insertion](retry_results.md) | Repeated work, query-relative determinants and paired CPU measurements |

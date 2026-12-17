@@ -11,7 +11,7 @@ from . import _native
 from ._native import EngineError as EngineError
 from ._native import GeometryError as GeometryError
 
-__version__ = _native.VERSION.replace("-dev.", ".dev")
+__version__ = _native.VERSION
 
 
 class Limits(NamedTuple):

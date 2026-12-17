@@ -27,6 +27,26 @@ def programs(directory):
     return hashes
 
 
+def baseline(path, weighted, source):
+    """Use externally regenerated records without replacing historical evidence."""
+    series = (
+        rows("trajectory")
+        if source is None
+        else list(map(json.loads, source.read_text().splitlines()))
+    )
+    selected = [
+        r for r in series if r["input"] == path.name and r["weighted"] == weighted
+    ]
+    if not selected:
+        raise ValueError("no matching trajectory")
+    for r in selected:
+        if trx.provider_info().native_sha256 != r["native"]:
+            raise ValueError(
+                "changed native reference, regenerate with trajectory and pass --baseline"
+            )
+    return selected
+
+
 def prepared(path, r):
     xyz, w = trajectory(path, r["weighted"], r["n"], r["length"])
     raw = xyz.tobytes() + (b"" if w is None else w.tobytes())
@@ -90,9 +110,7 @@ def winner(search):
 
 def run(args):
     binaries = programs(args.directory)
-    for r in rows("trajectory"):
-        if args.input.name != r["input"] or args.weighted != r["weighted"]:
-            continue
+    for r in baseline(args.input, args.weighted, args.baseline):
         p, w = prepared(args.input, r)
         # Preload the CUDA runtime and modules before either timing pass.
         for route in ROUTES:
@@ -140,4 +158,7 @@ if __name__ == "__main__":
     parser.add_argument("directory", type=Path)
     parser.add_argument("input", type=Path)
     parser.add_argument("--weighted", action="store_true")
+    parser.add_argument(
+        "--baseline", type=Path, help="trajectory JSONL from this native build"
+    )
     run(parser.parse_args())

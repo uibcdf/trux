@@ -1,0 +1,11 @@
+{"run": "build.log", "minimum": [54971808, 0.0, 0.0, 0.0], "maximum": [55685488, 0.0, 0.0, 1.93], "peak": [731644, 19], "seconds": 32.72931180501473, "status": 0}
+{"run": "install.log", "minimum": [55541440, 0.0, 0.0, 0.61], "maximum": [55548048, 0.0, 0.0, 0.61], "peak": [43276, 1], "seconds": 0.5678139249794185, "status": 0}
+{"run": "joint-cna-plain.log", "minimum": [55840056, 0.0, 0.0, 0.06], "maximum": [56126756, 0.0, 0.0, 0.77], "peak": [253944, 8], "seconds": 25.074774400010938, "status": 0}
+{"run": "joint-cna-weighted.log", "minimum": [55752508, 0.0, 0.0, 0.03], "maximum": [56286888, 0.0, 0.0, 0.53], "peak": [267024, 8], "seconds": 25.58279417801532, "status": 0}
+{"run": "joint-qn-plain.log", "minimum": [55069548, 0.0, 0.0, 0.31], "maximum": [56103632, 0.0, 0.0, 3.47], "peak": [448116, 8], "seconds": 52.04014927800745, "status": 0}
+{"run": "joint-qn-weighted.log", "minimum": [55225772, 0.0, 0.0, 0.16], "maximum": [56426364, 0.0, 0.0, 2.76], "peak": [447268, 8], "seconds": 52.4193360079953, "status": 0}
+{"run": "controls.log", "minimum": [55691240, 0.0, 0.0, 0.6], "maximum": [56075096, 0.0, 0.0, 0.89], "peak": [185252, 7], "seconds": 10.836518130992772, "status": 0}
+{"run": "lib.rust", "minimum": [55292508, 0.0, 0.0, 0.64], "maximum": [55938208, 0.0, 0.0, 3.1], "peak": [691524, 20], "seconds": 16.172516427002847, "status": 0}
+{"run": "tests.rust", "minimum": [55347028, 0.0, 0.0, 2.57], "maximum": [55667840, 0.0, 0.0, 2.92], "peak": [338404, 10], "seconds": 1.850305166997714, "status": 0}
+{"run": "native.rust", "minimum": [55671312, 0.0, 0.0, 1.83], "maximum": [55811692, 0.0, 0.0, 2.57], "peak": [543592, 19], "seconds": 8.080683584994404, "status": 0}
+{"run": "tests.log", "minimum": [55424000, 0.0, 0.0, 0.17], "maximum": [55972496, 0.0, 0.0, 7.95], "peak": [162444, 11], "seconds": 23.900828490994172, "status": 0}

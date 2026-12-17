@@ -5,17 +5,14 @@ import hashlib
 import json
 from pathlib import Path
 
-from .grid import prepared
+from .grid import baseline, prepared
 from .resident import control, cpu, signature
-from .resident_report import rows
 from .trajectory import broadcast
 
 
 def run(args):
     program = hashlib.sha256(args.control.read_bytes()).hexdigest()
-    for r in rows("trajectory"):
-        if args.input.name != r["input"] or args.weighted != r["weighted"]:
-            continue
+    for r in baseline(args.input, args.weighted, args.baseline):
         p, w = prepared(args.input, r)
         results = [cpu(x, w) for x in p]
         if signature(p, results) != r["geometry"]:
@@ -43,4 +40,7 @@ if __name__ == "__main__":
     parser.add_argument("input", type=Path)
     parser.add_argument("--control", type=Path, required=True)
     parser.add_argument("--weighted", action="store_true")
+    parser.add_argument(
+        "--baseline", type=Path, help="trajectory JSONL from this native build"
+    )
     run(parser.parse_args())

@@ -4,6 +4,35 @@ The objective is faster, correct **consumer results** with bounded memory.
 Each milestone below has an independent exit test. Implementation, adoption
 by a consumer and release qualification are separate decisions.
 
+### First stable delivery target
+
+Target `0.1.0` with CPU, optional GPU and explicit CPU+GPU operation.
+Use the same three decimal fields for package, native provider and any
+eventual release tag and title. Identify interim experiments by source
+revision and binary digest. The version in a checkout does not establish
+that the release has shipped.
+
+1. Keep CPU installation independent of CUDA. Preserve strict geometry,
+   per-output selection, pair and worker budgets. Verify the sdist,
+   installed wheel and provenance for each declared environment.
+2. Package an optional device provider. Validate provider identity and
+   resource limits before allocating. Support both single updates and
+   ordered chunks with immutable weights. Add independent checks for
+   exported adjacency, reciprocal slots and canonical regular outputs.
+3. Qualify actual host and device geometry work. The
+   [fixed split experiment](hybrid_results.md) provides the baseline.
+   Test bounded scheduling by predicted completion time, including CPU
+   snapshots, device transfers, tail groups, cancellation and recovery.
+   Document when an explicit hybrid request is unsuitable.
+4. Replay supported outputs, precision choices and failures on held-out
+   inputs. Recheck complete consumer results before any adoption.
+   Keep the installed CPU reference and Qhull available. Record exactly
+   which requests the installed device and hybrid routes can honor.
+
+Keep temporal mesh repair separate. [T-Rux #4](https://git.uibcdf.org/MolI/trux/issues/4)
+defers this study until representative real trajectories are available.
+Start by measuring how many cells change under full reconstruction.
+
 ## 1. Standalone one-core baseline · implemented, qualification in progress
 
 - Keep a Rust library without a Python requirement. Expose typed arrays

@@ -107,3 +107,26 @@ def test_sequence_failure_drains_inflight_transfer():
     assert not s.busy and not s._release.alive
     with pytest.raises(RuntimeError, match="closed"):
         Session.sequence(s, x)
+
+
+def test_fresh_trajectory_reference(tmp_path):
+    import json
+
+    import trux as trx
+
+    from benchmarks.device.grid import baseline, prepared
+
+    path = tmp_path / "new.npz"
+    source = tmp_path / "trajectory.jsonl"
+    r = dict(input=path.name, weighted=False, n=5, length=3, native="other")
+    source.write_text(json.dumps(r))
+    with pytest.raises(ValueError, match="changed native"):
+        baseline(path, False, source)
+    r.update(native=trx.provider_info().native_sha256, input_digest="mismatched")
+    source.write_text(json.dumps(r))
+    assert baseline(path, False, source) == [r]
+    with pytest.raises(ValueError, match="no matching"):
+        baseline(path, True, source)
+    np.savez(path, points=np.arange(15).reshape(5, 3))
+    with pytest.raises(ValueError, match="changed inputs"):
+        prepared(path, r)
