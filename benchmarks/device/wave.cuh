@@ -8,7 +8,17 @@ constexpr unsigned workers = TRX_WAVE;
 #if !defined(TRX_RIDGE) || !defined(TRX_ELECT_UNTIL) || TRX_WAVE != 64
 #error "late waves require the 64-block election and ridge certificates"
 #endif
-static_assert(TRX_LATE_WAVE > workers && TRX_LATE_WAVE <= 128);
+static_assert(TRX_LATE_WAVE > workers && TRX_LATE_WAVE <= 256);
+#if TRX_LATE_WAVE > 128 && !defined(TRX_BLOCK_MARKS)
+#error "more than 128 workers require block-local marks"
+#endif
+#endif
+
+#ifdef TRX_WIDEN_AFTER
+#if !defined(TRX_LATE_WAVE) || TRX_LATE_WAVE <= 128
+#error "a staged increase requires a late width above 128"
+#endif
+static_assert(TRX_WIDEN_AFTER >= TRX_ELECT_UNTIL + 128 && TRX_WIDEN_AFTER < max_sites);
 #endif
 
 // Keep the two 32-bit election words and the single-precision peer
@@ -19,6 +29,12 @@ __host__ __device__ constexpr unsigned wave_stride(unsigned n) {
     if constexpr (std::is_same_v<T,double>) {
         if (n > TRX_ELECT_UNTIL + workers) {
             unsigned tail = n - TRX_ELECT_UNTIL;
+#ifdef TRX_WIDEN_AFTER
+            // The first late phase still needs all 128 slots. Reserve
+            // extra entries only for sites after the second cut.
+            if (n <= TRX_WIDEN_AFTER + 128) return tail < 128 ? tail : 128;
+            tail = n - TRX_WIDEN_AFTER;
+#endif
             return tail < TRX_LATE_WAVE ? tail : TRX_LATE_WAVE;
         }
     }
@@ -214,6 +230,16 @@ __global__ void wave(const T *p, unsigned n, bool weighted, unsigned begin,
 
         unsigned admitted = __syncthreads_count(tid < gridDim.x && group[tid] != dead);
         unsigned rank = __syncthreads_count(tid < worker && group[tid] != dead);
+#if defined(TRX_LATE_WAVE) && TRX_LATE_WAVE > 128
+        // The block still has 128 threads. Count a second segment only
+        // for wider rows. Rank includes every earlier winner across the
+        // segment boundary, even when this row has already stopped.
+        if (gridDim.x > blockDim.x) {
+            unsigned second = tid + blockDim.x;
+            admitted += __syncthreads_count(second < gridDim.x && group[second] != dead);
+            rank += __syncthreads_count(second < worker && group[second] != dead);
+        }
+#endif
         size = s->size;
         unsigned bad = 0;
         if (win && holes) {
@@ -315,6 +341,12 @@ cudaError_t launch_waves(const T *p, unsigned n, bool weighted, unsigned step,
         status = cudaOccupancyMaxActiveBlocksPerMultiprocessor(&blocks,kernel,128,0);
         if (status == cudaSuccess) status = cudaDeviceGetAttribute(&sms,cudaDevAttrMultiProcessorCount,0);
         if (status != cudaSuccess) return status;
+#if defined(TRX_LATE_WAVE) && TRX_LATE_WAVE > 128
+        // One cooperative row must fit on the device even for a single
+        // frame. The allocation stride remains the configured upper bound.
+        if (blocks <= 0 || sms <= 0) return cudaErrorCooperativeLaunchTooLarge;
+        width_limit = std::min(width_limit,unsigned(blocks*sms));
+#endif
 #ifdef TRX_BATCH_BLOCKS
         // Reserve a row for each active frame before widening any one
         // row. An update of a single frame keeps the latency-oriented grid.
@@ -326,7 +358,16 @@ cudaError_t launch_waves(const T *p, unsigned n, bool weighted, unsigned step,
 #endif
         for (; begin < last;) {
             unsigned end = std::min(last,begin+step);
-            unsigned width = std::min(end-begin,width_limit);
+            unsigned limit_here = width_limit;
+#ifdef TRX_WIDEN_AFTER
+            // Avoid an extra launch when the step, remaining work or
+            // batch budget already limits each frame to at most 128.
+            if (limit_here > 128 && step > 128 && begin < TRX_WIDEN_AFTER) {
+                limit_here = 128;
+                end = std::min(end,unsigned(TRX_WIDEN_AFTER));
+            }
+#endif
+            unsigned width = std::min(end-begin,limit_here);
             unsigned limit = unsigned(blocks*sms)/width;
             if (!limit) return cudaErrorCooperativeLaunchTooLarge;
             for (unsigned first = 0; first < batch; first += limit) {

@@ -10,6 +10,14 @@ Measurements from 16–17 December 2026 on Ixtlilton, Linux x86-64, Intel
 Xeon E5-2630 v4. The local `0.1.0` build runs on CPU. GPU and hybrid
 results come from separate experiments on an RTX 2080 Ti.
 
+[Expanding the CUDA grid for one mesh](../devguide/span_results.md)
+reduced complete construction time by **6.91–11.25%** on 8GLV QN
+across ordinary and weighted triangulation in double and mixed
+precision. The wider constructor won 79 of 80 pairs against the
+earlier GPU version. On 5CNA each median paired change was below
+1% in magnitude. Groups of three QN frames share the GPU and leave
+too few blocks per mesh to use the wider grid.
+
 [Ten consecutive calls](../devguide/sustain_results.md) with three
 CPU workers assisting one GPU saved a median **6.76% on weighted
 5CNA** and **7.52% on weighted 8GLV QN** against GPU-only service.

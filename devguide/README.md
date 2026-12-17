@@ -57,6 +57,7 @@ with their consumers.
 
 | Where to start | What it covers |
 | --- | --- |
+| [Wider CUDA insertion groups](span_results.md) | Up to 256 blocks per mesh, avoiding full scans, timing and correctness of the second group of 128 |
 | [Continuous hybrid sessions](sustain_results.md) | Calibration, ten back-to-back chunks, cumulative time saved and CPU assignments |
 | [Balancing CPU and GPU frames](balance_results.md) | Predicted completion time, variable chunk sizes and the cost of calibration |
 | [Sharing the CUDA grid between frames](chunk_results.md) | Per-frame block budgets, latency, throughput and allocations for two moving structures |

@@ -32,6 +32,10 @@ The [block-local marks study](../devguide/block_results.md#reproduction)
 includes collision and saturation tests, exhaustive searches, workspace
 checks and timing of complete calls and reused sessions.
 
+The [wider grid study](../devguide/span_results.md#reproduction)
+checks up to 256 simultaneous proposals per mesh. It includes scan
+counts, sanitizer commands, paired timings and fixed-weight sequences.
+
 The [CUDA chunk study](../devguide/chunk_results.md#reproduction)
 varies the block budget and batch size with moving coordinates, then
 rotates six transfer and grouping policies for each structure.

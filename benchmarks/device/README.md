@@ -29,6 +29,9 @@ site 4,096. It records the extra device storage per resident frame.
 The [block-local marks study](../../devguide/block_results.md) uses
 the same 8 KiB of shared memory for visits and subsequent face pairing.
 It measures device allocation and tests full scans and table saturation.
+The [wider grid study](../../devguide/span_results.md) tests a second
+group of 128 blocks after 8,192 sites. It also probes the neighbors
+just beyond a vertex star before falling back to a full scan.
 The [chunk study](../../devguide/chunk_results.md) divides a device
 block budget between active frames. It compares update latency with
 throughput over moving synthetic sequences and includes short groups.

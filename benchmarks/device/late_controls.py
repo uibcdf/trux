@@ -18,32 +18,35 @@ SIZES = (4160, 4161, 4223, 4224, 4225)
 STEPS = (4233, 127, 65)
 
 
-def failures(device, p, w, mode, ref):
+def failures(device, p, w, mode, ref, *, start=4096, offset=64):
     n = p.shape[1]
     # In the second frame an upper-half block encounters an exact duplicate.
     # Only its siblings may publish cells.
     bad = p.copy()
-    bad[1, 4096 + 64] = bad[1, 0]
+    bad[1, start + offset] = bad[1, 0]
     meta, out = device.submit(bad, w, mode, n)
     states = meta[:-1].reshape(-1, 5)
-    if states[:, 0].tolist() != [0, 16, 0] or states[1, 3]:
+    status = [0] * len(p)
+    status[1] = 16
+    if states[:, 0].tolist() != status or states[1, 3]:
         raise ValueError("failed to isolate duplicate")
     live = []
-    for i in (0, 2):
-        start, count = map(int, states[i, 2:4])
-        cells = out[start : start + count]
+    keep = [i for i in range(len(p)) if i != 1]
+    for i in keep:
+        base, count = map(int, states[i, 2:4])
+        cells = out[base : base + count]
         live.append((cells, omitted(cells, n)))
-    siblings = p[[0, 2]]
+    siblings = p[keep]
     if int(meta[-1]) != sum(len(cells) for cells, _ in live) or signature(
         siblings, live
-    ) != signature(siblings, [ref[0], ref[2]]):
+    ) != signature(siblings, [ref[i] for i in keep]):
         raise ValueError("aborted frame changed its siblings")
 
-    # Leave exactly the slots consumed at the end of the election.
+    # Leave exactly the slots consumed at the start of the tested phase.
     # Later reservations must fail without publishing a partial mesh.
     y = w[:1] if w is not None else None
     prefix, _ = device.submit(
-        p[:1, :4096], y[:, :4096] if y is not None else None, mode, 4096
+        p[:1, :start], y[:, :start] if y is not None else None, mode, start
     )
     if prefix[0] or not prefix[-1]:
         raise ValueError("failed prefix")

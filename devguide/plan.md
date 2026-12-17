@@ -284,6 +284,10 @@ and rebuild each mesh independently. The [combined batch experiment](grid_result
 shares a cooperative grid between frames and measures two pinned
 transfer slots. The [chunk study](chunk_results.md) tests occupancy
 limits and group sizes on synthetic displacements of two structures.
+The [wider grid study](span_results.md) tests up to 256 simultaneous
+proposals for large meshes. It improves latency on 8GLV QN when one
+frame has the GPU to itself. Compare the same construction policy
+under hybrid scheduling and on more structures and permutations.
 Next test real trajectories, sustained operation, long-term candidate
 quality and transfer budgets on additional devices.
 Measure live latency separately. Validate exported adjacency and

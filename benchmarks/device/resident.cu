@@ -619,6 +619,13 @@ const char *select_device(const unsigned char *uuid, unsigned batch) {
 } // namespace
 
 #if defined(TRX_LOCAL) && defined(TRX_AUDIT)
+extern "C" int drain_scans(Hint *host) {
+    Hint empty[3]{};
+    cudaError_t status = cudaMemcpyFromSymbol(host, scan_counts, sizeof(empty));
+    if (status != cudaSuccess) return status;
+    return cudaMemcpyToSymbol(scan_counts, empty, sizeof(empty));
+}
+
 extern "C" int drain_local(Hint *host) {
     Hint empty[6]{};
     cudaError_t status = cudaMemcpyFromSymbol(host, local_counts, sizeof(empty));

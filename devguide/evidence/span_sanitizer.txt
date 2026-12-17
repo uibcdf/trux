@@ -1,0 +1,12 @@
+memcheck
+========= COMPUTE-SANITIZER
+{"programs": {"smoke": "2184ea1dc64ff453cde74855cf32bc7a385adb74befed926d78f9ae9d4db320b"}, "native": "fd54ea34e66d43b0885bf3cb4ebe5ac0e9feb72fe42135bbc94393d938442148", "geometry": "d3b152e9ba8e76f4cc1355e411b58149e18123781f9d5810f0831d5af4d687f7", "status": [[0, 1796, 515], [0, 1749, 711]]}
+========= ERROR SUMMARY: 0 errors
+synccheck
+========= COMPUTE-SANITIZER
+{"programs": {"smoke": "2184ea1dc64ff453cde74855cf32bc7a385adb74befed926d78f9ae9d4db320b"}, "native": "fd54ea34e66d43b0885bf3cb4ebe5ac0e9feb72fe42135bbc94393d938442148", "geometry": "d3b152e9ba8e76f4cc1355e411b58149e18123781f9d5810f0831d5af4d687f7", "status": [[0, 1796, 515], [0, 1749, 711]]}
+========= ERROR SUMMARY: 0 errors
+racecheck
+========= COMPUTE-SANITIZER
+{"programs": {"smoke": "2184ea1dc64ff453cde74855cf32bc7a385adb74befed926d78f9ae9d4db320b"}, "native": "fd54ea34e66d43b0885bf3cb4ebe5ac0e9feb72fe42135bbc94393d938442148", "geometry": "d3b152e9ba8e76f4cc1355e411b58149e18123781f9d5810f0831d5af4d687f7", "status": [[0, 1796, 515], [0, 1749, 711]]}
+========= RACECHECK SUMMARY: 0 hazards displayed (0 errors, 0 warnings)

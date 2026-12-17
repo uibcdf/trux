@@ -58,6 +58,10 @@ def compare(devices, names, p, w, mode, expected, repeats, audit):
                     "w96": 96,
                     "w112": 112,
                     "w128": 128,
+                    "g224": 224,
+                    "g256": 256,
+                    "s256": 256,
+                    "s224": 224,
                     "overlay": 128,
                 }
                 check_schedule(f"b{widths.get(name, 64)}", r["schedule"], n)

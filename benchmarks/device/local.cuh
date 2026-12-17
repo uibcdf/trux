@@ -3,6 +3,9 @@
 #if defined(TRX_BALL) || defined(TRX_QUEUE) || defined(TRX_TAG)
 #error "the local traversal owns its workspace"
 #endif
+#if defined(TRX_STAR_SHELL) && !(defined(TRX_STAR) && defined(TRX_BLOCK_MARKS))
+#error "the outer star probe requires block-local marks and a star search"
+#endif
 using Hint = unsigned long long;
 #ifndef TRX_WIDE
 static_assert(12 * max_sites < (1 << 16));
@@ -23,6 +26,9 @@ static_assert(12 * max_sites < (1 << 16));
 // Count only completed searches. Validate all links after every edit,
 // including the last one. The timed binary has neither exhaustive pass.
 static __device__ Hint local_counts[6];
+// Count every fallback to a full scan, including proposals outside
+// the sampled sign checks and proposals that lose the election.
+static __device__ Hint scan_counts[3];
 
 __device__ unsigned check_links(const uint4 *mesh, const unsigned *links, unsigned size,
                                 unsigned block = 0, unsigned stride = 1) {
@@ -247,9 +253,36 @@ __device__ bool propose_cavity(const T *p, unsigned n, bool weighted, unsigned q
             __syncthreads();
             if (end_hit) break;
         }
+#ifdef TRX_STAR_SHELL
+        // A complete small star with no conflict has one untested
+        // direction per incident cell. Cross the face opposite v once
+        // before falling back to the full scan. Keep the same predicate
+        // and let the usual flood expand every hit.
+        constexpr unsigned shell_limit = 128;
+        static_assert(4*TRX_HINTS + 2*shell_limit + 4*cavity + 4 < BlockMarks::count);
+        if (!end_hit && hi && hi <= shell_limit) {
+            for (unsigned j = tid; j < hi; j += blockDim.x) {
+                unsigned i = star[j];
+                uint4 t = mesh[i];
+                unsigned k = t.x == v ? 0 : t.y == v ? 1 : t.z == v ? 2 : 3;
+                if (k == 3 && t.w != v) bad |= topology;
+                else visit(links[4*i+k]/4);
+            }
+            if (failed(s,bad)) return false;
+            end_hit = count;
+            __syncthreads();
+        }
+#endif
     }
 #endif
     if (!end_hit) {
+#ifdef TRX_AUDIT
+        if (!tid) {
+            atomicAdd(scan_counts,1ULL);
+            atomicAdd(scan_counts+1,Hint(size));
+            atomicMax(scan_counts+2,(Hint(size) << 32) | q);
+        }
+#endif
         // Absence of an initial hit does not certify a hidden site.
         for (unsigned i = tid; i < size; i += blockDim.x) visit(i,false,true);
         if (failed(s,bad)) return false;
