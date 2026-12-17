@@ -17,10 +17,10 @@ from .waves import check_schedule, drain
 from .whole import load
 
 
-def run(directory, smoke):
-    devices, programs = load(directory, ["small", "audit_small"])
-    gpu = devices["small"]
-    audit = devices["audit_small"]
+def run(directory, smoke, build="small"):
+    devices, programs = load(directory, [build, "audit_" + build])
+    gpu = devices[build]
+    audit = devices["audit_" + build]
     for weighted in (True,) if smoke else (False, True):
         for mode in MODES:
             n = 45 if smoke else 131
@@ -36,7 +36,7 @@ def run(directory, smoke):
                 raise ValueError("session reference mismatch")
             checks = {} if smoke else check(gpu, weighted, mode)
             sessions = [
-                cycle(gpu, "small", p, weights, mode, expected, cache, step)
+                cycle(gpu, build, p, weights, mode, expected, cache, step)
                 for cache, step in (
                     [(True, 7)] if smoke else [(False, n), (True, n), (True, 7)]
                 )
@@ -86,5 +86,6 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("directory", type=Path)
     parser.add_argument("--smoke", action="store_true")
+    parser.add_argument("--build", default="small")
     args = parser.parse_args()
-    run(args.directory, args.smoke)
+    run(args.directory, args.smoke, args.build)

@@ -10,7 +10,13 @@ Measurements from 16 December 2026 on Ixtlilton, Linux x86-64, Intel
 Xeon E5-2630 v4. The local `0.1.0` build runs on CPU. GPU and hybrid
 results come from separate experiments on an RTX 2080 Ti.
 
-On [one complete mesh](../devguide/whole_results.md), the new
+[Resolving competing insertions](../devguide/elect_results.md) early in
+construction saved a median **9.42%** against the previous cooperative
+GPU build across 160 pairs. On weighted 5CNA the number of rounds fell
+from 259 to 191. On weighted 8GLV chain QN it fell from 737 to 662.
+These comparisons used a fresh baseline in each series.
+
+In the earlier [whole-mesh study](../devguide/whole_results.md), the
 cooperative CUDA build saved a median **25.64%** across 64 pairs
 against the previous 64-block build. With weights, 5CNA took 13.80 ms
 in mixed precision and 8GLV chain QN took 60.36 ms in double precision.

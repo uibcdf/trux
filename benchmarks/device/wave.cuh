@@ -83,7 +83,11 @@ __device__ unsigned certify_group(const T *p, bool weighted, const uint4 *mesh,
     return bad;
 }
 
-template<class T, bool Mixed>
+#ifdef TRX_ELECT_UNTIL
+#include "elect.cuh"
+#endif
+
+template<class T, bool Mixed, bool Elect>
 __global__ void wave(const T *p, unsigned n, bool weighted, unsigned begin,
                      unsigned end, uint4 *mesh, unsigned capacity, Frame *s, void *scratch,
                      unsigned batch, unsigned first, unsigned *finished) {
@@ -115,29 +119,39 @@ __global__ void wave(const T *p, unsigned n, bool weighted, unsigned begin,
     for (unsigned stamp = begin; ; ++stamp) {
         bool active = left && !stop;
         unsigned holes = 0, made = 0;
-        // The oldest pending site wins every contest it enters. A fresh
-        // round dominates all previous claims, including across launches.
-        unsigned bid = (stamp << 16) | (65535u-q);
         bool pending = active && q < end;
         bool ready = pending && propose_cavity<T,Mixed>(
             p,n,weighted,q,stamp,mesh,size,s,links,marks,seeds,hints,slots,
             removed,boundary,holes,made,n <= 2048 || (q+1)%256 == 0 || q+1 == n);
-        if (ready)
-            for (unsigned j = tid; j < holes; j += blockDim.x) atomicMax(claims+removed[j],bid);
-        grid.sync();
+        bool win, overlap = false, adjacent = false;
+#ifdef TRX_ELECT_UNTIL
+        if constexpr (Elect) {
+            auto *upper = groups + batch*workers*(capacity+1);
+            auto *edges = upper + batch*capacity;
+            win = elect_site(grid,ready,q,removed,boundary,holes,made,group,claims,
+                             upper+frame*capacity,edges+frame*2*workers,s,overlap,adjacent);
+        } else
+#endif
+        {
+            // The oldest pending site wins every contest it enters. A fresh
+            // round dominates all previous claims, including across launches.
+            unsigned bid = (stamp << 16) | (65535u-q);
+            if (ready)
+                for (unsigned j = tid; j < holes; j += blockDim.x) atomicMax(claims+removed[j],bid);
+            grid.sync();
 
-        // These tests read only immutable claims and block-local indices.
-        // Disjoint cavities that share a face must not both replace its links.
-        bool overlap = false, adjacent = false;
-        if (ready) {
-            for (unsigned j = tid; j < holes; j += blockDim.x)
-                overlap |= claims[removed[j]] != bid;
-            for (unsigned j = tid; j < made; j += blockDim.x)
-                adjacent |= claims[boundary[j]/4] > bid;
+            // These tests read only immutable claims and block-local indices.
+            // Disjoint cavities that share a face must not both replace its links.
+            if (ready) {
+                for (unsigned j = tid; j < holes; j += blockDim.x)
+                    overlap |= claims[removed[j]] != bid;
+                for (unsigned j = tid; j < made; j += blockDim.x)
+                    adjacent |= claims[boundary[j]/4] > bid;
+            }
+            overlap = __syncthreads_or(overlap);
+            adjacent = __syncthreads_or(adjacent);
+            win = ready && !overlap && !adjacent;
         }
-        overlap = __syncthreads_or(overlap);
-        adjacent = __syncthreads_or(adjacent);
-        bool win = ready && !overlap && !adjacent;
         if (win && holes) {
             if (!tid) base = made > holes ? atomicAdd(&s->size,made-holes) : size;
             __syncthreads();
@@ -218,30 +232,46 @@ cudaError_t launch_waves(const T *p, unsigned n, bool weighted, unsigned step,
                    + 2*batch*n*(1+TRX_HINTS);
     auto *marks = claims + batch*(capacity+n+workers);
     auto *finished = marks + batch*workers*capacity;
+#ifdef TRX_ELECT_UNTIL
+    auto *high = finished;
+    finished += batch*(capacity+2*workers);
+    status = cudaMemsetAsync(high,0,sizeof(unsigned)*batch*capacity);
+    if (status != cudaSuccess) return status;
+#endif
     status = cudaMemsetAsync(claims,0,sizeof(unsigned)*batch*capacity);
     if (status == cudaSuccess)
         status = cudaMemsetAsync(marks,0,sizeof(unsigned)*batch*workers*capacity);
     if (status != cudaSuccess) return status;
-    int blocks = 0, sms = 0;
-    status = cudaOccupancyMaxActiveBlocksPerMultiprocessor(&blocks,wave<T,Mixed>,128,0);
-    if (status == cudaSuccess) status = cudaDeviceGetAttribute(&sms,cudaDevAttrMultiProcessorCount,0);
-    if (status != cudaSuccess) return status;
-    for (; begin < n; begin += step) {
-        unsigned end = std::min(n,begin+step);
-        unsigned width = std::min(end-begin,workers);
-        unsigned limit = unsigned(blocks*sms)/width;
-        if (!limit) return cudaErrorCooperativeLaunchTooLarge;
-        for (unsigned first = 0; first < batch; first += limit) {
-            unsigned rows = std::min(limit,batch-first);
-            if (rows > 1) {
-                status = cudaMemsetAsync(finished,0,sizeof(unsigned));
+    // Split the range at a launch boundary. Each grid uses exactly one
+    // election policy, even when its rows finish at different times.
+    auto run = [&](auto kernel, unsigned last) -> cudaError_t {
+        int blocks = 0, sms = 0;
+        status = cudaOccupancyMaxActiveBlocksPerMultiprocessor(&blocks,kernel,128,0);
+        if (status == cudaSuccess) status = cudaDeviceGetAttribute(&sms,cudaDevAttrMultiProcessorCount,0);
+        if (status != cudaSuccess) return status;
+        for (; begin < last;) {
+            unsigned end = std::min(last,begin+step);
+            unsigned width = std::min(end-begin,workers);
+            unsigned limit = unsigned(blocks*sms)/width;
+            if (!limit) return cudaErrorCooperativeLaunchTooLarge;
+            for (unsigned first = 0; first < batch; first += limit) {
+                unsigned rows = std::min(limit,batch-first);
+                if (rows > 1) {
+                    status = cudaMemsetAsync(finished,0,sizeof(unsigned));
+                    if (status != cudaSuccess) return status;
+                }
+                void *args[] = {&p,&n,&weighted,&begin,&end,&mesh,&capacity,&s,&scratch,
+                                &batch,&first,&finished};
+                status = cudaLaunchCooperativeKernel((void*)kernel,dim3(width,rows),128,args);
                 if (status != cudaSuccess) return status;
             }
-            void *args[] = {&p,&n,&weighted,&begin,&end,&mesh,&capacity,&s,&scratch,
-                            &batch,&first,&finished};
-            status = cudaLaunchCooperativeKernel((void*)wave<T,Mixed>,dim3(width,rows),128,args);
-            if (status != cudaSuccess) return status;
+            begin = end;
         }
-    }
-    return status;
+        return cudaSuccess;
+    };
+#ifdef TRX_ELECT_UNTIL
+    status = run(wave<T,Mixed,true>,std::min(n,unsigned(TRX_ELECT_UNTIL)));
+    if (status != cudaSuccess || begin == n) return status;
+#endif
+    return run(wave<T,Mixed,false>,n);
 }

@@ -18,6 +18,9 @@ python -m benchmarks.summary --check
 The [cooperative GPU comparison](../devguide/whole_results.md#reproduction)
 has its own checker, build commands and controls for complete meshes.
 
+The [insertion schedule experiment](../devguide/elect_results.md#reproduction)
+compares admission rules and checks live calls and fixed-weight chunks.
+
 ## Start a one-core run
 
 Use a Linux checkout with a working Rust toolchain, C compiler, Python

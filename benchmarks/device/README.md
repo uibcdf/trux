@@ -18,6 +18,8 @@ use a warp to test eight candidate cells and three neighbors of each.
 The [single-mesh study](../../devguide/whole_results.md) combines these
 probes with packed candidate positions and fixed assignments for checks
 between concurrent insertions. It compares six CPU schedules.
+The [insertion schedule study](../../devguide/elect_results.md) uses the
+conflict graph of pending proposals to reduce retries in early rounds.
 The [trajectory experiment](../../devguide/stream_results.md) measures
 concurrent insertions into one mesh and fixed-weight sessions for
 live updates or variable chunks. Run the private controls before timing.

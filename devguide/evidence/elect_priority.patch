@@ -1,0 +1,21 @@
+--- a/benchmarks/device/wave.cuh
++++ b/benchmarks/device/wave.cuh
+@@ -117,5 +117,2 @@
+         unsigned holes = 0, made = 0;
+-        // The oldest pending site wins every contest it enters. A fresh
+-        // round dominates all previous claims, including across launches.
+-        unsigned bid = (stamp << 16) | (65535u-q);
+         bool pending = active && q < end;
+@@ -124,2 +121,12 @@
+             removed,boundary,holes,made,n <= 2048 || (q+1)%256 == 0 || q+1 == n);
++        // A fresh round dominates old claims, including across launches.
++#ifdef TRX_PRIORITY
++        // Favor a small edit. Worker IDs break ties within a round.
++        static_assert(cavity < 512 && max_cone < 512 && workers <= 128);
++        static_assert(TRX_PRIORITY == 1 || TRX_PRIORITY == 2);
++        unsigned cost = TRX_PRIORITY == 1 ? holes : made;
++        unsigned bid = (stamp << 16) | (65535u - (cost << 7) - worker);
++#else
++        unsigned bid = (stamp << 16) | (65535u-q);
++#endif
+         if (ready)
