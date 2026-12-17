@@ -28,6 +28,10 @@ The [larger grid study](../devguide/late_results.md#reproduction)
 covers synchronization experiments, partial launches, failure isolation
 and memory cost for fixed-weight sessions.
 
+The [block-local marks study](../devguide/block_results.md#reproduction)
+includes collision and saturation tests, exhaustive searches, workspace
+checks and timing of complete calls and reused sessions.
+
 ## Start a one-core run
 
 Use a Linux checkout with a working Rust toolchain, C compiler, Python

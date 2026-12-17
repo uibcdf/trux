@@ -26,6 +26,15 @@ __host__ __device__ constexpr unsigned wave_stride(unsigned n) {
     return workers;
 }
 
+// The sparse build keeps only the group entries in global memory.
+__host__ __device__ constexpr unsigned mark_words(unsigned capacity) {
+#ifdef TRX_BLOCK_MARKS
+    return 0;
+#else
+    return capacity;
+#endif
+}
+
 #ifdef TRX_FIXED_PEER
 #ifndef TRX_WAVE_BALL
 #error "the fixed peer check needs conservative enclosures"
@@ -153,7 +162,7 @@ __global__ void wave(const T *p, unsigned n, bool weighted, unsigned begin,
     auto *slots = base_slots + frame*n;
     unsigned stride = wave_stride<T>(n);
     auto *group = groups + frame*stride;
-    auto *marks = groups + batch*stride + (frame*stride + worker)*capacity;
+    auto *marks = groups + batch*stride + (frame*stride + worker)*mark_words(capacity);
     __shared__ unsigned removed[cavity], boundary[max_cone], base;
     unsigned q = begin+worker, next = begin+gridDim.x, left = end-begin;
     unsigned stop = s->failed, size = s->size;
@@ -168,7 +177,7 @@ __global__ void wave(const T *p, unsigned n, bool weighted, unsigned begin,
         bool win, overlap = false, adjacent = false;
 #ifdef TRX_ELECT_UNTIL
         if constexpr (Elect) {
-            auto *upper = groups + batch*stride*(capacity+1);
+            auto *upper = groups + batch*stride*(mark_words(capacity)+1);
             auto *edges = upper + batch*capacity;
             win = elect_site(grid,ready,q,removed,boundary,holes,made,group,claims,
                              upper+frame*capacity,edges+frame*2*workers,s,overlap,adjacent);
@@ -277,8 +286,8 @@ __global__ void wave(const T *p, unsigned n, bool weighted, unsigned begin,
 template<class T, bool Mixed>
 cudaError_t launch_waves(const T *p, unsigned n, bool weighted, unsigned step,
                          uint4 *mesh, unsigned capacity, Frame *s, void *scratch, unsigned batch) {
-    // The serial prefix initializes slots and links. Reuse its expired
-    // marks for ownership votes, with a separate mark plane per worker.
+    // The serial prefix initializes slots and links. Ownership votes
+    // use the same space as the dense prefix marks when present.
     unsigned begin = std::min(n,32u);
     insert<T,Mixed><<<batch,128>>>(p,n,weighted,4,begin,mesh,capacity,s,scratch);
     auto status = cudaGetLastError();
@@ -287,7 +296,8 @@ cudaError_t launch_waves(const T *p, unsigned n, bool weighted, unsigned step,
                    + 2*batch*n*(1+TRX_HINTS);
     unsigned stride = wave_stride<T>(n);
     auto *marks = claims + batch*(capacity+n+stride);
-    auto *finished = marks + batch*stride*capacity;
+    unsigned words = batch*stride*mark_words(capacity);
+    auto *finished = marks + words;
 #ifdef TRX_ELECT_UNTIL
     auto *high = finished;
     finished += batch*(capacity+2*workers);
@@ -295,8 +305,8 @@ cudaError_t launch_waves(const T *p, unsigned n, bool weighted, unsigned step,
     if (status != cudaSuccess) return status;
 #endif
     status = cudaMemsetAsync(claims,0,sizeof(unsigned)*batch*capacity);
-    if (status == cudaSuccess)
-        status = cudaMemsetAsync(marks,0,sizeof(unsigned)*batch*stride*capacity);
+    if (status == cudaSuccess && words)
+        status = cudaMemsetAsync(marks,0,sizeof(unsigned)*words);
     if (status != cudaSuccess) return status;
     // Split the range at a launch boundary. Each grid uses exactly one
     // election policy, even when its rows finish at different times.

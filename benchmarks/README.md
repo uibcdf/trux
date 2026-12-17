@@ -10,6 +10,13 @@ Measurements from 16 December 2026 on Ixtlilton, Linux x86-64, Intel
 Xeon E5-2630 v4. The local `0.1.0` build runs on CPU. GPU and hybrid
 results come from separate experiments on an RTX 2080 Ti.
 
+[Storing visit marks in shared memory](../devguide/block_results.md)
+reduced the device allocation for one weighted QN frame in mixed
+precision from **232.36 to 20.30 MiB**. The 5CNA session went from
+46.43 to 4.06 MiB. Complete calls saved **5.14%** in paired wall
+time against the previous 128-block CUDA build. The session study
+also compares one and two copies of a prepared frame.
+
 [Using up to 128 blocks after site 4,096](../devguide/late_results.md)
 saved **19.85%** in paired wall time on weighted 8GLV chain QN
 in mixed precision. The two runs went from 49.54 to 39.53 ms and

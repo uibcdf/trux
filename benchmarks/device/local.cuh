@@ -78,6 +78,10 @@ __device__ unsigned pair_side(Key *table, uint3 f, unsigned q, unsigned slot) {
     }
 }
 
+#ifdef TRX_BLOCK_MARKS
+#include "block_marks.cuh"
+#endif
+
 // One block proposes a cavity without modifying the mesh. All returned
 // indices refer to this snapshot, even if a concurrent proposal loses.
 template<class T, bool Mixed>
@@ -92,6 +96,10 @@ __device__ bool propose_cavity(const T *p, unsigned n, bool weighted, unsigned q
     auto incident = [&](unsigned v) { return slots[v]; };
 #else
     auto incident = [&](unsigned v) { return unsigned(hints[v] & 65535); };
+#endif
+#ifdef TRX_BLOCK_MARKS
+    auto &table = block_scratch().visits;
+    table.clear();
 #endif
     __shared__ unsigned count, added;
 #ifdef TRX_STAR
@@ -136,11 +144,20 @@ __device__ bool propose_cavity(const T *p, unsigned n, bool weighted, unsigned q
 #endif
 #endif
     if (failed(s,bad)) return false;
+#ifdef TRX_BLOCK_MARKS
+    constexpr unsigned epoch = 1;
+#else
     // Epochs survive kernel cuts. Atomic max preserves a concurrent hit.
     unsigned epoch = 4*stamp;
-    auto visit = [&](unsigned i, bool around = false) {
+#endif
+    auto visit = [&](unsigned i, bool around = false, bool scan = false) {
         if (i >= size) { bad |= topology; return; }
+#ifdef TRX_BLOCK_MARKS
+        unsigned slot = 0;
+        unsigned old = scan ? table.state(i) : table.touch(i,around,slot,bad);
+#else
         unsigned old = atomicMax(marks+i,epoch+unsigned(around));
+#endif
 #ifdef TRX_STAR
         // Bit 1 denotes a conflict. Bit 0 records
         // the star frontier separately from the search predicate.
@@ -164,7 +181,11 @@ __device__ bool propose_cavity(const T *p, unsigned n, bool weighted, unsigned q
             hit = v == 1;
         }
         if (hit) {
+#ifdef TRX_BLOCK_MARKS
+            if (!scan) atomicOr(table.tags+slot,2u);
+#else
             atomicMax(marks+i,epoch+2);
+#endif
             unsigned slot = atomicAdd(&count,1u);
             if (slot < cavity) removed[slot] = i;
             else bad |= overflow;
@@ -230,8 +251,18 @@ __device__ bool propose_cavity(const T *p, unsigned n, bool weighted, unsigned q
 #endif
     if (!end_hit) {
         // Absence of an initial hit does not certify a hidden site.
-        for (unsigned i = tid; i < size; i += blockDim.x) visit(i);
+        for (unsigned i = tid; i < size; i += blockDim.x) visit(i,false,true);
         if (failed(s,bad)) return false;
+#ifdef TRX_BLOCK_MARKS
+        // The scan has exclusive ownership by index. Publish only its
+        // conflicts, after every reader has finished with the old table.
+        for (unsigned j = tid; j < count; j += blockDim.x) {
+            unsigned slot;
+            if (table.touch(removed[j],false,slot,bad)) bad |= topology;
+            else atomicOr(table.tags+slot,2u);
+        }
+        if (failed(s,bad)) return false;
+#endif
     } else {
         unsigned start = 0;
         while (start < end_hit) {
@@ -243,6 +274,13 @@ __device__ bool propose_cavity(const T *p, unsigned n, bool weighted, unsigned q
             __syncthreads();
         }
     }
+    auto mark = [&](unsigned i) {
+#ifdef TRX_BLOCK_MARKS
+        return table.state(i,!end_hit);
+#else
+        return marks[i];
+#endif
+    };
     holes = count;
     if (!holes && !weighted) bad |= topology;
 #ifdef TRX_AUDIT
@@ -259,9 +297,9 @@ __device__ bool propose_cavity(const T *p, unsigned n, bool weighted, unsigned q
         for (unsigned i = tid; i < size; i += blockDim.x) {
             if (mesh[i].w == dead) continue;
             active++;
-            visited += marks[i] >= epoch;
+            visited += mark(i) >= epoch;
             int sign = recheck(p,mesh[i],q,weighted);
-            if (!sign || (sign > 0) != (marks[i] == epoch+2)) bad |= topology;
+            if (!sign || (sign > 0) != (mark(i) == epoch+2)) bad |= topology;
         }
         atomicAdd(local_counts+3,Hint(active));
         atomicAdd(local_counts+4,Hint(visited));
@@ -274,13 +312,14 @@ __device__ bool propose_cavity(const T *p, unsigned n, bool weighted, unsigned q
     // be recycled below, even when a weighted site becomes hidden.
     for (unsigned j = tid; j < 4*holes; j += blockDim.x) {
         unsigned b = links[4*removed[j/4]+j%4];
-        if (marks[b/4] == epoch+2) continue;
+        unsigned neighbor = mark(b/4);
+        if (neighbor == epoch+2) continue;
 #ifdef TRX_RIDGE
         if constexpr (std::is_same_v<T,double>) {
             // The flood must have tested both old facets at this ridge.
             // A live retained cell has epoch or epoch+1 (star visitation).
             unsigned i = removed[j/4];
-            if (marks[i] != epoch+2 || marks[b/4] < epoch || marks[b/4] > epoch+1 ||
+            if (mark(i) != epoch+2 || neighbor < epoch || neighbor > epoch+1 ||
                 mesh[b/4].w == dead || links[b] != 4*i+j%4 ||
                 (oriented_key(face(mesh[i],j%4)) ^ oriented_key(face(mesh[b/4],b%4))) != reversed)
                 bad |= topology;
@@ -303,7 +342,11 @@ __device__ bool commit_cavity(const T *p, unsigned q, unsigned stamp, uint4 *mes
                               unsigned size, unsigned capacity, Frame *s,
                               unsigned *links, Hint *hints, const unsigned *removed,
                               const unsigned *boundary, unsigned holes, unsigned made) {
+#ifdef TRX_BLOCK_MARKS
+    auto &table = block_scratch().faces;
+#else
     __shared__ Key table[buckets];
+#endif
     __shared__ unsigned pairs;
     unsigned tid = threadIdx.x, bad = 0;
     if (!tid) pairs = 0;
@@ -413,7 +456,9 @@ __global__ void insert(const T *points, unsigned n, bool weighted, unsigned begi
             uint3 f = face(seed,tid);
             mesh[tid+1] = make_uint4(f.y,f.x,f.z,far_site);
         }
+#ifndef TRX_BLOCK_MARKS
         for (unsigned i = tid; i < capacity; i += blockDim.x) marks[i] = 0;
+#endif
         for (unsigned i = tid; i < n; i += blockDim.x) {
             hints[i] = 0;
 #ifdef TRX_WIDE

@@ -26,6 +26,9 @@ replay and a separate direct CUDA audit.
 The [larger grid study](../../devguide/late_results.md) keeps the
 64-block election and tests up to 128 concurrent insertions after
 site 4,096. It records the extra device storage per resident frame.
+The [block-local marks study](../../devguide/block_results.md) uses
+the same 8 KiB of shared memory for visits and subsequent face pairing.
+It measures device allocation and tests full scans and table saturation.
 The [trajectory experiment](../../devguide/stream_results.md) measures
 concurrent insertions into one mesh and fixed-weight sessions for
 live updates or variable chunks. Run the private controls before timing.

@@ -56,8 +56,10 @@ def failures(device, p, w, mode, ref):
     )
 
 
-def run(directory):
-    gpu, hashes = load(directory, [*BUILDS, "audit_w128"])
+def run(directory, builds=BUILDS):
+    baseline, candidate = builds
+    audit = "audit_" + candidate
+    gpu, hashes = load(directory, [*builds, audit])
     rng = np.random.default_rng(193904)
     points = rng.uniform(-5, 5, (3, 4233, 3))
     weights = rng.uniform(-0.01, 0.01, points.shape[:2])
@@ -69,10 +71,10 @@ def run(directory):
         for mode in ("double", "mixed"):
             records = []
             for step in STEPS:
-                _, status = execute(gpu["w128"], points, w, mode, step, expected)
-                _, other = execute(gpu["audit_w128"], points, w, mode, step, expected)
+                _, status = execute(gpu[candidate], points, w, mode, step, expected)
+                _, other = execute(gpu[audit], points, w, mode, step, expected)
                 np.testing.assert_array_equal(other, status)
-                schedule, _ = drain(gpu["audit_w128"])
+                schedule, _ = drain(gpu[audit])
                 check_schedule("b128", schedule, 4233, frames=3)
                 if (
                     status[:, 0].any()
@@ -81,8 +83,8 @@ def run(directory):
                 ):
                     raise ValueError("incomplete launch")
                 records.append(dict(step=step, schedule=schedule))
-            errors = {k: failures(gpu[k], points, w, mode, ref) for k in BUILDS}
-            if errors["ridge"] != errors["w128"]:
+            errors = {k: failures(gpu[k], points, w, mode, ref) for k in builds}
+            if errors[baseline] != errors[candidate]:
                 raise ValueError("failure path changed")
             tails = []
             for n in SIZES:
@@ -91,7 +93,7 @@ def run(directory):
                 _, sig, disputes = reference(p, y)
                 if disputes:
                     raise ValueError("tail disagreement")
-                for k in BUILDS:
+                for k in builds:
                     _, status = execute(gpu[k], p, y, mode, n, sig)
                     if status[0, 0]:
                         raise ValueError("tail required recovery")
@@ -141,5 +143,9 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("directory", type=Path)
     parser.add_argument("--smoke", action="store_true")
+    parser.add_argument("--builds", nargs=2, default=BUILDS)
     args = parser.parse_args()
-    (smoke if args.smoke else run)(args.directory)
+    if args.smoke:
+        smoke(args.directory)
+    else:
+        run(args.directory, args.builds)
