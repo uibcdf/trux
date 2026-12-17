@@ -13,9 +13,21 @@ from .sustain import SustainedBalance
 from .sustain_bench import ROUTES, indices, lengths, schedule
 
 
-def check_trial(t, route, ref, *, groups=None, extra_bytes=0):
+def check_trial(
+    t,
+    route,
+    ref,
+    *,
+    groups=None,
+    extra_bytes=0,
+    width=None,
+    mode="mixed",
+    compact=False,
+):
     n = ref["n"]
-    b = WIDTH[n]
+    b = WIDTH[n] if width is None else width
+    payload = (96 if compact else 192) * n * b
+    device_bytes = workspace(n, mode, "b5", b, 0, True) + 2 * payload + extra_bytes
     model = SustainedBalance(b, 3) if route == "sustained" else Balance(b, 3)
     pieces = [t[k] for k in ("open_ns", "seed_ns", "service_ns", "close_ns")]
     if (
@@ -24,8 +36,8 @@ def check_trial(t, route, ref, *, groups=None, extra_bytes=0):
         or min(pieces) <= 0
         or sum(pieces) != t["ns"]
         or sum(c["ns"] for c in t["calls"]) > t["service_ns"]
-        or t["device"] != workspace(n, "mixed", "b5", b, 2, True) + extra_bytes
-        or t["pinned"] != 2 * (192 * n * b + 20 * b + 4)
+        or t["device"] != device_bytes
+        or t["pinned"] != 2 * (payload + 20 * b + 4)
     ):
         raise ValueError("invalid route, timing or allocation")
     if groups is None:
@@ -33,7 +45,10 @@ def check_trial(t, route, ref, *, groups=None, extra_bytes=0):
     else:
         sizes = list(map(len, groups))
     for call, size, group in zip(t["calls"], sizes, groups, strict=True):
-        count = 0 if route == "gpu" else model.choose(size)
+        if route == "fixed":
+            count = 3
+        else:
+            count = 0 if route == "gpu" else model.choose(size)
         if (
             call["ns"] <= 0
             or call["host"] != count
@@ -57,7 +72,8 @@ def check_trial(t, route, ref, *, groups=None, extra_bytes=0):
             or (not count and span)
         ):
             raise ValueError("invalid host overlap")
-        model.observe(call)
+        if route != "fixed":
+            model.observe(call)
 
 
 def check_controls(controls, native, *, builds=("b5",)):

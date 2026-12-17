@@ -76,10 +76,13 @@ class Session:
         reuse_candidates=False,
         buffers=0,
         collect=None,
+        compact=False,
     ):
         n, b = operator.index(sites), operator.index(frames)
         step = n if step is None else operator.index(step)
         depth = operator.index(buffers)
+        if compact and not depth:
+            raise ValueError("compact transfers require pinned buffers")
         gpu = Device(library)
         if mode not in MODES or not (
             0 <= depth <= 2
@@ -94,6 +97,7 @@ class Session:
         self._weights = weights_copy(weights, n, self._dtype)
         self._lock = threading.RLock()
         self._depth = depth
+        self._index_type = ct.c_uint16 if compact else ct.c_int32
         self._prime = bool(reuse_candidates)
         self._collect = collect
         self._meta = np.empty(5 * b + 1, dtype="u4")
@@ -133,12 +137,17 @@ class Session:
         self.last_stats = None
         self.pinned_bytes = 0
         if depth:
+            suffix = "16" if compact else ""
             count = ct.POINTER(ct.c_size_t)
-            enable = bind(module, "buffers", ptr, uint, count, count)
-            self._submit = bind(module, "submit", ptr, uint, ptr, uint, uint)
-            self._receive = bind(
-                module, "receive", ptr, uint, uint, ptr, ct.POINTER(ptr)
-            )
+            try:
+                enable = bind(module, "buffers" + suffix, ptr, uint, count, count)
+                self._submit = bind(module, "submit", ptr, uint, ptr, uint, uint)
+                self._receive = bind(
+                    module, "receive" + suffix, ptr, uint, uint, ptr, ct.POINTER(ptr)
+                )
+            except BaseException:
+                self.close()
+                raise
             extra, pinned = ct.c_size_t(), ct.c_size_t()
             try:
                 check(enable(self._handle, depth, ct.byref(extra), ct.byref(pinned)))
@@ -191,7 +200,7 @@ class Session:
         check(self._receive(self._handle, index, b, header.ctypes.data, ct.byref(ptr)))
         # A borrowed view is valid until the next submission to this slot.
         # unpack copies the finite cells before that happens.
-        block = (ct.c_int32 * (48 * b * self._n)).from_address(ptr.value)
+        block = (self._index_type * (48 * b * self._n)).from_address(ptr.value)
         return self._decode(p, header, np.ctypeslib.as_array(block).reshape(-1, 4))
 
     def sequence(self, xyz):
@@ -200,6 +209,7 @@ class Session:
         buffers=0 runs update sequentially. With one or two pinned slots
         the GPU still owns a single mesh workspace. Two slots allow the
         next input and the previous output to travel during construction.
+        compact=True transfers finite IDs as uint16 and returns owned int32 arrays.
         Keep the array stable until the complete ordered result returns.
         """
         with self._lock:

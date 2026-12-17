@@ -32,6 +32,10 @@ The [block-local marks study](../devguide/block_results.md#reproduction)
 includes collision and saturation tests, exhaustive searches, workspace
 checks and timing of complete calls and reused sessions.
 
+The [compact transfer study](../devguide/transfer_results.md#reproduction)
+holds CPU work fixed, varies the number of concurrent frames and
+checks recovery, buffer reuse and result ownership with both decoders.
+
 The [CUDA synchronization study](../devguide/round_results.md#reproduction)
 compares individual calls and chunks in both execution orders. It
 also tests isolated failure in the upper and lower halves of a row.

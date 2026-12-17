@@ -69,6 +69,14 @@ identical inputs and memory budgets. For synchronous updates alone,
 [measure the cost](../../devguide/fetch_results.md#session-capacity)
 of reserving pinned slots and unused frame capacity separately.
 
+The [transfer experiment](../../devguide/transfer_results.md)
+adds `compact=True` to private sessions with one or two pinned slots.
+Only finite vertex IDs in the result slots use 16 bits. The receiver
+checks their range and widens them to owned `int32` arrays.
+Use `python -m benchmarks.device.transfer_report` for offline replay
+and the [build instructions](../../devguide/transfer_results.md#reproduction)
+for the paired GPU and fixed hybrid runs.
+
 The [cooperative round study](../../devguide/round_results.md)
 tests `TRX_ROUND_VOTE` with the wide constructor and ridge checks.
 Use `python -m benchmarks.device.round_report` to compare single-frame

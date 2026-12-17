@@ -13,6 +13,7 @@ import trux as trx
 from .balance import BalancedSession
 from .balance_bench import WIDTH, fingerprint, service
 from .chunk_inputs import generate, geometry
+from .hybrid import HybridSession
 from .resident_report import rows
 from .stream import Session
 from .sustain import SustainedSession
@@ -52,18 +53,39 @@ def live(session, frame, route):
     return [mesh], dict(ns=elapsed, host=0, device=1, workers=0, status=status)
 
 
-def timed(lib, chunks, seed, w, route, *, collect=None):
+def timed(
+    lib,
+    chunks,
+    seed,
+    w,
+    route,
+    *,
+    collect=None,
+    width=None,
+    mode="mixed",
+    compact=False,
+):
     n = len(seed)
-    width = WIDTH[n]
+    width = WIDTH[n] if width is None else width
     options = dict(
-        frames=width, weights=w, buffers=2, reuse_candidates=True, collect=collect
+        frames=width,
+        weights=w,
+        mode=mode,
+        buffers=2,
+        reuse_candidates=True,
+        collect=collect,
+        compact=compact,
     )
     calls, outputs = [], []
     start = now()
     if route == "gpu":
         session = Session(lib, n, **options)
     else:
-        cls = SustainedSession if route == "sustained" else BalancedSession
+        cls = {
+            "sustained": SustainedSession,
+            "balanced": BalancedSession,
+            "fixed": HybridSession,
+        }[route]
         session = cls(lib, n, workers=3, **options)
     with session:
         opened = now()
@@ -78,7 +100,9 @@ def timed(lib, chunks, seed, w, route, *, collect=None):
             if len(x) == 1:
                 result, stats = live(session, x[0], route)
             else:
-                result, stats = service(session, route, x, w, width)
+                result, stats = service(
+                    session, route, x, w, 3 if route == "fixed" else width
+                )
             outputs.append(result)
             calls.append(stats)
         served = now()

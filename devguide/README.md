@@ -26,6 +26,7 @@ For the [cavity study](flood_results.md) use the final
 Historical commands use the package, file names and manifests of the
 revision under test. Run those commands from the indicated revision
 in a separate tree. Existing measurement files keep their original keys.
+The `round` source manifest belongs to revision `a55e1dd`.
 The `fetch` source manifest belongs to revision `1c70806`.
 The `live` source manifest belongs to revision `c421e0d`.
 Use revision `562365d` for the `collect` source manifest, `4a023d9` for
@@ -61,6 +62,7 @@ with their consumers.
 
 | Where to start | What it covers |
 | --- | --- |
+| [Compact GPU transfers](transfer_results.md) | Pinned memory, group size and timings with a fixed share of CPU geometry |
 | [CUDA synchronization during insertion](round_results.md) | Latency, mixed GPU and hybrid batches, failure isolation and shared-memory checks |
 | [Earlier reads during CUDA insertion](fetch_results.md) | Update latency, per-phase costs and the effect of session capacity on time and memory |
 | [Latency of individual CUDA updates](live_results.md) | Parallel output compaction, pinned staging, per-phase timings and whole sessions |

@@ -150,3 +150,31 @@ def test_equal_weight_per_session():
     assert duration(trial, "short") == 2
     assert duration(trial, "long") == 3
     assert duration(trial, "session") == 500
+
+
+@pytest.mark.parametrize("n", [4, 32768, 32769, 36193, 40000])
+@pytest.mark.parametrize("fused", [False, True])
+def test_compact_transfer_restores_owned_int32(collect, n, fused):
+    points = np.zeros((2, n, 3))
+    # Reverse the two reservations in the slot, then invalidate it after decoding.
+    meta = np.array([0, 5, 1, 1, 0, 0, 5, 0, 1, 0, 2], dtype="u4")
+    slot = np.zeros((10, 4), dtype="u2")
+    slot[:2] = [[0, 1, 2, n - 1], [2, 0, n - 1, 1]]
+    expected = slot[:2].astype("i4")
+    result = unpack(points, None, meta, slot, collect=collect if fused else None)
+    slot.fill(65535)
+    for (cells, hidden), row in zip(result, expected[::-1], strict=True):
+        np.testing.assert_array_equal(cells, row[None], strict=True)
+        np.testing.assert_array_equal(hidden, omitted(cells, n), strict=True)
+        assert cells.flags.owndata and hidden.flags.owndata
+
+
+@pytest.mark.parametrize("v", [40000, 65534, 65535])
+def test_reject_invalid_compact_index(collect, v):
+    slot = np.array([[0, 1, 2, 39999], [1, 2, 3, v]], dtype="u2")
+    with pytest.raises(ValueError, match="vertex"):
+        collect(slot, 40000)
+    with pytest.raises(ValueError, match="16-bit"):
+        collect(slot, 65536)
+    with pytest.raises(ValueError, match="contiguous"):
+        collect(slot[:, ::-1], 40000)

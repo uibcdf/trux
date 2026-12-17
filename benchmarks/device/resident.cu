@@ -431,11 +431,21 @@ __global__ void insert(const T *points, unsigned n, bool weighted, unsigned begi
 }
 #endif
 
+// Only finite site IDs cross the transfer slots. Clamp any corrupt
+// large ID to a value the host rejects, never wrap it into a valid ID.
+static_assert(max_sites <= 65535);
+__device__ void write_cell(uint4 *out, unsigned i, uint4 t) { out[i] = t; }
+__device__ void write_cell(ushort4 *out, unsigned i, uint4 t) {
+    out[i] = make_ushort4(min(t.x,65535u),min(t.y,65535u),
+                          min(t.z,65535u),min(t.w,65535u));
+}
+
 #ifdef TRX_PACK_ONE
 // A single active frame owns the entire output. One warp reserves
 // exactly the space for its finite cells, even on a partial last tile.
 // Never expose failed frames or read a slot beyond the active mesh.
-__global__ void pack_one(const uint4 *cells, const Frame *s, unsigned *total, uint4 *out) {
+template<class Cell>
+__global__ void pack_one(const uint4 *cells, const Frame *s, unsigned *total, Cell *out) {
     if (s->failed) return;
     unsigned i = blockIdx.x*blockDim.x + threadIdx.x;
     uint4 t{};
@@ -447,7 +457,7 @@ __global__ void pack_one(const uint4 *cells, const Frame *s, unsigned *total, ui
     unsigned start = 0;
     if (!lane) start = atomicAdd(total, __popc(mask));
     start = __shfl_sync(~0u, start, 0);
-    if (keep) out[start + __popc(mask & ((1u << lane) - 1u))] = t;
+    if (keep) write_cell(out,start + __popc(mask & ((1u << lane) - 1u)),t);
 }
 
 __global__ void finish_one(Frame *s, const unsigned *total) {
@@ -459,8 +469,9 @@ __global__ void finish_one(Frame *s, const unsigned *total) {
 #endif
 
 // Reserve one contiguous range per successful frame for a single bulk read.
+template<class Cell>
 __global__ void pack(const uint4 *cells, unsigned capacity, Frame *states,
-                     unsigned *total, uint4 *out) {
+                     unsigned *total, Cell *out) {
     Frame *s = states + blockIdx.x;
     if (s->failed) return;
     const uint4 *mesh = cells + blockIdx.x * capacity;
@@ -482,7 +493,7 @@ __global__ void pack(const uint4 *cells, unsigned capacity, Frame *states,
     __syncthreads();
     for (unsigned i = threadIdx.x; i < n; i += blockDim.x) {
         uint4 t = mesh[i];
-        if (t.w != dead && far_slot(t) == 4) out[base + pos++] = t;
+        if (t.w != dead && far_slot(t) == 4) write_cell(out,base + pos++,t);
     }
 }
 
@@ -536,9 +547,9 @@ cudaError_t allocate(Storage &mem, unsigned batch, unsigned n, unsigned capacity
     return cudaSuccess;
 }
 
-template<class T, bool Mixed>
+template<class T, bool Mixed, class Cell>
 cudaError_t enqueue(const Storage &mem, unsigned batch, unsigned n, bool weighted,
-                    unsigned step, unsigned capacity, uint4 *out, bool reuse) {
+                    unsigned step, unsigned capacity, Cell *out, bool reuse) {
     size_t header = sizeof(Frame) * batch + sizeof(unsigned);
     auto *storage = mem.points;
     auto *mesh = mem.mesh, *dense = mem.dense;

@@ -302,6 +302,9 @@ longer streams before setting a policy for individual updates.
 The [round vote experiment](round_results.md) reduces synchronization
 for individual double and mixed updates. Qualify chunk throughput
 separately for each input and host assignment before adopting it.
+The [compact transfers](transfer_results.md) cut the pinned payload
+in half. Test longer sessions with the adaptive hybrid policy before
+selecting group sizes. Keep CPU ownership of frames fixed in controls.
 Validate exported adjacency and
 concurrent CPU+GPU construction before choosing a public route.
 

@@ -8,6 +8,7 @@ struct StreamState {
     unsigned frames, sites, mode;
     bool weighted, cache, ready;
     Transfer slots[2]{};
+    bool compact = false;
 };
 
 template<class T>
@@ -83,8 +84,13 @@ cudaError_t submit_buffer(StreamState &state, Transfer &slot, const void *xyz,
     set_positions<<<(rows+127)/128,128>>>(reinterpret_cast<T *>(mem.points),
                                            reinterpret_cast<const T *>(slot.device),rows);
     status = cudaGetLastError();
-    if (status == cudaSuccess)
-        status = enqueue<T,Mixed>(mem,batch,n,state.weighted,step,12*n,slot.device,state.ready);
+    if (status == cudaSuccess) {
+        if (state.compact)
+            status = enqueue<T,Mixed>(mem,batch,n,state.weighted,step,12*n,
+                                      reinterpret_cast<ushort4 *>(slot.device),state.ready);
+        else
+            status = enqueue<T,Mixed>(mem,batch,n,state.weighted,step,12*n,slot.device,state.ready);
+    }
     // Keep the small header per slot before another batch reuses mem.frames.
     size_t header = sizeof(Frame)*batch+sizeof(unsigned);
     if (status == cudaSuccess)
@@ -134,12 +140,14 @@ extern "C" const char *trx_stream_close(void *handle) {
     return status == cudaSuccess ? nullptr : cudaGetErrorString(status);
 }
 
-extern "C" const char *trx_stream_buffers(void *handle, unsigned depth,
-                                          size_t *bytes, size_t *pinned) {
+template<class Cell>
+static const char *enable_slots(void *handle, unsigned depth, size_t *bytes, size_t *pinned) {
+    // Slot storage holds either packed XYZ or up to 12 finite cells per site.
+    static_assert(12*sizeof(Cell) >= 3*sizeof(double));
     auto *state = static_cast<StreamState *>(handle);
     if (!state || !depth || depth > 2 || state->slots[0].io || !bytes || !pinned)
         return "invalid transfer buffers";
-    size_t data = sizeof(uint4)*12*state->sites*state->frames;
+    size_t data = sizeof(Cell)*12*state->sites*state->frames;
     size_t header = sizeof(Frame)*state->frames+sizeof(unsigned);
     for (unsigned i = 0; i < depth; ++i) {
         auto status = create_buffer(state->slots[i],data,header);
@@ -148,9 +156,20 @@ extern "C" const char *trx_stream_buffers(void *handle, unsigned depth,
             return cudaGetErrorString(status);
         }
     }
+    state->compact = std::is_same_v<Cell,ushort4>;
     *bytes = depth*data;
     *pinned = depth*(data+header);
     return nullptr;
+}
+
+extern "C" const char *trx_stream_buffers(void *handle, unsigned depth,
+                                          size_t *bytes, size_t *pinned) {
+    return enable_slots<uint4>(handle,depth,bytes,pinned);
+}
+
+extern "C" const char *trx_stream_buffers16(void *handle, unsigned depth,
+                                            size_t *bytes, size_t *pinned) {
+    return enable_slots<ushort4>(handle,depth,bytes,pinned);
 }
 
 extern "C" const char *trx_stream_submit(void *handle, unsigned index, const void *xyz,
@@ -166,23 +185,35 @@ extern "C" const char *trx_stream_submit(void *handle, unsigned index, const voi
     return status == cudaSuccess ? nullptr : cudaGetErrorString(status);
 }
 
-extern "C" const char *trx_stream_receive(void *handle, unsigned index, unsigned batch,
-                                          unsigned *meta, uint4 **data) {
+template<class Cell>
+static const char *receive_slot(void *handle, unsigned index, unsigned batch,
+                                unsigned *meta, Cell **data) {
     auto *state = static_cast<StreamState *>(handle);
     if (!state || index >= 2 || !meta || !data || !batch) return "invalid receive";
     auto &slot = state->slots[index];
+    if (state->compact != std::is_same_v<Cell,ushort4>) return "wrong transfer format";
     if (batch != slot.count) return "missing transfer";
     auto status = cudaEventSynchronize(slot.packed);
     if (status != cudaSuccess) return cudaGetErrorString(status);
     unsigned count = slot.meta[5*batch];
     if (count > 12*batch*state->sites) return "invalid packed count";
     if (count) {
-        status = cudaMemcpyAsync(slot.host,slot.device,sizeof(uint4)*count,cudaMemcpyDeviceToHost,slot.io);
+        status = cudaMemcpyAsync(slot.host,slot.device,sizeof(Cell)*count,cudaMemcpyDeviceToHost,slot.io);
         if (status == cudaSuccess) status = cudaStreamSynchronize(slot.io);
         if (status != cudaSuccess) return cudaGetErrorString(status);
     }
     std::memcpy(meta,slot.meta,sizeof(Frame)*batch+sizeof(unsigned));
-    *data = slot.host;
+    *data = reinterpret_cast<Cell *>(slot.host);
     slot.count = 0;
     return nullptr;
+}
+
+extern "C" const char *trx_stream_receive(void *handle, unsigned index, unsigned batch,
+                                          unsigned *meta, uint4 **data) {
+    return receive_slot(handle,index,batch,meta,data);
+}
+
+extern "C" const char *trx_stream_receive16(void *handle, unsigned index, unsigned batch,
+                                            unsigned *meta, ushort4 **data) {
+    return receive_slot(handle,index,batch,meta,data);
 }

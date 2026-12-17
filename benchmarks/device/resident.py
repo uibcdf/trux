@@ -77,7 +77,9 @@ def unpack(p, weights, meta, out, *, collect=None):
         elif collect is not None:
             result.append(collect(out[offset : offset + count], n))
         else:
-            rows = out[offset : offset + count].copy()
+            rows = out[offset : offset + count].astype(
+                np.int32, casting="safe", copy=True
+            )
             result.append((rows, omitted(rows, n)))
     return result
 

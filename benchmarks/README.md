@@ -10,6 +10,14 @@ Measurements from 16–17 December 2026 on Ixtlilton, Linux x86-64, Intel
 Xeon E5-2630 v4. The local `0.1.0` build runs on CPU. GPU and hybrid
 results come from separate experiments on an RTX 2080 Ti.
 
+[Compact CUDA transfers](../devguide/transfer_results.md) halve the
+pinned payload for cell indices. On weighted QN in mixed arithmetic,
+combining 16-bit transfers with groups of four instead of three
+saved **4.97% per frame on GPU** and **2.59% in hybrid** with a fixed
+CPU share. The NumPy result still contains owned `int32` arrays.
+The [memory comparison](../devguide/transfer_results.md#memory-and-opening-time)
+separates the effect of changing the transfer format alone.
+
 [Fewer barriers during insertion](../devguide/round_results.md)
 saved **1.77–6.05%** per individual update in double and mixed
 arithmetic, relative to the build with earlier reads. Across the
