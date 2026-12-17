@@ -1,0 +1,15 @@
+{"sites": 3074, "weighted": false, "workers": [2, 4], "cells": 13695, "canonical": "5bb804dce16f9235abb55f7ca1c23d29d2fd44829aad77ba3f494ec5994310d1"}
+{"sites": 3074, "weighted": true, "workers": [2, 4], "cells": 13431, "canonical": "550259eaa29a58d34d9d51b0a957f9e5b532093ca9cdde58ea53ab9e83afbe3e"}
+{"sites": 12285, "weighted": false, "workers": [2, 4], "cells": 78286, "canonical": "75c88cf38ea7b5a19f40a50cce6e8a9fc1df66fe2520e5246cf6aae054c8dc0f"}
+{"sites": 12285, "weighted": true, "workers": [2, 4], "cells": 72343, "canonical": "444e16f690a6d3c297c1a8e188d5cc4541d7b2db29eedd9e66cb33ecc3826f57"}
+{"sites": 40000, "weighted": false, "workers": [2, 4], "cells": 269734, "canonical": "6bbe6d8008919ac80c02935584134e0bc11193f4d6ee63dc5b890c5b8189d892"}
+{"sites": 40000, "weighted": true, "workers": [2, 4], "cells": 263541, "canonical": "1e730743fc11dd170e68cc0f38baab9a9b7e7f01176ac2152f23c0ca3785e04f"}
+{"seeds": 360, "triangulations": 720}
+{"case": "QN", "mode": "plain", "sites": 36193, "cells": 245351, "canonical": "461855efd7bdab976c8422eafc5ef0028161fea644ce483ee3f7e0be20b1e179", "packet": "270d3b4f3cc0c97189e4421c36df9ef6348448e5722475e506b1aedcf693b66e"}
+{"case": "QN", "mode": "weighted", "sites": 36193, "cells": 241078, "canonical": "9668fd8f7b2d880e4b195a2ef15768f9b5a8ce9dc0fbe10e22321422f3fa8344", "packet": "e200bf1b7da85e60bac5e915eb0efe4ac8e765e4c623e2a2822e365d0dfa1ac5"}
+{"case": "IH", "mode": "plain", "sites": 36045, "cells": 244148, "canonical": "9b89c68479707cee068a792bf065ebe76506163a5e19b0273f69a86196096a8d", "packet": "84ce553da577eaefb5331b188b97be51560aa0d8332515e466fda89d4df26639"}
+{"case": "IH", "mode": "weighted", "sites": 36045, "cells": 239918, "canonical": "a9ee8f292403fa25ff32b711f8da088198e43311b8000008bb50feb4cd375bf6", "packet": "cf3bbc4dfb97d6ced6055edb2da003f4eb5d442023174f8c01a5708f1118b5ad"}
+{"case": "2HGR", "mode": "plain", "sites": 19223, "cells": 129290, "canonical": "f90bf85c8e595d30ccca7cc1677bcc19bbfcd13f6ef81764d62bb7baebf2d425", "packet": "fbb7822c096d36d58b4b9970bbb179ab130faf49c15278d0a1bc7b1f3c3c5d50"}
+{"case": "2HGR", "mode": "weighted", "sites": 19223, "cells": 127235, "canonical": "3d67138dd7d010e819b21a067a2838a9d86596a4447a298092dda24e7d1294a9", "packet": "ee765623de815e65ccbcd3a7e529be79398fde9f52a65a59b54411d396b2a618"}
+{"case": "5CNA", "mode": "plain", "sites": 7232, "cells": 48060, "canonical": "d04b332f411006ef24065ac1c789f199c73358a8632d78058b504fbea9d2871e", "packet": "c285da3b7207017e0e6a425b1002460fdfb19e8e7c6b7e9517098e524be33c58"}
+{"case": "5CNA", "mode": "weighted", "sites": 7232, "cells": 47818, "canonical": "934bb9109e2375895f8f98fe16151b64b648eee093c4477be064a747e37bdb49", "packet": "83cf9ca0c125f6cb966a0fb5d07e154274771132e09829efe55b7724973894ad"}

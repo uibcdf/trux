@@ -129,6 +129,9 @@ elapsed times.
    the first inward face with a strictly negative orientation. Stop at
    an exterior cell or when no face qualifies. The [walk study](walk_results.md)
    shares two cross products across the four faces of each finite cell.
+   To [detect an exterior cell](exterior_results.md), test the top bit
+   of the bitwise OR of its four site IDs. Only the vertex at infinity
+   sets that bit. Find its slot when the conflict test needs the hull face.
    Flood through conflicting neighbors.
    Store pending links as 32-bit words, including the reciprocal slot.
    Expand the seed through all four faces. For each subsequent expansion,

@@ -94,7 +94,7 @@ fn cut_normal(ids: &[u32], p: &[Point]) -> Point {
 // before any worker can overwrite or recycle a slot.
 fn owner(tet: &Tet, owners: &[u8]) -> u8 {
     let [a, b, c, d] = tet.sites;
-    if tet.sites.contains(&FAR) {
+    if tet.exterior() {
         return owners[if d == FAR { a } else { d } as usize];
     }
     let [a, b, c, d] = [a, b, c, d].map(|i| owners[i as usize]);

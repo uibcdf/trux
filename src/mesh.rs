@@ -26,6 +26,18 @@ struct Tet {
 }
 
 impl Tet {
+    // Finite site IDs cannot set the top bit. Defer finding the actual
+    // slot until an exterior cell needs its hull visibility test.
+    #[inline]
+    fn exterior(&self) -> bool {
+        const _: () = assert!(crate::MAX_SITES <= (1 << 31) && FAR >> 31 == 1);
+        let [a, b, c, d] = self.sites;
+        let exterior = (a | b | c | d) >> 31 != 0;
+        #[cfg(test)]
+        assert_eq!(exterior, self.sites.contains(&FAR));
+        exterior
+    }
+
     fn face(self, k: usize) -> Face {
         FACE[k].map(|i| self.sites[i])
     }
@@ -319,7 +331,7 @@ impl Mesh {
                 sites: [face[0], face[1], face[2], q],
                 links: [FAR; 4],
             };
-            if !tet.sites.contains(&FAR) {
+            if !tet.exterior() {
                 if BATCH && self.checks.len() < CHECKS {
                     // Copy IDs, never cell slots. Slots can be recycled
                     // before the orientation test runs.
@@ -343,7 +355,7 @@ impl Mesh {
                 self.marks.push(FRESH);
                 self.cells.len() as u32 - 1
             };
-            if !tet.sites.contains(&FAR) {
+            if !tet.exterior() {
                 self.start = id;
             }
             if DENSE {
@@ -382,7 +394,7 @@ impl Mesh {
         let mut entry = 4;
         for _ in 0..self.cells.len().min(crate::MAX_WALK_STEPS) {
             let cell = self.cells[id as usize];
-            if cell.sites.contains(&FAR) {
+            if cell.exterior() {
                 return Ok(id);
             }
             let exit = s.filters.exit_face(cell.sites, q, entry);
@@ -416,7 +428,7 @@ impl Mesh {
         let seed = self.locate(s, q)?;
         // A deferred or hidden local site creates no cone. Keep its
         // containing finite cell as the next walk hint in that case.
-        if LOCAL && !self.cells[seed as usize].sites.contains(&FAR) {
+        if LOCAL && !self.cells[seed as usize].exterior() {
             self.start = seed;
         }
         let first = self.free.len();
@@ -434,7 +446,12 @@ impl Mesh {
             let tet = &self.cells[index];
             // For a query in a hull supporting plane, use the
             // restriction of the finite cell's lifted plane to that face.
-            let conflict = if let Some(k) = tet.sites.iter().position(|&v| v == FAR) {
+            let conflict = if tet.exterior() {
+                let k = tet
+                    .sites
+                    .iter()
+                    .position(|&v| v == FAR)
+                    .ok_or(Inconsistent("missing exterior vertex"))?;
                 match s.side(tet.face(k), q) {
                     Ordering::Greater => true,
                     Ordering::Less => false,
@@ -556,7 +573,7 @@ impl Mesh {
     }
 
     fn is_finite(&self, cell: usize, tet: &Tet) -> bool {
-        self.marks[cell] & REMOVED == 0 && !tet.sites.contains(&FAR)
+        self.marks[cell] & REMOVED == 0 && !tet.exterior()
     }
 
     fn finite(&self) -> impl Iterator<Item = (usize, &Tet)> {
@@ -717,7 +734,7 @@ impl Mesh {
                 let peer = (link / 4) as usize;
                 let other = match translated {
                     Some(ids) => ids[peer],
-                    None if self.cells[peer].sites.contains(&FAR) => -1,
+                    None if self.cells[peer].exterior() => -1,
                     None => 0, // only the interior/boundary distinction is used
                 };
                 adjacent[k] = other;
@@ -948,6 +965,22 @@ fn edge_table(rows: impl Iterator<Item = [i32; 4]>, count: usize, sites: usize) 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn exterior_uses_only_site_ids_in_any_slot() {
+        let last = crate::MAX_SITES as u32 - 1;
+        let finite = Tet {
+            sites: [0, 1, last - 1, last],
+            links: [FAR; 4],
+        };
+        assert!(!finite.exterior());
+        for k in 0..4 {
+            let mut exterior = finite;
+            exterior.links = [0, 1, 2, 3];
+            exterior.sites[k] = FAR;
+            assert!(exterior.exterior());
+        }
+    }
 
     #[test]
     fn query_origin_preserves_signs_and_original_witness() {

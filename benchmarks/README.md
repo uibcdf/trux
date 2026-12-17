@@ -10,6 +10,11 @@ Measurements from 16 December 2026 on Ixtlilton, Linux x86-64, Intel
 Xeon E5-2630 v4. The local `0.1.0` build runs on CPU. GPU and hybrid
 results come from separate experiments on an RTX 2080 Ti.
 
+The [exterior cell study](../devguide/exterior_results.md) compares two
+T-Rux CPU builds on the same inputs. The newer build saved a median
+3.44% across 392 paired molecular requests. The comparisons with other
+libraries below retain their original builds and measurements.
+
 ## One CPU core with CGAL and Geogram
 
 We ran 14 clouds twice, once for oriented Delaunay cells (`minimal`)
