@@ -219,6 +219,16 @@ Use the [pair benchmark](pair_results.md#reproduction) for the dedicated
 two-CPU route. Compare equal numbers of completed meshes and keep
 single-mesh latency separate from throughput.
 
+## Independent comparison with CGAL
+
+Follow the [one-core protocol](cgal_results.md#reproduction) to compare
+prepared arrays with a separately compiled CGAL adapter. The synthetic
+suite needs no molecular checkout. Require matching canonical cells,
+positive ordinary orientation, and sorted hidden sites for regular
+meshes. Keep the benchmark extension outside the package. Recompute
+the independent Qhull control for new inputs and retain any difference
+between lifted charts with the supporting-plane evidence.
+
 ## Performance and efficiency by execution mode
 
 Measure two workloads separately. For **single-mesh latency**, vary the

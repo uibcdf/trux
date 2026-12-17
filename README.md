@@ -2,11 +2,18 @@
 
 <img src="devguide/trusty.png" width="200" alt="Trusty, the T-Rux mascot">
 
-T-Rux builds ordinary and weighted 3D Delaunay meshes in Rust. This
-private development build targets `0.1.0`. Its installed NumPy interface currently runs on CPU.
-Its first design target is the connectivity required by TopoMT's DFND
-graph. It also supplies canonical weighted tetrahedra for OpenCASTp and reusable
-3D point location for interpolation experiments.
+T-Rux builds ordinary and weighted 3D Delaunay meshes for scientific
+computing. Request just the tetrahedra, the connectivity for a graph,
+a full face and edge inventory or a reusable point locator. The Rust
+library and NumPy interface operate on prepared Cartesian coordinates in
+consistent units, with squared length units for power weights.
+
+The private development build targets `0.1.0`. The installed package
+runs on CPU. GPU and CPU+GPU construction are [research prototypes](devguide/hybrid_results.md).
+[Independent comparisons](devguide/cgal_results.md) cover synthetic
+point clouds and two molecular structures on one CPU core. The
+[roadmap](devguide/plan.md#scientific-computing-beyond-the-first-consumers)
+sets out what we still need to demonstrate.
 
 The project was previously called TetraRex. Use `import trux as trx`
 in Python and `t_rux` in Rust with the Cargo package `t-rux`.

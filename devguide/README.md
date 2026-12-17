@@ -27,9 +27,12 @@ in a separate tree. Existing measurement files keep their original keys.
 
 ## Purpose
 
-T-Rux is a small computational geometry library for repeated 3D
-triangulations. It should minimize the time and memory needed to get
-**usable connectivity** into a scientific calculation. The first target is
+T-Rux aims to be a reference implementation for ordinary and weighted
+3D Delaunay triangulation in scientific computing. A general caller
+should be able to build a single mesh, query a static field or process
+a time series without molecular software. Measure time and memory to
+**usable connectivity** across the [scientific workloads](plan.md#scientific-computing-beyond-the-first-consumers).
+The first graph design target is
 [TopoMT](https://git.uibcdf.org/MolI/topomt), especially DFND.
 [OpenCASTp](https://git.uibcdf.org/MolI/opencastp) needs a second output
 contract for weighted sites. A speedup matters only if the receiving
@@ -52,6 +55,7 @@ with their consumers.
 
 | Where to start | What it covers |
 | --- | --- |
+| [Independent CGAL comparison](cgal_results.md) | Synthetic and molecular inputs, ordinary and regular cells, time, memory and a disputed Qhull lift |
 | [OpenCL precision](opencl_results.md) | Single, double and mixed filters, CUDA controls and query order on molecular traces |
 | [Resident CUDA meshes](resident_results.md) | Independent small meshes, host recovery, exact controls and whole-batch measurements |
 | [GPU exclusion and grouping](exclusion_results.md) | Conservative spheres, compact candidate queues, rational checks and batch timings |

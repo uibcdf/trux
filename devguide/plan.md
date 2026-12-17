@@ -4,7 +4,46 @@ The objective is faster, correct **consumer results** with bounded memory.
 Each milestone below has an independent exit test. Implementation, adoption
 by a consumer and release qualification are separate decisions.
 
-### First stable delivery target
+## Scientific computing beyond the first consumers
+
+Make T-Rux competitive as a standalone 3D geometry engine accessible
+from Rust and Python. The common input is a cloud of points, optionally
+with power weights. Keep molecular conventions, interpolation rules and
+simulation-specific state in callers. Scope comparisons to ordinary and
+regular 3D Delaunay. Higher-dimensional hulls, constrained meshing and
+a drop-in replacement for every Qhull operation are outside this target.
+
+| Workload | Useful result | Evidence to collect |
+| --- | --- | --- |
+| Unstructured point clouds | Oriented cells or canonical weighted cells with hidden sites | Matched arrays, latency, CPU time, peak memory and refusal counts across densities, scales, input orders and near ties |
+| Graphs and mesh traversal | Neighbor slots, faces, edges and boundaries | Reciprocal incidence, stable site identities and time through a downstream traversal |
+| Scattered fields | Reusable locator and barycentric queries | Affine reproduction, exterior and shared-face behavior, construction cost and query throughput at different reuse counts |
+| Ordered frames | One result per frame with immutable weights | Latency distribution for live updates, completed frames per second for chunks, peak host/device memory, transfers, recovery and close |
+
+Use the following sequence to decide where to invest engineering work.
+
+1. Establish a public-data comparison that runs without private inputs.
+   The [one-core CGAL baseline](cgal_results.md) starts this with generated
+   clouds and a Qhull check. Preserve failing and slower cases. Repeat on
+   another host with held-out seeds and report where the ranking changes.
+2. Compare Geogram on the same cells and hidden-site contract. Extend
+   independent comparisons to connectivity and amortized point location.
+   For concurrency, match CPU budgets and distinguish a single mesh from
+   several independent meshes. Include an optimized native comparison
+   before attributing a gain to the construction algorithm.
+3. Compare device construction with gDel3D and gReg3D where the geometry,
+   output and precision contracts permit it. Include host conversion,
+   transfers, recovery and synchronization. Preserve separate device
+   and hybrid results for the [execution modes](evaluation.md#performance-and-efficiency-by-execution-mode).
+4. Before making broader performance claims, provide reproducible builds,
+   license and provenance review, runnable examples, held-out results and
+   independent reproduction. Publish per-workload limits and failures.
+   A win on one profile cannot stand in for the other outputs or devices.
+
+These are comparative research objectives. The first delivery keeps its
+own qualification requirements and can proceed alongside this work.
+
+## First stable delivery target
 
 Target `0.1.0` with CPU, optional GPU and explicit CPU+GPU operation.
 Use the same three decimal fields for package, native provider and any
@@ -40,8 +79,8 @@ Start by measuring how many cells change under full reconstruction.
   optional unique tables for DFND, canonical weighted cells and hidden
   sites for OpenCASTp.
 - Retain the best measured serial candidate. Compare it against SciPy/Qhull,
-  the previous TetraRex experiment and, when available, an independent
-  regular triangulator. Change one algorithmic choice per comparison.
+  the previous TetraRex experiment and the [CGAL control](cgal_results.md).
+  Change one algorithmic choice per comparison.
 - Exit when independent tests cover degeneracies, hidden sites and topology,
   all timed samples have matching outputs, and a separate installed
   receiver reproduces the same contract. See the [initial evidence](results.md) and
