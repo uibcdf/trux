@@ -61,9 +61,11 @@ that the release has shipped.
    exported adjacency, reciprocal slots and canonical regular outputs.
 3. Qualify actual host and device geometry work. The
    [fixed split experiment](hybrid_results.md) provides the baseline.
-   Test bounded scheduling by predicted completion time, including CPU
-   snapshots, device transfers, tail groups, cancellation and recovery.
-   Document when an explicit hybrid request is unsuitable.
+   The [adaptive experiment](balance_results.md) measures predicted
+   completion times, CPU snapshots, transfers, tail groups and recovery.
+   Check sustained service on held-out trajectories, the cost of cold
+   workers and interruption during native calls before selecting a
+   dispatch rule. Document which requests benefit from hybrid work.
 4. Replay supported outputs, precision choices and failures on held-out
    inputs. Recheck complete consumer results before any adoption.
    Keep the installed CPU reference and Qhull available. Record exactly

@@ -1,0 +1,11 @@
+{"run": "native.log", "minimum": [55740728, 0.0, 0.0, 0.0], "maximum": [56306060, 0.0, 0.0, 1.7], "peak": [691620, 19], "seconds": 30.169374885997968, "status": 0}
+{"run": "compile_final.log", "minimum": [55832916, 0.0, 0.0, 0.15], "maximum": [56179168, 0.0, 0.0, 0.61], "peak": [330500, 6], "seconds": 15.269726074999198, "status": 0}
+{"run": "controls.log", "minimum": [55006744, 0.0, 0.0, 0.11], "maximum": [55855356, 0.0, 0.0, 0.21], "peak": [179992, 7], "seconds": 4.691335191018879, "status": 0}
+{"run": "cna-ordinary.log", "minimum": [54213508, 0.0, 0.0, 0.04], "maximum": [55629528, 0.0, 0.0, 0.4], "peak": [301080, 8], "seconds": 33.15712711500237, "status": 0}
+{"run": "cna-weighted.log", "minimum": [54448032, 0.0, 0.0, 0.03], "maximum": [55871616, 0.0, 0.0, 0.55], "peak": [299436, 8], "seconds": 32.14983540200046, "status": 0}
+{"run": "qn-ordinary.log", "minimum": [54426252, 0.0, 0.0, 0.04], "maximum": [56024072, 0.0, 0.0, 5.22], "peak": [449920, 8], "seconds": 75.79430035501719, "status": 0}
+{"run": "qn-weighted.log", "minimum": [54261536, 0.0, 0.0, 0.16], "maximum": [56261952, 0.0, 0.0, 4.67], "peak": [443556, 8], "seconds": 76.780275298981, "status": 0}
+{"run": "long-cna-ordinary.log", "minimum": [54530980, 0.0, 0.0, 0.03], "maximum": [56033684, 0.0, 0.0, 1.44], "peak": [360968, 8], "seconds": 33.65717074202257, "status": 0}
+{"run": "long-cna-weighted.log", "minimum": [54546056, 0.0, 0.0, 0.08], "maximum": [55751092, 0.0, 0.0, 0.91], "peak": [360528, 8], "seconds": 33.54413998298696, "status": 0}
+{"run": "long-qn-ordinary.log", "minimum": [53920464, 0.0, 0.0, 0.03], "maximum": [55930692, 0.0, 0.0, 0.46], "peak": [556940, 8], "seconds": 74.3664772020129, "status": 0}
+{"run": "long-qn-weighted.log", "minimum": [53803344, 0.0, 0.0, 0.11], "maximum": [55262828, 0.0, 0.0, 3.42], "peak": [553284, 8], "seconds": 74.24451018800028, "status": 0}

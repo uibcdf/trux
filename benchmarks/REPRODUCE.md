@@ -35,6 +35,9 @@ checks and timing of complete calls and reused sessions.
 The [CUDA chunk study](../devguide/chunk_results.md#reproduction)
 varies the block budget and batch size with moving coordinates, then
 rotates six transfer and grouping policies for each structure.
+The [adaptive hybrid study](../devguide/balance_results.md#reproduction)
+checks variable and extended chunks against the same geometry digests.
+It also replays every CPU allocation from the preceding calls.
 
 ## Start a one-core run
 

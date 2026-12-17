@@ -6,7 +6,7 @@
 with the output your application needs. Cells, indexed topology and a
 stream of independent frames have different costs.
 
-Measurements from 16 December 2026 on Ixtlilton, Linux x86-64, Intel
+Measurements from 16–17 December 2026 on Ixtlilton, Linux x86-64, Intel
 Xeon E5-2630 v4. The local `0.1.0` build runs on CPU. GPU and hybrid
 results come from separate experiments on an RTX 2080 Ti.
 
@@ -128,7 +128,7 @@ and [two-thread execution](../devguide/pair_results.md). For **two
 independent meshes**, use the [paired API](../README.md#two-independent-meshes).
 These studies separate work within a mesh from work across meshes.
 
-For **trajectory chunks**, the following table gives median milliseconds
+For **trajectory chunks**, the earlier fixed-split table gives median milliseconds
 per completed frame, using three passes of synthetic motion with fixed
 weights. The experimental CUDA and hybrid constructors return oriented
 cells and hidden sites. Each GPU column includes a host service thread.
@@ -148,6 +148,13 @@ times include transfers and synchronization after the seed frame.
 See [startup and close costs](../devguide/hybrid_results.md#timings),
 [precision controls](../devguide/hybrid_results.md#validation-and-package-identity)
 and [device experiments](device/README.md).
+
+With the newer CUDA grid, [adaptive CPU and GPU scheduling](../devguide/balance_results.md)
+reduced median service time for four variable weighted QN chunks from
+834.0 ms with a fixed split to 544.7 ms. The GPU alone took 518.3 ms.
+The [larger chunks](../devguide/balance_results.md#larger-chunks)
+show how a longer queue changes the comparison. Session times include
+the first call used to estimate CPU and GPU speed.
 
 For **live updates**, measure time from the arrival of one frame to a
 usable result. In a separate [streaming trial](../devguide/stream_results.md#choosing-a-route),

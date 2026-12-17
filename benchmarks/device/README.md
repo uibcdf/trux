@@ -40,6 +40,9 @@ meshes in a cooperative grid and compares synchronous updates with
 one or two pinned buffers.
 The [hybrid trial](../../devguide/hybrid_results.md) assigns disjoint
 frames to host workers and the device, with a shared weight vector.
+The [adaptive session](../../devguide/balance_results.md) can also
+assign an entire chunk to the GPU. It records the actual CPU and GPU
+frame counts for each call.
 
 ## Replaying power predicates
 
