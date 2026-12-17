@@ -26,8 +26,8 @@ For the [cavity study](flood_results.md) use the final
 Historical commands use the package, file names and manifests of the
 revision under test. Run those commands from the indicated revision
 in a separate tree. Existing measurement files keep their original keys.
-Use revision `4a023d9` for the `span` source manifest and `52e0bf3` for
-the `sustain`, `balance` and `chunk` manifests.
+Use revision `562365d` for the `collect` source manifest, `4a023d9` for
+`span`, and `52e0bf3` for `sustain`, `balance` and `chunk`.
 
 ## Purpose
 
@@ -59,6 +59,7 @@ with their consumers.
 
 | Where to start | What it covers |
 | --- | --- |
+| [Latency of individual CUDA updates](live_results.md) | Parallel output compaction, pinned staging, per-phase timings and whole sessions |
 | [Individual frames and chunks in one session](collect_results.md) | Hybrid latency, CPU assignments and a single pass to copy and check CUDA outputs |
 | [Wider CUDA insertion groups](span_results.md) | Up to 256 blocks per mesh, avoiding full scans, timing and correctness of the second group of 128 |
 | [Continuous hybrid sessions](sustain_results.md) | Calibration, ten back-to-back chunks, cumulative time saved and CPU assignments |

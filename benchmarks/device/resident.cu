@@ -431,6 +431,33 @@ __global__ void insert(const T *points, unsigned n, bool weighted, unsigned begi
 }
 #endif
 
+#ifdef TRX_PACK_ONE
+// A single active frame owns the entire output. One warp reserves
+// exactly the space for its finite cells, even on a partial last tile.
+// Never expose failed frames or read a slot beyond the active mesh.
+__global__ void pack_one(const uint4 *cells, const Frame *s, unsigned *total, uint4 *out) {
+    if (s->failed) return;
+    unsigned i = blockIdx.x*blockDim.x + threadIdx.x;
+    uint4 t{};
+    if (i < s->size) t = cells[i];
+    bool keep = i < s->size && t.w != dead && far_slot(t) == 4;
+    unsigned mask = __ballot_sync(~0u, keep);
+    if (!mask) return;
+    unsigned lane = threadIdx.x & 31u;
+    unsigned start = 0;
+    if (!lane) start = atomicAdd(total, __popc(mask));
+    start = __shfl_sync(~0u, start, 0);
+    if (keep) out[start + __popc(mask & ((1u << lane) - 1u))] = t;
+}
+
+__global__ void finish_one(Frame *s, const unsigned *total) {
+    if (s->failed) return;
+    s->offset = 0;
+    s->finite = *total;
+    if (!s->finite) s->failed = topology;
+}
+#endif
+
 // Reserve one contiguous range per successful frame for a single bulk read.
 __global__ void pack(const uint4 *cells, unsigned capacity, Frame *states,
                      unsigned *total, uint4 *out) {
@@ -566,7 +593,17 @@ cudaError_t enqueue(const Storage &mem, unsigned batch, unsigned n, bool weighte
     }
 #endif
     if (status == cudaSuccess) {
-        pack<<<batch,128>>>(mesh, capacity, frames, total, out);
+#ifdef TRX_PACK_ONE
+        if (batch == 1) {
+            pack_one<<<(capacity+127)/128,128>>>(mesh, frames, total, out);
+            status = cudaGetLastError();
+            if (status != cudaSuccess) return status;
+            finish_one<<<1,1>>>(frames, total);
+        } else
+#endif
+        {
+            pack<<<batch,128>>>(mesh, capacity, frames, total, out);
+        }
         status = cudaGetLastError();
     }
     return status;

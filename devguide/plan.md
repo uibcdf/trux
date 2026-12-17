@@ -66,7 +66,9 @@ that the release has shipped.
    [Ten consecutive calls](sustain_results.md) test later calibration
    and cumulative cost on repeated synthetic positions.
    [Interleaving frames and chunks](collect_results.md) measures
-   the wider grid and a combined output copy. Next measure fresh
+   the wider grid and a combined output copy. The
+   [single-frame study](live_results.md) measures parallel compaction
+   and pinned staging in isolation. Next measure fresh
    frames from held-out trajectories, actual host CPU time and
    interruption during native calls. Check the return on extra CPU
    work before selecting a dispatch rule.
@@ -293,7 +295,8 @@ measures both that change and the time to return owned cells and
 hidden IDs. Test the combined path on more structures and permutations.
 Next test real trajectories, sustained operation, long-term candidate
 quality and transfer budgets on additional devices.
-Measure live latency separately. Validate exported adjacency and
+Profile the remaining insertion cost on QN and election on 5CNA.
+Validate exported adjacency and
 concurrent CPU+GPU construction before choosing a public route.
 
 ### Input and arithmetic precision

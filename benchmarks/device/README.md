@@ -56,6 +56,12 @@ Pass a `Collector` from [collect.py](collect.py) with the optional
 existing NumPy route remains the default. Both return independent
 arrays that survive the next submission and session close.
 
+Compile with `-DTRX_PACK_ONE` to use multiple blocks to compact a
+single active frame. Cell rows may arrive in a different order.
+The [single-frame study](../../devguide/live_results.md) checks every
+mesh and separates direct update latency from pinned staging, session
+costs and CUDA event timings. Larger batches retain the existing copy.
+
 ## Replaying power predicates
 
 These standalone tests exercise one ordinary and weighted predicate on

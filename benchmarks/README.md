@@ -10,6 +10,13 @@ Measurements from 16–17 December 2026 on Ixtlilton, Linux x86-64, Intel
 Xeon E5-2630 v4. The local `0.1.0` build runs on CPU. GPU and hybrid
 results come from separate experiments on an RTX 2080 Ti.
 
+[Individual updates in an open GPU session](../devguide/live_results.md)
+used the same writable array for each frame. Parallel compaction cut
+median latency from **22.17 to 20.60 ms** on weighted 8GLV QN in mixed
+precision. Including setup, the seed and close, those short sessions
+were tied within 0.1%. This experiment used synthetic motion and
+measured individual calls separately from the hybrid workload below.
+
 [Interleaving frame updates and hybrid chunks](../devguide/collect_results.md)
 tested a wider grid and a single host pass to copy and validate cells.
 On weighted 8GLV QN, single-frame latency fell from **30.61 to 24.79 ms**.
