@@ -10,6 +10,14 @@ Measurements from 16 December 2026 on Ixtlilton, Linux x86-64, Intel
 Xeon E5-2630 v4. The local `0.1.0` build runs on CPU. GPU and hybrid
 results come from separate experiments on an RTX 2080 Ti.
 
+The [point location experiments](../devguide/search_results.md)
+saved a median 1.19% on 384 paired CPU requests and 9.95% on 96
+paired CUDA requests. Each figure compares two builds of the same
+backend. On one complete weighted 5CNA mesh, a CPU core took
+29.17 ms and the new mixed-precision GPU kernel took 103.47 ms
+including transfers. On 32 independent weighted subsets of 2,048
+sites each, four CPU workers took 77.13 ms and the GPU took 63.41 ms.
+
 The [exterior cell study](../devguide/exterior_results.md) compares two
 T-Rux CPU builds on the same inputs. The newer build saved a median
 3.44% across 392 paired molecular requests. The comparisons with other

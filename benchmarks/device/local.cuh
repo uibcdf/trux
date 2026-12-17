@@ -101,7 +101,14 @@ __device__ bool propose_cavity(const T *p, unsigned n, bool weighted, unsigned q
     unsigned bad = 0;
     unsigned near = n;
 #ifdef TRX_HINTS
+#ifdef TRX_NEIGHBORS
+    // Four lanes per candidate cover the incident cell and the three
+    // neighbors across faces containing the candidate vertex.
+    static_assert(TRX_HINTS <= 32);
+    Hint candidate = tid/4 < TRX_HINTS ? seeds[q*TRX_HINTS+tid/4] : ~Hint(0);
+#else
     Hint candidate = tid < TRX_HINTS ? seeds[q*TRX_HINTS+tid] : ~Hint(0);
+#endif
     if (tid == 0 && candidate == ~Hint(0)) bad |= duplicate;
     near = unsigned(candidate);
 #else
@@ -160,8 +167,15 @@ __device__ bool propose_cavity(const T *p, unsigned n, bool weighted, unsigned q
         unsigned i = incident(near);
         // A formerly visible vertex may have lost its entire star.
         uint4 t = mesh[i];
-        if (t.w != dead && (t.x == near || t.y == near || t.z == near || t.w == near))
+        if (t.w != dead && (t.x == near || t.y == near || t.z == near || t.w == near)) {
+#ifdef TRX_NEIGHBORS
+            unsigned k = tid%4;
+            uint3 f = face(t,k);
+            if (f.x == near || f.y == near || f.z == near)
+                i = links[4*i+k]/4;
+#endif
             visit(i);
+        }
 #ifdef TRX_WAVE
         // An earlier site can still be pending in a different block.
         else near = n;
@@ -173,7 +187,11 @@ __device__ bool propose_cavity(const T *p, unsigned n, bool weighted, unsigned q
 #ifdef TRX_STAR
     if (!end_hit) {
         // A rounded distance is sufficient to choose where to look.
+#ifdef TRX_NEIGHBORS
+        if (tid%4 == 0 && near < n)
+#else
         if (near < n)
+#endif
             atomicMin(&closest,candidate);
         __syncthreads();
         unsigned v = unsigned(closest);

@@ -13,6 +13,8 @@ the nearest vertex before falling back to a full scan.
 The [wide constructor comparison](../../devguide/hints_results.md) tests
 a separate CUDA pass for candidate sites and covers all sites in each
 of two prepared inputs.
+The [neighbor probes](../../devguide/search_results.md#cuda-neighbor-probes)
+use a warp to test eight candidate cells and three neighbors of each.
 The [trajectory experiment](../../devguide/stream_results.md) measures
 concurrent insertions into one mesh and fixed-weight sessions for
 live updates or variable chunks. Run the private controls before timing.

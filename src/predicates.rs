@@ -168,12 +168,12 @@ impl<'a, const WEIGHTED: bool> Filters<'a, WEIGHTED> {
         let origin = self.p[q as usize];
         let [a, b, c, d] = sites;
         let [x, y, z, w] = sites.map(|i| sub(self.p[i as usize], origin));
+        // Treat each approximate value up to the error limit as a possible
+        // exit. A candidate must also clear the negative limit or pass
+        // local certification before we follow its link.
         let below = |det: f64, u, v, t, ids| {
-            if det.abs() > self.volume_limit {
-                det.is_sign_negative()
-            } else {
-                self.local_exit(det, [u, v, t], ids)
-            }
+            det <= self.volume_limit
+                && (det < -self.volume_limit || self.local_exit(det, [u, v, t], ids))
         };
         let zw = cross(z, w);
         if entry != 0 && below(dot(zw, y), z, w, y, [b, d, c, q]) {

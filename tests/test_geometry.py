@@ -380,3 +380,20 @@ def test_tie_policy_validation_and_no_near_tie_tolerance():
     other, report = trx.triangulate_with_report(p, tie_policy="symbolic")
     assert not len(report.events)
     np.testing.assert_array_equal(other.simplices, strict.simplices)
+
+
+@pytest.mark.parametrize("steps", [-65, -64, -63, -1, 0, 1, 63, 64, 65])
+def test_insertion_at_walk_filter_limits(steps):
+    # Unit spans give a mesh-wide orientation bound of 64 eps. The
+    # fifth point crosses the face x+y+z=1 inside its circumcircle.
+    z = 0.5 + steps * np.finfo(np.float64).eps
+    points = np.vstack((CORNERS / 6, [0.25, 0.25, z]))
+    expected = [[0, 1, 2, 4], [0, 1, 3, 4], [0, 2, 3, 4]]
+    if steps < 0:
+        expected.append([1, 2, 3, 4])
+    ordinary = trx.delaunay_nm(points, faces=True)
+    check_adjacency(points, ordinary)
+    np.testing.assert_array_equal(canonical(ordinary.oriented_simplices), expected)
+    regular = trx.regular_angstrom(points, np.zeros(len(points)))
+    np.testing.assert_array_equal(regular.simplices, expected)
+    assert regular.hidden.size == 0

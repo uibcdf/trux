@@ -34,6 +34,9 @@ namespace {
 #if defined(TRX_HINTS) && !(defined(TRX_WIDE) && defined(TRX_STAR))
 #error "precomputed hints require the wide star constructor"
 #endif
+#if defined(TRX_NEIGHBORS) && (!defined(TRX_HINTS) || defined(TRX_WAVE))
+#error "neighbor probes require independent frames with precomputed hints"
+#endif
 #ifdef TRX_WIDE
 using Key = unsigned long long;
 constexpr unsigned site_bits = 16;

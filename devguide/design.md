@@ -129,6 +129,9 @@ elapsed times.
    the first inward face with a strictly negative orientation. Stop at
    an exterior cell or when no face qualifies. The [walk study](walk_results.md)
    shares two cross products across the four faces of each finite cell.
+   [Screen each candidate](search_results.md) against the positive
+   error bound first. Cross only after a strictly negative sign has
+   been certified, including exact recovery where needed.
    To [detect an exterior cell](exterior_results.md), test the top bit
    of the bitwise OR of its four site IDs. Only the vertex at infinity
    sets that bit. Find its slot when the conflict test needs the hull face.

@@ -57,6 +57,7 @@ with their consumers.
 
 | Where to start | What it covers |
 | --- | --- |
+| [Finding the next cell](search_results.md) | Screening CPU walk exits and probing neighboring CUDA cells, with matched batch timings and precision controls |
 | [Detecting exterior cells](exterior_results.md) | CPU insertion and output, paired molecular and synthetic inputs, visit order and four-worker variability |
 | [Independent Geogram comparison](geogram_results.md) | Replaying the same 28 one-core requests, weight conversion and first-call memory |
 | [Independent CGAL comparison](cgal_results.md) | Synthetic and molecular inputs, ordinary and regular cells, time, memory and a disputed Qhull lift |
