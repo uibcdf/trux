@@ -63,6 +63,7 @@ def compare(devices, names, p, w, mode, expected, repeats, audit):
                     "s256": 256,
                     "pack": 256,
                     "fetch": 256,
+                    "round": 256,
                     "s224": 224,
                     "overlay": 128,
                 }

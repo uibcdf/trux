@@ -15,6 +15,13 @@ static_assert(12 * max_sites < (1 << 16));
 #error "ridge certificates require independent cavities on a cooperative grid"
 #endif
 
+#ifdef TRX_ROUND_VOTE
+#if !defined(TRX_WAVE) || !defined(TRX_RIDGE) || !defined(TRX_WIDE)
+#error "round votes require the wide cooperative constructor and ridge certificates"
+#endif
+#include "cell_vote.cuh"
+#endif
+
 #ifdef TRX_HINTS
 #include "hints.cuh"
 #ifdef TRX_PACKED_HINTS
@@ -99,7 +106,12 @@ __device__ bool propose_cavity(const T *p, unsigned n, bool weighted, unsigned q
                                unsigned &made, bool inspect) {
     unsigned tid = threadIdx.x;
 #ifdef TRX_WIDE
-    auto incident = [&](unsigned v) { return slots[v]; };
+    auto incident = [&](unsigned v) {
+#ifdef TRX_ROUND_VOTE
+        if constexpr (std::is_same_v<T,double>) return unsigned(hints[v]) & cell_mask;
+#endif
+        return slots[v];
+    };
 #else
     auto incident = [&](unsigned v) { return unsigned(hints[v] & 65535); };
 #endif
@@ -389,6 +401,11 @@ __device__ bool commit_cavity(const T *p, unsigned q, unsigned stamp, uint4 *mes
 #endif
     __shared__ unsigned pairs;
     unsigned tid = threadIdx.x, bad = 0;
+#ifdef TRX_ROUND_VOTE
+    __shared__ Hint apex;
+    Hint start = Hint(stamp)*pair_count;
+    if constexpr (std::is_same_v<T,double>) { if (!tid) apex = 0; }
+#endif
     if (!tid) pairs = 0;
     for (unsigned i = tid; i < buckets; i += blockDim.x) table[i] = 0;
     if (size+made > capacity+holes) bad |= overflow;
@@ -404,20 +421,38 @@ __device__ bool commit_cavity(const T *p, unsigned q, unsigned stamp, uint4 *mes
         mesh[i] = t;
         links[4*i+3] = b;
         links[b] = 4*i+3;
-        // Choose by insertion and face, independently of allocation order.
-#ifdef TRX_WIDE
-        Hint key = (Hint(stamp) << 48) | (oriented_key(f) & (reversed-1));
-#else
-        Hint key = (Hint(q) << 46) | (Hint(oriented_key(f) & (reversed-1)) << 16) | i;
+#ifdef TRX_ROUND_VOTE
+        if constexpr (std::is_same_v<T,double>) {
+            // A retained vertex can receive bids from several concurrent cones.
+            if (f.x != far_site) atomicMax(hints+f.x,cell_vote(f.y,f.z,i,start));
+            if (f.y != far_site) atomicMax(hints+f.y,cell_vote(f.x,f.z,i,start));
+            if (f.z != far_site) atomicMax(hints+f.z,cell_vote(f.x,f.y,i,start));
+            // Only this block inserts q. Preserve all 48 bits of face order
+            // and use the local position until the block completes its vote.
+            atomicMax(&apex,((oriented_key(f) & (reversed-1)) << slot_bits) | pos);
+        } else
 #endif
-        if (f.x != far_site) atomicMax(hints+f.x,key);
-        if (f.y != far_site) atomicMax(hints+f.y,key);
-        if (f.z != far_site) atomicMax(hints+f.z,key);
-        atomicMax(hints+q,key);
+        {
+            // Choose by insertion and face, independently of allocation order.
+#ifdef TRX_WIDE
+            Hint key = (Hint(stamp) << 48) | (oriented_key(f) & (reversed-1));
+#else
+            Hint key = (Hint(q) << 46) | (Hint(oriented_key(f) & (reversed-1)) << 16) | i;
+#endif
+            if (f.x != far_site) atomicMax(hints+f.x,key);
+            if (f.y != far_site) atomicMax(hints+f.y,key);
+            if (f.z != far_site) atomicMax(hints+f.z,key);
+            atomicMax(hints+q,key);
+        }
     }
     for (unsigned pos = made+tid; pos < holes; pos += blockDim.x)
         mesh[removed[pos]] = make_uint4(0,0,0,dead);
     if (failed(s,bad)) return false;
+#ifdef TRX_ROUND_VOTE
+    if constexpr (std::is_same_v<T,double>) {
+        if (!tid) hints[q] = (start << cell_bits) | index(unsigned(apex) & (buckets-1));
+    }
+#endif
     for (unsigned j = tid; j < 3*made; j += blockDim.x) {
         unsigned i = index(j/3);
         unsigned owner = pair_side(table,face(mesh[i],j%3),q,j);
@@ -531,7 +566,10 @@ __global__ void insert(const T *points, unsigned n, bool weighted, unsigned begi
         if (!commit_cavity(p,q,q,mesh,size,capacity,s,links,hints,removed,boundary,
                             holes,made)) return;
 #ifdef TRX_WIDE
-        publish_slots(mesh,hints,slots,removed,holes,made,size,q);
+#ifdef TRX_ROUND_VOTE
+        if constexpr (!std::is_same_v<T,double>)
+#endif
+            publish_slots(mesh,hints,slots,removed,holes,made,size,q);
 #endif
         if (made > holes) size += made - holes;
 #ifdef TRX_AUDIT

@@ -69,6 +69,13 @@ identical inputs and memory budgets. For synchronous updates alone,
 [measure the cost](../../devguide/fetch_results.md#session-capacity)
 of reserving pinned slots and unused frame capacity separately.
 
+The [cooperative round study](../../devguide/round_results.md)
+tests `TRX_ROUND_VOTE` with the wide constructor and ridge checks.
+Use `python -m benchmarks.device.round_report` to compare single-frame
+latency, full sessions and interleaved GPU and hybrid chunks offline.
+The [reproduction steps](../../devguide/round_results.md#reproduction)
+include single-row and multi-row runs under Compute Sanitizer.
+
 ## Replaying power predicates
 
 These standalone tests exercise one ordinary and weighted predicate on

@@ -139,7 +139,7 @@ __device__ unsigned audit_ridges(const double *p, bool weighted, const uint4 *me
     unsigned bad = 0, checks = 0;
     for (unsigned j = threadIdx.x; j < made*gridDim.x; j += blockDim.x) {
         unsigned other = j % gridDim.x, pos = j / gridDim.x;
-        if (other == blockIdx.x || group[other] == dead) continue;
+        if (other == blockIdx.x || group[other] >= dead) continue;
         uint4 t = mesh[pos < holes ? removed[pos] : base + pos - holes];
         if (recheck(p,t,group[other],weighted) != -1) bad |= topology;
         ++checks;
@@ -186,6 +186,15 @@ __global__ void wave(
     auto *slots = base_slots + frame*n;
     unsigned stride = wave_stride<T>(n);
     auto *group = groups + frame*stride;
+#ifdef TRX_ROUND_VOTE
+    // One vote per block. Reuse the unused slot array for election
+    // priorities, so the next round cannot overwrite unread outcomes.
+    constexpr bool row_vote = std::is_same_v<T,double>;
+    auto *priority = row_vote ? slots : group;
+#else
+    constexpr bool row_vote = false;
+    auto *priority = group;
+#endif
     auto *marks = groups + batch*stride + (frame*stride + worker)*mark_words(capacity);
     __shared__ unsigned removed[cavity], boundary[max_cone], base;
     unsigned q = begin+worker, next = begin+gridDim.x, left = end-begin;
@@ -203,7 +212,7 @@ __global__ void wave(
         if constexpr (Elect) {
             auto *upper = groups + batch*stride*(mark_words(capacity)+1);
             auto *edges = upper + batch*capacity;
-            win = elect_site(grid,ready,q,removed,boundary,holes,made,group,claims,
+            win = elect_site(grid,ready,q,removed,boundary,holes,made,priority,claims,
                              upper+frame*capacity,edges+frame*2*workers,s,overlap,adjacent);
         } else
 #endif
@@ -227,32 +236,35 @@ __global__ void wave(
             adjacent = __syncthreads_or(adjacent);
             win = ready && !overlap && !adjacent;
         }
+        // A rejected bid is distinct from an invalid proposal or commit.
+        bool aborted = pending && !ready;
         if (win && holes) {
             if (!tid) base = made > holes ? atomicAdd(&s->size,made-holes) : size;
             __syncthreads();
             win = commit_cavity(p,q,stamp,mesh,base,capacity,s,links,hints,removed,
                                 boundary,holes,made);
+            aborted = !win;
         }
-        if (!tid) group[worker] = win ? q : dead;
+        if (!tid) group[worker] = win ? q : dead + unsigned(row_vote && aborted);
         grid.sync();
 
-        unsigned admitted = __syncthreads_count(tid < gridDim.x && group[tid] != dead);
-        unsigned rank = __syncthreads_count(tid < worker && group[tid] != dead);
+        unsigned admitted = __syncthreads_count(tid < gridDim.x && group[tid] < dead);
+        unsigned rank = __syncthreads_count(tid < worker && group[tid] < dead);
 #if defined(TRX_LATE_WAVE) && TRX_LATE_WAVE > 128
         // The block still has 128 threads. Count a second segment only
         // for wider rows. Rank includes every earlier winner across the
         // segment boundary, even when this row has already stopped.
         if (gridDim.x > blockDim.x) {
             unsigned second = tid + blockDim.x;
-            admitted += __syncthreads_count(second < gridDim.x && group[second] != dead);
-            rank += __syncthreads_count(second < worker && group[second] != dead);
+            admitted += __syncthreads_count(second < gridDim.x && group[second] < dead);
+            rank += __syncthreads_count(second < worker && group[second] < dead);
         }
 #endif
         size = s->size;
         unsigned bad = 0;
         if (win && holes) {
-            // Face keys must have finished voting across the whole grid.
-            publish_slots(mesh,hints,slots,removed,holes,made,base,stamp);
+            if constexpr (!row_vote)
+                publish_slots(mesh,hints,slots,removed,holes,made,base,stamp);
             if (admitted > 1) {
 #ifdef TRX_RIDGE
                 // Both old supporting inequalities hold strictly at each
@@ -282,14 +294,35 @@ __global__ void wave(
             if (win) atomicAdd(wave_totals+6,Hint(made)*(admitted-1));
         }
 #endif
-        // An uncertain predicate can reject the only pending site.
-        // Report lack of progress only if no earlier failure explains it.
-        if (active && !admitted && !worker && !tid)
-            atomicCAS(&s->failed,0u,unsigned(topology));
-        if (active && admitted > left) bad |= topology;
-        if (bad) atomicOr(&s->failed,bad);
-        grid.sync();
-        stop = s->failed;
+        if constexpr (row_vote) {
+            // Do not read s->failed while a faster block could be
+            // reporting failure for the next proposal. Failed attempts
+            // publish a separate sentinel at the commit barrier.
+            // The two segments cover every possible worker, including
+            // a partial upper group. Failed entries never count as wins.
+            bool fault = tid < gridDim.x && group[tid] > dead;
+            unsigned high = tid + blockDim.x;
+            fault |= high < gridDim.x && group[high] > dead;
+            stop |= __syncthreads_or(fault);
+            if (active && !stop && (!admitted || admitted > left)) {
+                if (!worker && !tid) atomicOr(&s->failed,unsigned(topology));
+                stop = 1;
+            }
+#ifdef TRX_AUDIT
+            if (bad) atomicOr(&s->failed,bad);
+            grid.sync();
+            stop = s->failed;
+#endif
+        } else {
+            // An uncertain predicate can reject the only pending site.
+            // Report lack of progress only if no earlier failure explains it.
+            if (active && !admitted && !worker && !tid)
+                atomicCAS(&s->failed,0u,unsigned(topology));
+            if (active && admitted > left) bad |= topology;
+            if (bad) atomicOr(&s->failed,bad);
+            grid.sync();
+            stop = s->failed;
+        }
 #ifdef TRX_AUDIT
         // Do not traverse an aborted edit or a failed capacity reservation.
         grid.sync();
@@ -307,7 +340,14 @@ __global__ void wave(
             left = 0;
             if (gridDim.y > 1 && !worker && !tid) atomicAdd(finished,1u);
         }
+#ifndef TRX_AUDIT
+        // One row can proceed from the immutable votes. The next proposal
+        // barrier precedes any writes to this group or to the mesh.
+        // Multiple rows still share the finished counter.
+        if (!row_vote || gridDim.y > 1) grid.sync();
+#else
         grid.sync();
+#endif
         if (gridDim.y == 1 ? !left : *finished == gridDim.y) return;
         if (!left) continue;
         // Keep losers in place. Refill winning workers in block order.

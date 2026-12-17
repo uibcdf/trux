@@ -21,7 +21,7 @@ def compare(args):
     try:
         os.sched_setaffinity(0, {min(mask)})
         with Session(
-            devices["pack"].path,
+            devices[args.builds[0]].path,
             ref["n"],
             weights=w,
             mode=args.mode,

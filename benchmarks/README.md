@@ -10,6 +10,14 @@ Measurements from 16–17 December 2026 on Ixtlilton, Linux x86-64, Intel
 Xeon E5-2630 v4. The local `0.1.0` build runs on CPU. GPU and hybrid
 results come from separate experiments on an RTX 2080 Ti.
 
+[Fewer barriers during insertion](../devguide/round_results.md)
+saved **1.77–6.05%** per individual update in double and mixed
+arithmetic, relative to the build with earlier reads. Across the
+eight workloads, 43 of 48 paired session medians improved.
+The [GPU and hybrid chunk comparison](../devguide/round_results.md#alternating-updates-and-chunks)
+uses a separate workload with synthetic motion and fixed weights
+or ordinary triangulation.
+
 [Earlier cell reads during insertion](../devguide/fetch_results.md)
 saved **1.87–4.17%** per update across the eight measured workloads
 in a paired comparison. The new build won 40 of 48 session medians.

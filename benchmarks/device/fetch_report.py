@@ -38,9 +38,9 @@ def screens(data, ref):
             )
 
 
-def checks(data, known):
+def checks(data, known, *, builds=BUILDS, repeats=2):
     reference = {key(r): r for r in rows("span")}
-    names = (*BUILDS, "audit_pack", "audit_fetch")
+    names = (*builds, *("audit_" + name for name in builds))
     for r in data:
         ref = reference.pop(key(r), None)
         if not ref or any(r[k] != ref[k] for k in MATCH):
@@ -50,12 +50,12 @@ def checks(data, known):
             raise ValueError("incorrect precision coverage")
         for mode, group in r["results"].items():
             previous = ref["results"][mode]["s256"]
-            if set(group) != set(BUILDS):
+            if set(group) != set(builds):
                 raise ValueError("missing build")
             for trial in group.values():
                 ns = trial["ns"]
                 if (
-                    len(ns) != (4 if r["bits"] == 64 else 0)
+                    len(ns) != (len(builds) * repeats if r["bits"] == 64 else 0)
                     or any(t <= 0 for t in ns)
                     or trial != {**previous, "ns": ns}
                 ):
@@ -64,17 +64,17 @@ def checks(data, known):
         raise ValueError("incomplete audit")
 
 
-def controls(data, sessions, smoke, known):
+def controls(data, sessions, smoke, known, *, builds=BUILDS):
     (prior,) = rows("span_controls")
-    programs(data, (*BUILDS, "audit_fetch"), prior["native"], known)
+    programs(data, (*builds, "audit_" + builds[-1]), prior["native"], known)
     for case in prior["cases"]:
         expected = case["errors"]["s256"]
-        case["errors"] = dict.fromkeys(BUILDS, expected)
+        case["errors"] = dict.fromkeys(builds, expected)
     if data != {**prior, "programs": data["programs"]}:
         raise ValueError("changed launch or failure isolation")
     for r, ref in zip(sessions, rows("span_sessions"), strict=True):
-        programs(r, BUILDS, ref["native"], known)
-        expected = dict.fromkeys(BUILDS, ref["results"]["s256"])
+        programs(r, builds, ref["native"], known)
+        expected = dict.fromkeys(builds, ref["results"]["s256"])
         if r != {**ref, "programs": r["programs"], "results": expected}:
             raise ValueError("changed session geometry, size or recovery")
     (old,) = rows("span_smoke")
@@ -83,20 +83,20 @@ def controls(data, sessions, smoke, known):
         raise ValueError("smoke test changed")
 
 
-def matched(data, refs, known):
+def matched(data, refs, known, *, builds=BUILDS):
     earlier = {
         (r["n"], r["weighted"], r["mode"]): next(
             t["counters"] for t in r["trials"] if t["variant"] == "pack"
         )
         for r in rows("live")
     }
-    groups = {(*k, mode): {name: [] for name in BUILDS} for k in refs for mode in MODES}
+    groups = {(*k, mode): {name: [] for name in builds} for k in refs for mode in MODES}
     expected = product((QN, min(NAMES)), (True, False), ("mixed", "double"), range(3))
     for row, (n, weighted, mode, repeat) in zip(data, expected, strict=True):
         reverse = (mode == "double") != bool(repeat % 2)
         if row["reverse"] != reverse or row["mode"] != mode:
             raise ValueError("incorrect repetition")
-        runs = rotation(row, refs[n, weighted], BUILDS, known)
+        runs = rotation(row, refs[n, weighted], builds, known)
         k = n, weighted, mode
         for name, trials in runs.items():
             if any(t["counters"] != earlier[k] for t in trials):

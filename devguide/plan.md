@@ -299,6 +299,9 @@ quality and transfer budgets on additional devices.
 the [capacity measurements](fetch_results.md#session-capacity) show a
 trade-off between reservation size and update latency on QN. Check
 longer streams before setting a policy for individual updates.
+The [round vote experiment](round_results.md) reduces synchronization
+for individual double and mixed updates. Qualify chunk throughput
+separately for each input and host assignment before adopting it.
 Validate exported adjacency and
 concurrent CPU+GPU construction before choosing a public route.
 
