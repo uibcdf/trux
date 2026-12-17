@@ -1,0 +1,179 @@
+"""Run ten uninterrupted calls and verify all retained meshes after close."""
+
+import argparse
+import json
+import os
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+from time import perf_counter_ns as now
+
+import numpy as np
+import trux as trx
+
+from .balance import BalancedSession
+from .balance_bench import WIDTH, fingerprint, service
+from .chunk_inputs import generate, geometry
+from .resident_report import rows
+from .stream import Session
+from .sustain import SustainedSession
+from .whole import load, orders
+
+ROUTES = ("gpu", "balanced", "sustained")
+
+
+def schedule(reverse):
+    for group in orders(ROUTES):
+        yield from (group[::-1] if reverse else group)
+
+
+def lengths(width):
+    return [4 * width, *([8 * width] * 8), 4 * width]
+
+
+def indices(width):
+    """Walk forward then backward repeatedly, turning at each end."""
+    stop = 4 * width
+    forward = list(range(1, stop + 1))
+    backward = list(range(stop - 1, -1, -1))
+    return [forward, *([backward + forward] * 8), backward]
+
+
+def timed(lib, chunks, seed, w, route):
+    n = len(seed)
+    width = WIDTH[n]
+    options = dict(frames=width, weights=w, buffers=2, reuse_candidates=True)
+    calls, outputs = [], []
+    start = now()
+    if route == "gpu":
+        session = Session(lib, n, **options)
+    else:
+        cls = SustainedSession if route == "sustained" else BalancedSession
+        session = cls(lib, n, workers=3, **options)
+    with session:
+        opened = now()
+        if route == "gpu":
+            first = session.update(seed)
+            status = session.last_stats[:, 0].tolist()
+        else:
+            first = session.prime(seed)
+            status = session.last_stats["status"]
+        primed = now()
+        for x in chunks:
+            result, stats = service(session, route, x, w, width)
+            outputs.append(result)
+            calls.append(stats)
+        served = now()
+    closed = now()
+    if any(status):
+        raise ValueError("unexpected seed recovery")
+    return (
+        dict(
+            route=route,
+            open_ns=opened - start,
+            seed_ns=primed - opened,
+            service_ns=served - primed,
+            close_ns=closed - served,
+            ns=closed - start,
+            seed_status=status,
+            calls=calls,
+            device=session.device_bytes,
+            pinned=session.pinned_bytes,
+        ),
+        first,
+        outputs,
+    )
+
+
+def check_mesh(points, mesh):
+    cells, hidden = mesh
+    if (
+        cells.ndim != 2
+        or cells.shape[1] != 4
+        or cells.min() < 0
+        or cells.max() >= len(points)
+    ):
+        raise ValueError("invalid cell indices")
+    return geometry(points, (cells, hidden))
+
+
+def verify(trial, first, outputs, xyz, chunks, ids, groups):
+    if check_mesh(xyz[0], first) != ids[0]:
+        raise ValueError("incorrect seed")
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        for x, out, sample, order in zip(
+            chunks, outputs, trial["calls"], groups, strict=True
+        ):
+            if len(x) != len(out):
+                raise ValueError("incomplete chunk")
+            found = list(pool.map(check_mesh, x, out))
+            if found != [ids[i] for i in order]:
+                raise ValueError("incorrect mesh or order after close")
+            sample["geometry"] = fingerprint(found)
+
+
+def run(directory, path, weighted, reverse):
+    mask = os.sched_getaffinity(0)
+    if len(mask) != 4:
+        raise ValueError("run with four admitted cores")
+    (ref,) = (
+        r
+        for r in rows("chunk_inputs")
+        if r["input"] == path.name and r["weighted"] == weighted
+    )
+    n = ref["n"]
+    xyz, w, digest = generate(path, n, weighted)
+    if (
+        digest != ref["input_digest"]
+        or trx.provider_info().native_sha256 != ref["native"]
+    ):
+        raise ValueError("changed input or provider")
+    groups = indices(WIDTH[n])
+    # Only three distinct buffers are needed. The repeated chunks are
+    # identical and all inputs stay fixed through verification.
+    middle = np.ascontiguousarray(xyz[groups[1]])
+    chunks = [xyz[1:], *([middle] * 8), np.ascontiguousarray(xyz[-2::-1])]
+    for order, x in zip(groups, chunks, strict=True):
+        if not np.array_equal(x, xyz[order]):
+            raise ValueError("incorrect path")
+    devices, programs = load(directory, ["b5"])
+    lib = devices["b5"].path
+    with Session(lib, n, weights=w) as warm:
+        if check_mesh(xyz[0], warm.update(xyz[0])) != ref["frames"][0]:
+            raise ValueError("warmup mismatch")
+    trials = []
+    for route in schedule(reverse):
+        try:
+            os.sched_setaffinity(0, {min(mask)} if route == "gpu" else mask)
+            t, first, out = timed(lib, chunks, xyz[0], w, route)
+        finally:
+            os.sched_setaffinity(0, mask)
+        verify(t, first, out, xyz, chunks, ref["frames"], groups)
+        trials.append(t)
+        del first, out
+    print(
+        json.dumps(
+            dict(
+                input=ref["input"],
+                n=n,
+                weighted=weighted,
+                reverse=reverse,
+                input_digest=digest,
+                native=ref["native"],
+                programs=programs,
+                mode="mixed",
+                width=WIDTH[n],
+                trials=trials,
+            )
+        ),
+        flush=True,
+    )
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("directory", type=Path)
+    parser.add_argument("input", type=Path)
+    parser.add_argument("--weighted", action="store_true")
+    parser.add_argument("--reverse", action="store_true")
+    args = parser.parse_args()
+    run(args.directory, args.input, args.weighted, args.reverse)

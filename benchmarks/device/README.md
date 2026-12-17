@@ -43,6 +43,8 @@ frames to host workers and the device, with a shared weight vector.
 The [adaptive session](../../devguide/balance_results.md) can also
 assign an entire chunk to the GPU. It records the actual CPU and GPU
 frame counts for each call.
+The [continuous run](../../devguide/sustain_results.md) delays the
+first CPU probe and verifies every output after ten calls and close.
 
 ## Replaying power predicates
 

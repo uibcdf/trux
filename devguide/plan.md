@@ -63,9 +63,11 @@ that the release has shipped.
    [fixed split experiment](hybrid_results.md) provides the baseline.
    The [adaptive experiment](balance_results.md) measures predicted
    completion times, CPU snapshots, transfers, tail groups and recovery.
-   Check sustained service on held-out trajectories, the cost of cold
-   workers and interruption during native calls before selecting a
-   dispatch rule. Document which requests benefit from hybrid work.
+   [Ten consecutive calls](sustain_results.md) test later calibration
+   and cumulative cost on repeated synthetic positions. Next measure
+   fresh frames from held-out trajectories, actual host CPU time and
+   interruption during native calls. Check the return on extra CPU
+   work before selecting a dispatch rule.
 4. Replay supported outputs, precision choices and failures on held-out
    inputs. Recheck complete consumer results before any adoption.
    Keep the installed CPU reference and Qhull available. Record exactly

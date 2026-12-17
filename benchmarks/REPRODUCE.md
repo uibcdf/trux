@@ -38,6 +38,9 @@ rotates six transfer and grouping policies for each structure.
 The [adaptive hybrid study](../devguide/balance_results.md#reproduction)
 checks variable and extended chunks against the same geometry digests.
 It also replays every CPU allocation from the preceding calls.
+The [continuous session protocol](../devguide/sustain_results.md#reproduction)
+postpones geometry checks until close, measures calibration against the
+earlier policy and verifies all six orders of three execution routes.
 
 ## Start a one-core run
 

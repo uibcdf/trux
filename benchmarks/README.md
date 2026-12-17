@@ -10,6 +10,15 @@ Measurements from 16–17 December 2026 on Ixtlilton, Linux x86-64, Intel
 Xeon E5-2630 v4. The local `0.1.0` build runs on CPU. GPU and hybrid
 results come from separate experiments on an RTX 2080 Ti.
 
+[Ten consecutive calls](../devguide/sustain_results.md) with three
+CPU workers assisting one GPU saved a median **6.76% on weighted
+5CNA** and **7.52% on weighted 8GLV QN** against GPU-only service.
+All twelve paired sessions were faster, including opening, calibration
+and close. The earlier hybrid policy already captured much of that
+gain. The [per-call measurements](../devguide/sustain_results.md#where-time-is-spent)
+show how many frames used the extra CPU workers. These sessions replay
+synthetic motion with large chunks already available.
+
 [Sharing CUDA blocks between frames](../devguide/chunk_results.md)
 saved **16.03%** in median paired time for complete synthetic sequences
 against the previous 128-block implementation. With two pinned slots,
