@@ -100,3 +100,45 @@ revision and [test consumption of native tables](plan.md) before adoption.
   `550ae8b9a2794e91361556e7623c756b73a555a47a52383b25353a81151f9733`.
   The wheel was a local test artifact. No release or compatibility
   outside the measured configuration is implied.
+
+## Installed T-Rux comparison on 16 December 2026
+
+The [installed CPU wheel](hybrid_results.md#validation-and-package-identity)
+built from revision `126158f` ran on Ixtlilton, pinned to logical CPU 12.
+The [four paired series](evidence/topology_0_1_0.jsonl) record Python
+3.14.10, SciPy 1.18.1, NumPy 2.5.5, input and native digests and timings.
+Each row gives medians in milliseconds from four alternating pairs after
+a warm-up. Compare within a row. Host load and affinity can vary between
+studies.
+
+| Ordinary input | Requested data | SciPy/Qhull with any extra NumPy work | T-Rux | Ratio |
+| --- | --- | ---: | ---: | ---: |
+| 5CNA, 7,232 sites | Cells and neighbors | 177.23 | 31.50 | 5.63× |
+| 8GLV QN, 36,193 sites | Cells and neighbors | 1,219.29 | 186.19 | 6.55× |
+| 5CNA, 7,232 sites | Full topology | 811.11 | 37.95 | 21.37× |
+| 8GLV QN, 36,193 sites | Full topology | 4,603.39 | 220.81 | 20.85× |
+
+The [harness](../benchmarks/topology.py) times calls on prepared
+float64 arrays. For cells and neighbors the reference calls SciPy
+Delaunay directly. T-Rux also generates reciprocal slots internally.
+Full topology adds reciprocal slots and indexed unique faces and edges.
+NumPy builds these on the reference side, so the larger ratios include
+the cost of this particular reconstruction. Canonical tetrahedra agreed
+for both inputs and both requests. The harness verified adjacency and
+requested tables outside timing and checked repeatability on each call.
+The [earlier graph experiment](#time-to-a-topomt-graph) illustrates why
+an application must actually reuse those tables to benefit. Weighted
+construction, other triangulators and application speed require separate
+comparisons.
+
+To repeat, use the installed wheel and the prepared arrays described
+in the [evaluation protocol](evaluation.md), with native
+thread counts limited to one. Run from the benchmark source directory
+containing the `benchmarks` package and verify the loaded extension digest.
+
+```bash
+for input in "$a" "$b"; do
+    taskset -c 12 python -m benchmarks.topology --rounds 4 --angstrom-npz "$input" --raw
+    taskset -c 12 python -m benchmarks.topology --rounds 4 --angstrom-npz "$input" --faces --edges
+done
+```
