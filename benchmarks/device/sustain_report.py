@@ -92,6 +92,7 @@ def check_trial(
         or t["pinned"] != 2 * (payload + 20 * b + 4)
     ):
         raise ValueError("invalid route, timing or allocation")
+    route = route.removeprefix("separate_")
     if groups is None:
         groups, sizes = indices(b), lengths(b)
     else:

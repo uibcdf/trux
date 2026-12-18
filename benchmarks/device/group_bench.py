@@ -125,7 +125,11 @@ def run(args):
     native = trx.provider_info().native_sha256
     if digest != ref["input_digest"] or native != ref["native"]:
         raise ValueError("changed input or provider")
-    limits = args.rounds or args.overlap or args.adaptive or args.steady
+    limits = (
+        "constant"
+        if args.placement
+        else args.rounds or args.overlap or args.adaptive or args.steady
+    )
     pattern = limits or args.rate
     budgets = worker_limits(limits) if limits else None
     if args.policies or pattern:
@@ -136,7 +140,9 @@ def run(args):
             raise ValueError("the fixed route requires three slots")
         path = variable_groups(n, width, pattern or "variable", reverse=args.reverse)
         routes = RATE_POLICIES if args.rate else POLICIES
-        if args.rounds:
+        if args.placement:
+            routes = (args.placement, "separate_" + args.placement)
+        elif args.rounds:
             routes = tuple(ROUND_SESSIONS)
         elif args.overlap:
             routes = OVERLAP_POLICIES
@@ -202,6 +208,7 @@ def run(args):
                 reverse=args.reverse,
                 screen=args.screen,
                 **({"pattern": pattern} if pattern else {}),
+                **({"cpu_mask": sorted(mask)} if args.placement else {}),
                 trials=trials,
             )
         ),
@@ -218,6 +225,7 @@ if __name__ == "__main__":
     parser.add_argument("--screen", action="store_true")
     compare = parser.add_mutually_exclusive_group()
     compare.add_argument("--policies", action="store_true")
+    compare.add_argument("--placement", choices=("steady", "one", "two"))
     compare.add_argument("--rounds", choices=ROUND_PATTERNS)
     compare.add_argument("--overlap", choices=("pool", "share"))
     compare.add_argument("--adaptive", choices=("pool", "share"))

@@ -4,6 +4,7 @@ import argparse
 import json
 import os
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
 from pathlib import Path
 from time import perf_counter_ns as now
 
@@ -78,6 +79,35 @@ class SharedPool:
         return self.pool.submit(self._run, fn, args)
 
 
+@contextmanager
+def separate_cores(session):
+    """Restrict only this caller and its geometry tasks during one chunk."""
+    original = os.sched_getaffinity(0)
+    if len(original) != 4:
+        raise ValueError("expected four available cores")
+    service_cpu, *workers = sorted(original)
+    pool = session._pool
+    try:
+        session._pool = SharedPool(pool, set(workers))
+        os.sched_setaffinity(0, {service_cpu})
+        if os.sched_getaffinity(0) != {service_cpu}:
+            raise RuntimeError("service affinity mismatch")
+        yield service_cpu, workers
+    finally:
+        session._pool = pool
+        os.sched_setaffinity(0, original)
+    if os.sched_getaffinity(0) != original:
+        raise RuntimeError("failed to restore caller affinity")
+
+
+def separate_service(session, route, x, weights, width):
+    start = now()
+    with separate_cores(session) as (service_cpu, workers):
+        result, stats = service(session, route, x, weights, width)
+    stats.update(service_cpu=service_cpu, worker_cpus=workers, ns=now() - start)
+    return result, stats
+
+
 def timed(
     lib,
     chunks,
@@ -92,6 +122,11 @@ def timed(
     budgets=None,
     shared=False,
 ):
+    recorded = route
+    route = route.removeprefix("separate_")
+    separate = recorded != route
+    if separate and (shared or route not in ROUND_SESSIONS or budgets is None):
+        raise ValueError("separate service needs an explicit CPU budget")
     n = len(seed)
     width = WIDTH[n] if width is None else width
     options = dict(
@@ -152,6 +187,8 @@ def timed(
             try:
                 if len(x) == 1:
                     result, stats = live(session, x[0], route)
+                elif separate:
+                    result, stats = separate_service(session, route, x, w, width)
                 else:
                     result, stats = service(
                         session, route, x, w, 3 if route == "fixed" else width
@@ -170,7 +207,7 @@ def timed(
         raise ValueError("unexpected seed recovery")
     return (
         dict(
-            route=route,
+            route=recorded,
             open_ns=opened - start,
             seed_ns=primed - opened,
             service_ns=served - primed,

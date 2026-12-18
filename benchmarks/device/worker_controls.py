@@ -2,6 +2,7 @@
 
 import argparse
 import json
+from contextlib import nullcontext
 from itertools import product
 from pathlib import Path
 
@@ -17,6 +18,7 @@ from .resident import MODES, signature
 from .rounds import MarginSession
 from .steady import SteadySession
 from .sustain import RateSession, WorkerSession
+from .sustain_bench import separate_cores
 from .trajectory import broadcast
 from .whole import load
 
@@ -53,10 +55,18 @@ def fail_then_reuse(session, xyz):
 
 
 def run(
-    directory, *, rate=False, steady=False, adaptive=False, overlap=False, margin=False
+    directory,
+    *,
+    rate=False,
+    steady=False,
+    adaptive=False,
+    overlap=False,
+    margin=False,
+    placement=False,
 ):
     session_cls = RateSession if rate else WorkerSession
-    if steady:
+    placement_context = separate_cores if placement else nullcontext
+    if steady or placement:
         session_cls = SteadySession
     if margin:
         session_cls = MarginSession
@@ -90,7 +100,8 @@ def run(
             ) as session:
                 if fixed is not None:
                     fixed.fill(np.nan)
-                first = session.sequence(xyz)
+                with placement_context(session):
+                    first = session.sequence(xyz)
                 cold = session.last_stats
                 model = session._balance
                 if (
@@ -113,8 +124,10 @@ def run(
                         )
                     )
                 if not weighted:
-                    fail_then_reuse(session, xyz)
-                second = session.sequence(xyz)
+                    with placement_context(session):
+                        fail_then_reuse(session, xyz)
+                with placement_context(session):
+                    second = session.sequence(xyz)
                 wide = session.last_stats
                 capacity = wide.get("capacity", workers)
                 if wide["host"] != 8 // capacity * capacity or any(
@@ -122,10 +135,11 @@ def run(
                 ):
                     raise ValueError("wrong split or timing contamination")
                 outputs = [first, second]
-                if steady or margin:
+                if steady or margin or placement:
                     for budget in (1, workers):
                         session.set_workers(budget)
-                        outputs.append(session.sequence(xyz))
+                        with placement_context(session):
+                            outputs.append(session.sequence(xyz))
                         count = wide["host"] if budget == workers else budget
                         if (
                             session.last_stats["host"] != count
@@ -161,6 +175,7 @@ def run(
                     **({"route": "adaptive"} if adaptive else {}),
                     **({"route": "overlap"} if overlap else {}),
                     **({"route": "margin"} if margin else {}),
+                    **({"route": "placement"} if placement else {}),
                     weighted=weighted,
                     mode=mode,
                     geometry=digest,
@@ -182,6 +197,7 @@ if __name__ == "__main__":
     policy.add_argument("--adaptive", action="store_true")
     policy.add_argument("--margin", action="store_true")
     policy.add_argument("--overlap", action="store_true")
+    policy.add_argument("--placement", action="store_true")
     args = parser.parse_args()
     run(
         args.directory,
@@ -190,4 +206,5 @@ if __name__ == "__main__":
         adaptive=args.adaptive,
         overlap=args.overlap,
         margin=args.margin,
+        placement=args.placement,
     )

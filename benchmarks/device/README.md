@@ -69,6 +69,12 @@ identical inputs and memory budgets. For synchronous updates alone,
 [measure the cost](../../devguide/fetch_results.md#session-capacity)
 of reserving pinned slots and unused frame capacity separately.
 
+The [placement experiment](../../devguide/placement_results.md)
+uses `group_bench --placement one`, `--placement two` or
+`--placement steady` with four physical cores on Linux. Run
+`python -m benchmarks.device.placement_report` to check both masks,
+the work split, ordered geometry and collection times.
+
 The [CPU round comparison](../../devguide/rounds_results.md)
 uses `group_bench --rounds constant` or `--rounds limits`.
 `host_lag_ns` counts geometry time left after device service.

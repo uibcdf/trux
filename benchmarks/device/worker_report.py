@@ -148,7 +148,7 @@ def replay_rotations(data, checks, cases, policies, control_route):
     return results
 
 
-def read_rotations(directory, cases, *, check_refs=True):
+def read_rotations(directory, cases, *, check_refs=True, control_file="controls.jsonl"):
     """Read scratch outputs and check independently regenerated inputs."""
     if check_refs:
         refs = references(rows("chunk_inputs"))
@@ -161,7 +161,7 @@ def read_rotations(directory, cases, *, check_refs=True):
         for name, *_ in cases
         for suffix in ("", "-r")
     ]
-    checks = (directory / "controls.jsonl").read_text().splitlines()
+    checks = (directory / control_file).read_text().splitlines()
     return rotations, list(map(json.loads, checks))
 
 

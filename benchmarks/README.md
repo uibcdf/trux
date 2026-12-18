@@ -10,6 +10,11 @@ Measurements from 16–18 December 2026 on Ixtlilton, Linux x86-64, Intel
 Xeon E5-2630 v4. The local `0.1.0` build runs on CPU. GPU and hybrid
 results come from separate experiments on an RTX 2080 Ti.
 
+[Separating CPU cores for CUDA service](../devguide/placement_results.md)
+left the number of late CPU completions unchanged at fixed splits.
+Paired session time improved by 0.51% on QN and rose by 0.68% on
+5CNA. The experiment uses four matched pairs per case.
+
 [CPU rounds and CUDA completion](../devguide/rounds_results.md)
 compare assigning one and two frames per CPU worker. Two rounds
 finished earlier in **77 of 96** paired chunks on 5CNA. One round

@@ -32,6 +32,10 @@ The [block-local marks study](../devguide/block_results.md#reproduction)
 includes collision and saturation tests, exhaustive searches, workspace
 checks and timing of complete calls and reused sessions.
 
+The [CPU placement comparison](../devguide/placement_results.md#reproduction)
+assigns disjoint Linux CPU masks during chunk service. It checks
+both fixed assignments and adaptive choices.
+
 The [CPU round study](../devguide/rounds_results.md#reproduction)
 compares one and two rounds with an adaptive policy and an extra
 margin on the CPU forecast. It measures the interval from the end

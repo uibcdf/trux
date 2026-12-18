@@ -320,8 +320,11 @@ The [automatic study](adaptive_results.md) estimates available CPU
 service from input checks. The [startup study](overlap_results.md)
 tests recovery when all three workers return.
 The [CPU round study](rounds_results.md) measures the time left
-after device service. Test whether allocating disjoint cores to CUDA
-service and CPU construction reduces late frames at a fixed split.
+after device service.
+The [placement comparison](placement_results.md) changes CPU
+affinity for chunk service. Measure long streams with a stable
+worker pool and assess the benefit of learning the cost of a
+second round from actual completion times at each CPU budget.
 Check longer streams under memory
 pressure and competing tasks before selecting a default.
 Validate exported adjacency and
