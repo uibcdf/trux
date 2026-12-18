@@ -69,6 +69,13 @@ identical inputs and memory budgets. For synchronous updates alone,
 [measure the cost](../../devguide/fetch_results.md#session-capacity)
 of reserving pinned slots and unused frame capacity separately.
 
+The [worker startup comparison](../../devguide/overlap_results.md)
+uses `group_bench --overlap pool` or `--overlap share`.
+`OverlapSession` gives workers a short wait to start together.
+It measures the common interval of their input checks. Use
+`python -m benchmarks.device.overlap_report` to replay the archive
+or add `--directory` with the new timing, control and reference files.
+
 The [automatic scheduling comparison](../../devguide/adaptive_results.md)
 selects `group_bench --adaptive pool` for a change to the executor
 and `--adaptive share` for workers sharing physical cores on Linux.

@@ -8,6 +8,7 @@ from .balance import Balance
 from .balance_bench import WIDTH, fingerprint
 from .block_report import workspace
 from .chunk_report import NAMES, references
+from .overlap import estimate
 from .resident import MODES
 from .resident_report import rows
 from .steady import SteadyBalance
@@ -15,7 +16,7 @@ from .sustain import RateBalance, SustainedBalance, WorkerBalance
 from .sustain_bench import ROUTES, indices, lengths, schedule
 
 
-def check_sample(call, n, width, frames, elapsed):
+def check_sample(call, n, width, frames, elapsed, *, overlap=False):
     jobs, size = scan_shape(n, width, 3, frames)
     cpu, span = call["scan_cpu_ns"], call["scan_span_ns"]
     if (
@@ -23,8 +24,18 @@ def check_sample(call, n, width, frames, elapsed):
         or call["checked"] != jobs * size
         or not 0 < span <= call["scan_ns"] < elapsed
         or not 0 <= cpu <= jobs * span
-        or call["capacity"] != capacity(jobs, cpu, span)
     ):
+        raise ValueError("invalid CPU capacity measurement")
+    if overlap:
+        windows = call["scan_windows"]
+        if (
+            len(windows) != jobs
+            or type(call["scan_timeout"]) is not bool
+            or any(not (0 <= a < b <= span and 0 <= c <= b - a) for a, b, c in windows)
+            or estimate(windows) != (cpu, span, call["capacity"])
+        ):
+            raise ValueError("invalid validation overlap")
+    elif call["capacity"] != capacity(jobs, cpu, span):
         raise ValueError("invalid CPU capacity measurement")
     return call["capacity"]
 
@@ -77,18 +88,20 @@ def check_trial(
             if call["budget"] != limit or not 0 <= call["change_ns"] < elapsed:
                 raise ValueError("invalid CPU budget or resize timing")
             elapsed -= call["change_ns"]
-            if route in ("steady", "adaptive"):
+            if route in ("steady", "adaptive", "overlap"):
                 key = (
                     limit
                     if route == "steady"
-                    else check_sample(call, n, b, size, elapsed)
+                    else check_sample(
+                        call, n, b, size, elapsed, overlap=route == "overlap"
+                    )
                 )
-                if route == "adaptive":
+                if route in ("adaptive", "overlap"):
                     elapsed -= call["scan_ns"]
                 if key not in models:
                     models[key] = SteadyBalance(b, key)
                 model = models[key]
-        elif route in ("steady", "adaptive"):
+        elif route in ("steady", "adaptive", "overlap"):
             raise ValueError("missing CPU budget")
         if size == 1 or route == "gpu":
             count = 0

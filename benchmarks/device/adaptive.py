@@ -34,23 +34,27 @@ def check_slice(x, sites, width, dtype):
     return start, now(), cpu
 
 
-def scan(pool, gpu, xyz, jobs, size):
+def scan_slices(pool, gpu, xyz, jobs, size, reader):
     """Drain all input readers, even if validation or submission fails."""
     futures = []
     try:
         for start in range(len(xyz) - jobs * size, len(xyz), size):
             futures.append(
                 pool.submit(
-                    check_slice,
+                    reader,
                     xyz[start : start + size],
                     gpu._n,
                     gpu._batch,
                     gpu._dtype,
                 )
             )
-        samples = [f.result() for f in futures]
+        return [f.result() for f in futures]
     finally:
         wait(futures)
+
+
+def scan(pool, gpu, xyz, jobs, size):
+    samples = scan_slices(pool, gpu, xyz, jobs, size, check_slice)
     span = max(s[1] for s in samples) - min(s[0] for s in samples)
     return sum(s[2] for s in samples), span
 
@@ -66,20 +70,26 @@ class AdaptiveSession(BalancedSession):
         }
         self._balance = self._models[self._ceiling]
 
+    def _measure(self, xyz, jobs, size):
+        cpu, span = scan(self._pool, self._device, xyz, jobs, size)
+        return cpu, span, capacity(jobs, cpu, span), {}
+
     def _plan(self, xyz):
         gpu = self._device
         jobs, size = scan_shape(gpu._n, gpu._batch, self._ceiling, len(xyz))
         cpu = span = elapsed = 0
+        extra = {}
         if jobs:
             start = now()
-            cpu, span = scan(self._pool, gpu, xyz, jobs, size)
+            cpu, span, level, extra = self._measure(xyz, jobs, size)
             elapsed = now() - start
-            self._balance = self._models[capacity(jobs, cpu, span)]
+            self._balance = self._models[level]
         stats = dict(
             capacity=self._balance.workers,
             checked=jobs * size,
             scan_ns=elapsed,
             scan_cpu_ns=cpu,
             scan_span_ns=span,
+            **extra,
         )
         return self._balance.choose(len(xyz)), jobs * size, stats

@@ -32,6 +32,11 @@ The [block-local marks study](../devguide/block_results.md#reproduction)
 includes collision and saturation tests, exhaustive searches, workspace
 checks and timing of complete calls and reused sessions.
 
+The [worker startup study](../devguide/overlap_results.md#reproduction)
+replays the CPU time and wall interval for each validation task.
+The live comparison runs three policies in both orders. Keep the
+two regenerated weighted references with the controls and timings.
+
 The [automatic scheduling study](../devguide/adaptive_results.md#reproduction)
 compares four routes while the runner changes either the size of the
 worker pool or the number of physical cores the workers can use.

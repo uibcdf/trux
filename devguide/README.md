@@ -26,6 +26,7 @@ For the [cavity study](flood_results.md) use the final
 Historical commands use the package, file names and manifests of the
 revision under test. Run those commands from the indicated revision
 in a separate tree. Existing measurement files keep their original keys.
+The `adaptive` source manifest belongs to revision `d90b8ac`.
 The `steady` source manifest belongs to revision `6a70c50`.
 The `rate` source manifest belongs to revision `6098ab9`.
 The `worker` source manifest belongs to revision `8358bb5`.
@@ -66,6 +67,7 @@ with their consumers.
 
 | Where to start | What it covers |
 | --- | --- |
+| [CPU worker startup and recovery](overlap_results.md) | Recognizing simultaneous validation work and measuring its effect on session time |
 | [Automatic CPU capacity estimates](adaptive_results.md) | Measuring concurrent input checks when worker limits change without notice |
 | [Repeated chunks and CPU budgets](steady_results.md) | Constant chunk sizes, host thread limits, throughput and latency when the limits change |
 | [Cold and warm CPU timings](rate_results.md) | First chunk size, later throughput and the final CPU assignment in two sequences |

@@ -10,6 +10,13 @@ Measurements from 16–18 December 2026 on Ixtlilton, Linux x86-64, Intel
 Xeon E5-2630 v4. The local `0.1.0` build runs on CPU. GPU and hybrid
 results come from separate experiments on an RTX 2080 Ti.
 
+[Measuring worker startup](../devguide/overlap_results.md) improved
+detection of three available workers from **49 to 103 of 108** calls.
+On weighted QN the new scheduler saved **1.26%** with changes to
+the pool and **1.80%** with workers sharing cores against Adaptive.
+On 5CNA each won half the pairs. Supplying a known limit was faster
+than the new policy in all six shared-core 5CNA pairs.
+
 [Automatic CPU capacity estimates](../devguide/adaptive_results.md)
 reduced latency on the first QN chunk after a drop to one worker
 from **463.56 to 215.52 ms**. On complete sessions with synthetic

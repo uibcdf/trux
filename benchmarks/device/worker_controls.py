@@ -12,6 +12,7 @@ from .adaptive import AdaptiveSession
 from .collect import Collector
 from .grid_controls import data
 from .hint_reference import reference
+from .overlap import OverlapSession
 from .resident import MODES, signature
 from .steady import SteadySession
 from .sustain import RateSession, WorkerSession
@@ -50,12 +51,13 @@ def fail_then_reuse(session, xyz):
         raise ValueError("exposed partial results")
 
 
-def run(directory, *, rate=False, steady=False, adaptive=False):
+def run(directory, *, rate=False, steady=False, adaptive=False, overlap=False):
     session_cls = RateSession if rate else WorkerSession
     if steady:
         session_cls = SteadySession
-    if adaptive:
-        session_cls = AdaptiveSession
+    if adaptive or overlap:
+        session_cls = OverlapSession if overlap else AdaptiveSession
+    measured = adaptive or overlap
     devices, programs = load(directory, ["round"])
     copy = Collector(directory / "collect.so")
     programs["collect"] = copy.digest
@@ -94,7 +96,7 @@ def run(directory, *, rate=False, steady=False, adaptive=False):
                     raise ValueError("trained on recovery")
                 # Deliberate timing injection for coverage. The computed
                 # outputs still come from the real host and device workers.
-                models = session._models.values() if adaptive else [model]
+                models = session._models.values() if measured else [model]
                 for estimator in models:
                     estimator.observe(
                         dict(
@@ -134,7 +136,7 @@ def run(directory, *, rate=False, steady=False, adaptive=False):
                     workers=workers,
                     **(
                         {"capacities": [cold["capacity"], wide["capacity"]]}
-                        if adaptive
+                        if measured
                         else {}
                     ),
                     buffers=depth,
@@ -152,6 +154,7 @@ def run(directory, *, rate=False, steady=False, adaptive=False):
                     **({"route": "rate"} if rate else {}),
                     **({"route": "steady"} if steady else {}),
                     **({"route": "adaptive"} if adaptive else {}),
+                    **({"route": "overlap"} if overlap else {}),
                     weighted=weighted,
                     mode=mode,
                     geometry=digest,
@@ -171,5 +174,12 @@ if __name__ == "__main__":
     policy.add_argument("--rate", action="store_true")
     policy.add_argument("--steady", action="store_true")
     policy.add_argument("--adaptive", action="store_true")
+    policy.add_argument("--overlap", action="store_true")
     args = parser.parse_args()
-    run(args.directory, rate=args.rate, steady=args.steady, adaptive=args.adaptive)
+    run(
+        args.directory,
+        rate=args.rate,
+        steady=args.steady,
+        adaptive=args.adaptive,
+        overlap=args.overlap,
+    )

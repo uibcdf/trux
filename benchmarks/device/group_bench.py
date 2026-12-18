@@ -92,6 +92,7 @@ def worker_limits(pattern):
 
 
 POLICIES = ("gpu", "fixed", "sustained", "workers")
+OVERLAP_POLICIES = ("adaptive", "steady", "overlap")
 ADAPTIVE_POLICIES = ("gpu", "rate", "steady", "adaptive")
 STEADY_POLICIES = ("gpu", "rate", "steady")
 RATE_POLICIES = ("gpu", "sustained", "workers", "rate")
@@ -111,7 +112,7 @@ def run(args):
     native = trx.provider_info().native_sha256
     if digest != ref["input_digest"] or native != ref["native"]:
         raise ValueError("changed input or provider")
-    limits = args.adaptive or args.steady
+    limits = args.overlap or args.adaptive or args.steady
     pattern = limits or args.rate
     budgets = worker_limits(limits) if limits else None
     if args.policies or pattern:
@@ -122,7 +123,9 @@ def run(args):
             raise ValueError("the fixed route requires three slots")
         path = variable_groups(n, width, pattern or "variable")
         routes = RATE_POLICIES if args.rate else POLICIES
-        if args.adaptive:
+        if args.overlap:
+            routes = OVERLAP_POLICIES
+        elif args.adaptive:
             routes = ADAPTIVE_POLICIES
         elif args.steady:
             routes = STEADY_POLICIES
@@ -200,6 +203,7 @@ if __name__ == "__main__":
     parser.add_argument("--screen", action="store_true")
     compare = parser.add_mutually_exclusive_group()
     compare.add_argument("--policies", action="store_true")
+    compare.add_argument("--overlap", choices=("pool", "share"))
     compare.add_argument("--adaptive", choices=("pool", "share"))
     compare.add_argument("--steady", choices=("repeat", "budget"))
     compare.add_argument("--rate", choices=("long", "variable"))

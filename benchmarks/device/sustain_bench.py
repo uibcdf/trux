@@ -15,6 +15,7 @@ from .balance import BalancedSession
 from .balance_bench import WIDTH, fingerprint, service
 from .chunk_inputs import generate, geometry
 from .hybrid import HybridSession
+from .overlap import OverlapSession
 from .resident_report import rows
 from .steady import SteadySession, resize_pool
 from .stream import Session
@@ -114,6 +115,7 @@ def timed(
             "rate": RateSession,
             "steady": SteadySession,
             "adaptive": AdaptiveSession,
+            "overlap": OverlapSession,
         }[route]
         session = cls(lib, n, workers=3, **options)
     with session:
@@ -134,7 +136,7 @@ def timed(
                 if route == "steady":
                     session.set_workers(requested)
                 elif (
-                    route in ("rate", "adaptive")
+                    route in ("rate", "adaptive", "overlap")
                     and not shared
                     and requested != current
                 ):

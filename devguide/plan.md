@@ -316,11 +316,13 @@ The [fixed-size study](steady_results.md) tests repeated batches and
 explicit changes to the CPU pool. Next measure longer held-out streams
 under unannounced contention. Compare resizing with restarting the
 estimator at each change and account for cold workers on return.
-The [automatic study](adaptive_results.md) uses the measured overlap of
-input checks to infer available CPU service. Test how quickly the
-scheduler can recover full use of the CPU after a restriction ends.
-Validate underestimates during worker startup separately from the
-effect of memory pressure and competing tasks on longer trajectories.
+The [automatic study](adaptive_results.md) estimates available CPU
+service from input checks. The [startup study](overlap_results.md)
+tests recovery when all three workers return. Next compare the cost
+of one and two rounds of CPU work at the same measured capacity.
+Record how long the caller waits after CUDA service and the cost of
+leaving a partial group on the GPU. Check longer streams under memory
+pressure and competing tasks before selecting a default.
 Validate exported adjacency and
 concurrent CPU+GPU construction before choosing a public route.
 
