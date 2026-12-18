@@ -32,6 +32,10 @@ The [block-local marks study](../devguide/block_results.md#reproduction)
 includes collision and saturation tests, exhaustive searches, workspace
 checks and timing of complete calls and reused sessions.
 
+The [batch completion study](../devguide/finish_results.md#reproduction)
+compares two CUDA builds at fixed CPU assignments. Replay covers
+interleaved streams, isolated live calls and entirely failed batches.
+
 The [CPU placement comparison](../devguide/placement_results.md#reproduction)
 assigns disjoint Linux CPU masks during chunk service. It checks
 both fixed assignments and adaptive choices.

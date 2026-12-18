@@ -69,6 +69,12 @@ identical inputs and memory budgets. For synchronous updates alone,
 [measure the cost](../../devguide/fetch_results.md#session-capacity)
 of reserving pinned slots and unused frame capacity separately.
 
+The [batch completion experiment](../../devguide/finish_results.md)
+adds `-DTRX_DEFER_FINISH` to the round vote build. This changes
+multi-row synchronization for double and mixed arithmetic.
+`python -m benchmarks.device.finish_report` replays ordered streams,
+individual calls and failures across entire or partial batches.
+
 The [placement experiment](../../devguide/placement_results.md)
 uses `group_bench --placement one`, `--placement two` or
 `--placement steady` with four physical cores on Linux. Run

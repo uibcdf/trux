@@ -186,6 +186,9 @@ __global__ void wave(
     auto *slots = base_slots + frame*n;
     unsigned stride = wave_stride<T>(n);
     auto *group = groups + frame*stride;
+#if defined(TRX_DEFER_FINISH) && !defined(TRX_ROUND_VOTE)
+#error "deferred completion requires round votes"
+#endif
 #ifdef TRX_ROUND_VOTE
     // One vote per block. Reuse the unused slot array for election
     // priorities, so the next round cannot overwrite unread outcomes.
@@ -194,6 +197,11 @@ __global__ void wave(
 #else
     constexpr bool row_vote = false;
     auto *priority = group;
+#endif
+#if defined(TRX_DEFER_FINISH) && !defined(TRX_AUDIT)
+    constexpr bool defer_finish = row_vote;
+#else
+    constexpr bool defer_finish = false;
 #endif
     auto *marks = groups + batch*stride + (frame*stride + worker)*mark_words(capacity);
     __shared__ unsigned removed[cavity], boundary[max_cone], base;
@@ -235,6 +243,13 @@ __global__ void wave(
             overlap = __syncthreads_or(overlap);
             adjacent = __syncthreads_or(adjacent);
             win = ready && !overlap && !adjacent;
+        }
+        // Both paths have passed a proposal barrier. Every row that
+        // retired in the previous round has now incremented finished.
+        // The commit barrier below prevents any increments for this
+        // round until all blocks have finished reading the old count.
+        if constexpr (defer_finish) {
+            if (!left && gridDim.y > 1 && *finished == gridDim.y) return;
         }
         // A rejected bid is distinct from an invalid proposal or commit.
         bool aborted = pending && !ready;
@@ -344,11 +359,13 @@ __global__ void wave(
         // One row can proceed from the immutable votes. The next proposal
         // barrier precedes any writes to this group or to the mesh.
         // Multiple rows still share the finished counter.
-        if (!row_vote || gridDim.y > 1) grid.sync();
+        if (!row_vote || (!defer_finish && gridDim.y > 1)) grid.sync();
 #else
         grid.sync();
 #endif
-        if (gridDim.y == 1 ? !left : *finished == gridDim.y) return;
+        // Deferred rows participate through the next proposal, even
+        // when this was the final commit. A single row still exits here.
+        if (gridDim.y == 1 ? !left : (!defer_finish && *finished == gridDim.y)) return;
         if (!left) continue;
         // Keep losers in place. Refill winning workers in block order.
         if (win) q = next+rank;

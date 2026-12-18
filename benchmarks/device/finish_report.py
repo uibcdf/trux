@@ -1,0 +1,153 @@
+"""Replay CUDA completion trials, including geometry after failed rows."""
+
+import argparse
+import json
+from itertools import product
+from pathlib import Path
+
+from .chunk_report import CNA, QN, references
+from .collect_report import savings
+from .fetch_report import checks, controls, matched
+from .finish_bench import BUILDS, CONFIGS, WIDTHS, groups
+from .finish_controls import SITES, VARIANTS, cases
+from .group_bench import schedule
+from .live_report import ms, series, tail
+from .resident_report import rows
+from .round_report import failures
+from .span_report import extra, programs
+from .sustain_report import check_controls, check_trial, label
+
+CASES = tuple(product((True, False), ("mixed", "double"), (CNA, QN)))
+
+
+def read(directory, name):
+    if directory is None:
+        return rows("finish" + ("_" + name if name else ""))
+    return [
+        json.loads(s)
+        for s in (directory / f"{name or 'timed'}.jsonl").read_text().splitlines()
+    ]
+
+
+def validate(directory, native):
+    known = {}
+    checks(read(directory, "checks"), known, builds=BUILDS, repeats=1)
+    (control,) = read(directory, "controls")
+    (smoke,) = read(directory, "smoke")
+    controls(control, read(directory, "sessions"), smoke, known, builds=BUILDS)
+    (aborts,) = read(directory, "abnormal")
+    (one,) = read(directory, "one")
+    failures(aborts, one, native, known)
+    hybrid = read(directory, "hybrid")
+    check_controls(hybrid, native, builds=("defer", "collect"))
+    programs(hybrid[0], ("defer", "collect"), native, known)
+    (drain,) = read(directory, "drain")
+    programs(drain, VARIANTS, native, known)
+    if drain["sites"] != list(SITES) or drain["trials"] != list(cases()):
+        raise ValueError("changed survivor set")
+    return known
+
+
+def replay(records, refs, known):
+    result = {key: {k: [] for k in CONFIGS} for key in CASES}
+    mask = records[0]["cpu_mask"] if records else []
+    if (
+        len(mask) != 4
+        or sorted(set(mask)) != mask
+        or any(type(i) is not int or i < 0 for i in mask)
+    ):
+        raise ValueError("invalid CPU mask")
+    for r, (reverse, key) in zip(records, product((False, True), CASES), strict=True):
+        weighted, mode, n = key
+        ref, width = refs[n, weighted], WIDTHS[n]
+        programs(r, (*BUILDS, "collect"), ref["native"], known)
+        if (
+            any(r[k] != ref[k] for k in ("input", "n", "weighted", "input_digest"))
+            or r["mode"] != mode
+            or r["reverse"] != reverse
+            or r["width"] != width
+            or r["cpu_mask"] != mask
+        ):
+            raise ValueError("wrong workload or order")
+        for t, config in zip(
+            r["trials"], schedule(CONFIGS, False, reverse), strict=True
+        ):
+            route, build = config
+            if (
+                t["build"] != build
+                or len(t["sm_mhz"]) != 2
+                or any(type(h) is not int or h <= 0 for h in t["sm_mhz"])
+            ):
+                raise ValueError("invalid program order or clock")
+            check_trial(
+                t,
+                route,
+                ref,
+                groups=groups(n),
+                extra_bytes=width * extra(n, mode),
+                width=width,
+                mode=mode,
+                compact=True,
+                round_timing=True,
+            )
+            result[key][config].append(t)
+    return result
+
+
+def samples(trials):
+    session, chunk, live = [], [], []
+    for trial in trials:
+        session.append(trial["ns"])
+        calls = trial["calls"]
+        batch = calls[3:5]
+        chunk.append(
+            sum(c["ns"] for c in batch) / sum(c["device"] + c["host"] for c in batch)
+        )
+        live.append(sum(c["ns"] for c in calls[:3] + calls[5:]) / 6)
+    return session, chunk, live
+
+
+def report(directory=None):
+    refs = references(rows("chunk_inputs"))
+    if directory is not None and references(read(directory, "refs")) != refs:
+        raise ValueError("different independent mesh references")
+    known = validate(directory, refs[QN, True]["native"])
+    results = replay(read(directory, ""), refs, known)
+    calls = matched(read(directory, "calls"), refs, known, builds=BUILDS)
+    for (weighted, mode, n), data in results.items():
+        for route, name in (("gpu", "GPU"), ("fixed", "Hybrid")):
+            before, after = (data[route, build] for build in BUILDS)
+            a, b = samples(before), samples(after)
+            times = " | ".join(
+                f"{ms(x)} | {ms(y)} | {savings(y, x)}"
+                for x, y in zip(a[:2], b[:2], strict=True)
+            )
+            same = sum(
+                x["sm_mhz"][0] == y["sm_mhz"][0]
+                for x, y in zip(before, after, strict=True)
+            )
+            print(
+                f"| {label((n, weighted))} | {mode} | {name} | {times} | {savings(b[2], a[2])} | {same}/8 |"
+            )
+    for (weighted, mode, n), data in results.items():
+        before, after = (data["fixed", build] for build in BUILDS)
+        a, b = samples(before)[1], samples(after)[1]
+        late = []
+        for group in (before, after):
+            lag = [c["host_lag_ns"] for t in group for c in t["calls"][3:5]]
+            late.append(f"{sum(x > 0 for x in lag)}/16 | {sum(lag) / 1e6:.2f}")
+        print(
+            f"| {label((n, weighted))} | {mode} | {savings(b[:4], a[:4])} | {savings(b[4:], a[4:])} | {late[0]} | {late[1]} |"
+        )
+    for (n, weighted, mode), trials in calls.items():
+        x, y = (trials[k] for k in BUILDS)
+        a, b = series(x), series(y)
+        print(
+            f"| {label((n, weighted))} | {mode} | {ms(a)} | {ms(b)} | {savings(b, a)} | {tail(x)} | {tail(y)} |"
+        )
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--directory", type=Path, help="read a fresh run in scratch")
+    report(parser.parse_args().directory)

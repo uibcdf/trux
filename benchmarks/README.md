@@ -10,6 +10,13 @@ Measurements from 16–18 December 2026 on Ixtlilton, Linux x86-64, Intel
 Xeon E5-2630 v4. The local `0.1.0` build runs on CPU. GPU and hybrid
 results come from separate experiments on an RTX 2080 Ti.
 
+[Reusing a CUDA barrier across frames](../devguide/finish_results.md)
+reduced paired chunk time per frame by **0.87% to 1.81%** across
+eight weighted cases on GPU and hybrid routes. In complete sessions
+the same change ranged from a **0.37% cost** to a **1.66% saving**.
+These streams use synthetic motion and fixed weights. The option
+remains experimental.
+
 [Separating CPU cores for CUDA service](../devguide/placement_results.md)
 left the number of late CPU completions unchanged at fixed splits.
 Paired session time improved by 0.51% on QN and rose by 0.68% on

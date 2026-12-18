@@ -69,6 +69,7 @@ with their consumers.
 
 | Where to start | What it covers |
 | --- | --- |
+| [CUDA completion across frames](finish_results.md) | Reusing the proposal barrier for batch completion, with separate chunk and individual timings |
 | [Separate CPU masks](placement_results.md) | Reserving one core within the process for the CUDA caller while three others build CPU meshes |
 | [CPU rounds and CUDA completion](rounds_results.md) | Measuring outstanding CPU work and the benefit of filling the last GPU group |
 | [CPU worker startup and recovery](overlap_results.md) | Recognizing simultaneous validation work and measuring its effect on session time |
