@@ -12,6 +12,7 @@ from .collect import Collector
 from .grid_controls import data
 from .hint_reference import reference
 from .resident import MODES, signature
+from .steady import SteadySession
 from .sustain import RateSession, WorkerSession
 from .trajectory import broadcast
 from .whole import load
@@ -48,8 +49,10 @@ def fail_then_reuse(session, xyz):
         raise ValueError("exposed partial results")
 
 
-def run(directory, *, rate=False):
+def run(directory, *, rate=False, steady=False):
     session_cls = RateSession if rate else WorkerSession
+    if steady:
+        session_cls = SteadySession
     devices, programs = load(directory, ["round"])
     copy = Collector(directory / "collect.so")
     programs["collect"] = copy.digest
@@ -103,7 +106,20 @@ def run(directory, *, rate=False):
                 wide = session.last_stats
                 if wide["host"] != 8 // workers * workers or model.wave_ns != 1:
                     raise ValueError("wrong split or timing contamination")
-            if any(signature(xyz, result) != digest for result in (first, second)):
+                outputs = [first, second]
+                if steady:
+                    for budget in (1, workers):
+                        session.set_workers(budget)
+                        outputs.append(session.sequence(xyz))
+                        count = wide["host"] if budget == workers else budget
+                        if (
+                            session.last_stats["host"] != count
+                            or session.last_stats["workers"] > budget
+                        ):
+                            raise ValueError("wrong worker budget")
+                    if session._balance is not model or model.wave_ns != 1:
+                        raise ValueError("lost saved CPU estimate")
+            if any(signature(xyz, result) != digest for result in outputs):
                 raise ValueError("changed geometry after reuse")
             trials.append(
                 dict(
@@ -121,6 +137,7 @@ def run(directory, *, rate=False):
             json.dumps(
                 dict(
                     **({"route": "rate"} if rate else {}),
+                    **({"route": "steady"} if steady else {}),
                     weighted=weighted,
                     mode=mode,
                     geometry=digest,
@@ -136,6 +153,8 @@ def run(directory, *, rate=False):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("directory", type=Path)
-    parser.add_argument("--rate", action="store_true")
+    policy = parser.add_mutually_exclusive_group()
+    policy.add_argument("--rate", action="store_true")
+    policy.add_argument("--steady", action="store_true")
     args = parser.parse_args()
-    run(args.directory, rate=args.rate)
+    run(args.directory, rate=args.rate, steady=args.steady)

@@ -15,6 +15,7 @@ from .balance_bench import WIDTH, fingerprint, service
 from .chunk_inputs import generate, geometry
 from .hybrid import HybridSession
 from .resident_report import rows
+from .steady import SteadySession, resize_pool
 from .stream import Session
 from .sustain import RateSession, SustainedSession, WorkerSession
 from .whole import load, orders
@@ -64,6 +65,7 @@ def timed(
     width=None,
     mode="mixed",
     compact=False,
+    budgets=None,
 ):
     n = len(seed)
     width = WIDTH[n] if width is None else width
@@ -87,6 +89,7 @@ def timed(
             "fixed": HybridSession,
             "workers": WorkerSession,
             "rate": RateSession,
+            "steady": SteadySession,
         }[route]
         session = cls(lib, n, workers=3, **options)
     with session:
@@ -98,13 +101,29 @@ def timed(
             first = session.prime(seed)
             status = session.last_stats["status"]
         primed = now()
-        for x in chunks:
+        current = 3
+        for i, x in enumerate(chunks):
+            if budgets is not None:
+                requested = budgets[i]
+                change = now()
+                if route == "steady":
+                    session.set_workers(requested)
+                elif route == "rate" and requested != current:
+                    # Limit actual construction threads without telling
+                    # the original scheduler about the smaller pool.
+                    with session._lock:
+                        resize_pool(session, requested)
+                change_ns = now() - change
+                current = requested
             if len(x) == 1:
                 result, stats = live(session, x[0], route)
             else:
                 result, stats = service(
                     session, route, x, w, 3 if route == "fixed" else width
                 )
+            if budgets is not None:
+                stats.update(budget=requested, change_ns=change_ns)
+                stats["ns"] += change_ns
             outputs.append(result)
             calls.append(stats)
         served = now()

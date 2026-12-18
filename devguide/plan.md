@@ -312,6 +312,10 @@ The [calibration study](rate_results.md) separates the first assignment
 from later CPU costs. Keep both worker policies for a test with longer
 fixed-size streams and held-out trajectories. Check recovery after a
 change in host load and count runs where all later calls stay on the GPU.
+The [fixed-size study](steady_results.md) tests repeated batches and
+explicit changes to the CPU pool. Next measure longer held-out streams
+under unannounced contention. Compare resizing with restarting the
+estimator at each change and account for cold workers on return.
 Validate exported adjacency and
 concurrent CPU+GPU construction before choosing a public route.
 

@@ -69,6 +69,9 @@ def variable_groups(n, width, pattern="variable"):
     path = cycle([*range(1, end + 1), *range(end - 1, -1, -1)])
     if pattern == "variable":
         sizes = (1, 6 * width + 1, 2 * width - 1, 12 * width + 2, 6 * width - 1, 1)
+    elif pattern in ("repeat", "budget"):
+        size = 6 * width + (1 if pattern == "budget" else -1)
+        sizes = [size] * len(worker_limits(pattern))
     elif pattern == "long":
         sizes = (12 * width + 2, *((6 * width - 1, 6 * width + 1) * 2))
     else:
@@ -76,9 +79,16 @@ def variable_groups(n, width, pattern="variable"):
     return [list(islice(path, count)) for count in sizes]
 
 
+def worker_limits(pattern):
+    if pattern == "repeat":
+        return [3] * 12
+    if pattern == "budget":
+        return [3] * 4 + [1] * 4 + [3] * 4
+    raise ValueError("unknown worker schedule")
+
+
 POLICIES = ("gpu", "fixed", "sustained", "workers")
-
-
+STEADY_POLICIES = ("gpu", "rate", "steady")
 RATE_POLICIES = ("gpu", "sustained", "workers", "rate")
 
 
@@ -96,14 +106,18 @@ def run(args):
     native = trx.provider_info().native_sha256
     if digest != ref["input_digest"] or native != ref["native"]:
         raise ValueError("changed input or provider")
-    if args.policies or args.rate:
+    pattern = args.steady or args.rate
+    budgets = worker_limits(args.steady) if args.steady else None
+    if args.policies or pattern:
         if args.screen or len(args.widths) != 1:
             raise ValueError("policy comparison requires one group size and no screen")
         (width,) = args.widths
         if width < 3:
             raise ValueError("the fixed route requires three slots")
-        path = variable_groups(n, width, args.rate or "variable")
+        path = variable_groups(n, width, pattern or "variable")
         routes = RATE_POLICIES if args.rate else POLICIES
+        if args.steady:
+            routes = STEADY_POLICIES
         configs = [(route, True, width) for route in routes]
     else:
         path = groups(n, args.screen)
@@ -136,6 +150,7 @@ def run(args):
                     collect=copy,
                     width=width,
                     compact=compact,
+                    budgets=budgets,
                     mode=args.mode,
                 )
                 t["sm_mhz"] = [start, read()]
@@ -159,7 +174,7 @@ def run(args):
                 programs=programs,
                 reverse=args.reverse,
                 screen=args.screen,
-                **({"pattern": args.rate} if args.rate else {}),
+                **({"pattern": pattern} if pattern else {}),
                 trials=trials,
             )
         ),
@@ -176,6 +191,7 @@ if __name__ == "__main__":
     parser.add_argument("--screen", action="store_true")
     compare = parser.add_mutually_exclusive_group()
     compare.add_argument("--policies", action="store_true")
+    compare.add_argument("--steady", choices=("repeat", "budget"))
     compare.add_argument("--rate", choices=("long", "variable"))
     parser.add_argument("--mode", choices=("mixed", "double"), default="mixed")
     parser.add_argument("--widths", nargs="+", type=int, required=True)

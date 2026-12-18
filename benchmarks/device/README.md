@@ -69,6 +69,14 @@ identical inputs and memory budgets. For synchronous updates alone,
 [measure the cost](../../devguide/fetch_results.md#session-capacity)
 of reserving pinned slots and unused frame capacity separately.
 
+The [fixed-size comparison](../../devguide/steady_results.md) uses
+`group_bench --steady repeat` for constant host capacity and
+`--steady budget` for an explicit change in the available workers.
+`SteadySession.set_workers(count)` changes a live session between
+calls. Set a limit from one through the original number of CPU
+workers. A separate host core still serves the GPU. Replay with
+`python -m benchmarks.device.steady_report`.
+
 The [calibration comparison](../../devguide/rate_results.md) selects
 `group_bench --rate long` or `--rate variable` with one group size.
 `RateSession` can start with two CPU rounds on long chunks. It

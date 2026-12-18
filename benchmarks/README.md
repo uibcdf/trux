@@ -10,6 +10,14 @@ Measurements from 16–17 December 2026 on Ixtlilton, Linux x86-64, Intel
 Xeon E5-2630 v4. The local `0.1.0` build runs on CPU. GPU and hybrid
 results come from separate experiments on an RTX 2080 Ti.
 
+[Fixed-size streams and changing CPU budgets](../devguide/steady_results.md)
+tested twelve chunks with fixed weights and mixed GPU arithmetic.
+When the caller reduced the CPU worker limit from three to one and
+restored it, the new hybrid scheduler saved **9.53%** on 5CNA and
+**9.92%** on QN against the previous policy. The savings against
+GPU service alone were **4.99%** and **6.69%**. Both tests used
+synthetic motion. The caller supplied the limits.
+
 [Separating the cost of starting the CPU workers](../devguide/rate_results.md)
 reduced the time for four later 5CNA chunks by **7.91%** against
 the previous worker policy. The same comparison on 8GLV QN saved

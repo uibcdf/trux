@@ -5,7 +5,7 @@ from itertools import product
 from .block_report import workspace
 from .chunk_report import CNA, QN, references
 from .collect_report import savings
-from .group_bench import POLICIES, schedule, variable_groups
+from .group_bench import POLICIES, schedule, variable_groups, worker_limits
 from .hint_reference import reference
 from .live_report import ms
 from .resident import MODES
@@ -94,6 +94,9 @@ def verify(records, refs, known, cases=CASES, *, policies=POLICIES, pattern="var
                 mode=mode,
                 compact=True,
                 extra_bytes=width * extra(n, mode),
+                budgets=worker_limits(pattern)
+                if pattern in ("repeat", "budget")
+                else None,
             )
             batch[route].append(t)
     return results

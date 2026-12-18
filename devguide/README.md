@@ -26,6 +26,7 @@ For the [cavity study](flood_results.md) use the final
 Historical commands use the package, file names and manifests of the
 revision under test. Run those commands from the indicated revision
 in a separate tree. Existing measurement files keep their original keys.
+The `rate` source manifest belongs to revision `6098ab9`.
 The `worker` source manifest belongs to revision `8358bb5`.
 The `transfer` source manifest belongs to revision `0907829`.
 The `round` source manifest belongs to revision `a55e1dd`.
@@ -64,6 +65,7 @@ with their consumers.
 
 | Where to start | What it covers |
 | --- | --- |
+| [Repeated chunks and CPU budgets](steady_results.md) | Constant chunk sizes, host thread limits, throughput and latency when the limits change |
 | [Cold and warm CPU timings](rate_results.md) | First chunk size, later throughput and the final CPU assignment in two sequences |
 | [Adaptive CPU assignments](worker_results.md) | Complete sessions, calibration cost and the effect of changing chunk sizes |
 | [Compact GPU transfers](transfer_results.md) | Pinned memory, group size and timings with a fixed share of CPU geometry |

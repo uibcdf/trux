@@ -9,6 +9,7 @@ from .block_report import workspace
 from .chunk_report import NAMES, references
 from .resident import MODES
 from .resident_report import rows
+from .steady import SteadyBalance
 from .sustain import RateBalance, SustainedBalance, WorkerBalance
 from .sustain_bench import ROUTES, indices, lengths, schedule
 
@@ -23,6 +24,7 @@ def check_trial(
     width=None,
     mode="mixed",
     compact=False,
+    budgets=None,
 ):
     n = ref["n"]
     b = WIDTH[n] if width is None else width
@@ -48,7 +50,23 @@ def check_trial(
         groups, sizes = indices(b), lengths(b)
     else:
         sizes = list(map(len, groups))
-    for call, size, group in zip(t["calls"], sizes, groups, strict=True):
+    models = {}
+    if budgets is None:
+        budgets = [None] * len(groups)
+    for call, size, group, limit in zip(
+        t["calls"], sizes, groups, budgets, strict=True
+    ):
+        elapsed = call["ns"]
+        if limit is not None:
+            if call["budget"] != limit or not 0 <= call["change_ns"] < elapsed:
+                raise ValueError("invalid CPU budget or resize timing")
+            elapsed -= call["change_ns"]
+            if route == "steady":
+                if limit not in models:
+                    models[limit] = SteadyBalance(b, limit)
+                model = models[limit]
+        elif route == "steady":
+            raise ValueError("missing CPU budget")
         if size == 1 or route == "gpu":
             count = 0
         elif route == "fixed":
@@ -64,15 +82,15 @@ def check_trial(
         ):
             raise ValueError("changed geometry, scheduling or recovery")
         workers = call["workers"]
-        if not int(count > 0) <= workers <= min(count, 3):
+        if not int(count > 0) <= workers <= min(count, limit or 3):
             raise ValueError("invalid CPU workers")
         if route == "gpu" or size == 1:
             continue
         device = call["device_ns"]
         span, overlap = call["host_span_ns"], call["overlap_worker_ns"]
         if (
-            not 0 < device <= call["ns"]
-            or not 0 <= span <= call["ns"]
+            not 0 < device <= elapsed
+            or not 0 <= span <= elapsed
             or not 0 <= overlap <= workers * min(device, span)
             or (count and not overlap)
             or (not count and span)
