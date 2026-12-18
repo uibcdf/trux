@@ -32,6 +32,11 @@ The [block-local marks study](../devguide/block_results.md#reproduction)
 includes collision and saturation tests, exhaustive searches, workspace
 checks and timing of complete calls and reused sessions.
 
+The [submission size comparison](../devguide/split_results.md#reproduction)
+loads both completion policies in one binary. It checks the compiled
+SM 75 kernels, observes launches with CUPTI and replays both parent
+comparisons without requiring a profiler on the replay host.
+
 The [batch completion study](../devguide/finish_results.md#reproduction)
 compares two CUDA builds at fixed CPU assignments. Replay covers
 interleaved streams, isolated live calls and entirely failed batches.

@@ -304,9 +304,12 @@ for individual double and mixed updates. Qualify chunk throughput
 separately for each input and host assignment before adopting it.
 The [multi-frame completion study](finish_results.md) reuses the
 next proposal barrier to count finished frames. Keep this option
-experimental. Test separate compiled kernels for individual calls
-and batches so changes to the batch path can leave the one-frame
-instruction sequence intact. Compare both within the same session.
+experimental. The [dispatch comparison](split_results.md) selects
+separate compiled kernels for individual calls and batches in the
+same session. The SM 75 wave code matches each parent. Test stable
+device load with continuous input and occasional individual calls
+before selecting a default. Separate timer variation at session
+boundaries from changes in measured device work.
 The [compact transfers](transfer_results.md) cut the pinned payload
 in half. Test longer sessions with the adaptive hybrid policy before
 selecting group sizes. Keep CPU ownership of frames fixed in controls.

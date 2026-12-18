@@ -24,6 +24,18 @@ CONFIGS = tuple(product(("gpu", "fixed"), BUILDS))
 WIDTHS = {QN: 4, CNA: 9}
 
 
+SPLIT_BUILDS = (*BUILDS, "split")
+
+
+def split_order(reverse):
+    # Rotate the builds within each route. Swap the route order on the
+    # return pass, and reverse each triple to cover all six permutations.
+    routes = ("fixed", "gpu") if reverse else ("gpu", "fixed")
+    for i in range(len(SPLIT_BUILDS)):
+        order = SPLIT_BUILDS[i:] + SPLIT_BUILDS[:i]
+        yield from product(routes, order[::-1] if reverse else order)
+
+
 def groups(n):
     # The reference sequence has a fixed length independent of device capacity.
     end = 4 * WIDTH[n]
@@ -50,13 +62,19 @@ def run(args):
         raise ValueError("changed input or provider")
     path = groups(n)
     chunks = [np.ascontiguousarray(xyz[g]) for g in path]
-    devices, programs = load(args.directory, BUILDS)
+    builds = SPLIT_BUILDS if args.split else BUILDS
+    order = (
+        split_order(args.reverse)
+        if args.split
+        else schedule(CONFIGS, False, args.reverse)
+    )
+    devices, programs = load(args.directory, builds)
     copy = Collector(args.directory / "collect.so")
     programs["collect"] = copy.digest
     trials = []
     read, close = clock_reader()
     try:
-        for build in BUILDS:
+        for build in builds:
             with Session(
                 devices[build].path, n, weights=weights, mode=args.mode, collect=copy
             ) as warm:
@@ -66,7 +84,7 @@ def run(args):
                         raise ValueError("warmup recovery")
                 if check_mesh(xyz[0], seed) != ref["frames"][0]:
                     raise ValueError("warmup mismatch")
-        for route, build in schedule(CONFIGS, False, args.reverse):
+        for route, build in order:
             try:
                 os.sched_setaffinity(0, {min(mask)} if route == "gpu" else mask)
                 start = read()
@@ -116,4 +134,7 @@ if __name__ == "__main__":
     parser.add_argument("--mode", choices=("mixed", "double"), required=True)
     parser.add_argument("--weighted", action="store_true")
     parser.add_argument("--reverse", action="store_true")
+    parser.add_argument(
+        "--split", action="store_true", help="compare dispatch and both parent kernels"
+    )
     run(parser.parse_args())

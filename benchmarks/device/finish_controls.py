@@ -52,7 +52,7 @@ def inspect(device, p, w, mode, step, failed):
     return [states[:, 0].tolist(), offset, signature(x[live], meshes)]
 
 
-def cases(devices=None):
+def cases(devices=None, *, variants=VARIANTS):
     rng = np.random.default_rng(36193)
     shape = (len(SITES), SIZE)
     points = rng.normal(size=(*shape, 3))
@@ -70,7 +70,7 @@ def cases(devices=None):
                 sum(len(m[0]) for m in meshes),
                 signature(points[live], meshes),
             ]
-            for build, mode, step in product(VARIANTS, ("double", "mixed"), STEPS):
+            for build, mode, step in product(variants, ("double", "mixed"), STEPS):
                 measured = (
                     expected
                     if devices is None
@@ -86,15 +86,17 @@ def cases(devices=None):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("directory", type=Path)
+    parser.add_argument("--build", choices=("defer", "split"), default="defer")
     args = parser.parse_args()
-    devices, programs = load(args.directory, VARIANTS)
+    variants = (args.build, "smoke")
+    devices, programs = load(args.directory, variants)
     print(
         json.dumps(
             dict(
                 native=trx.provider_info().native_sha256,
                 programs=programs,
                 sites=SITES,
-                trials=list(cases(devices)),
+                trials=list(cases(devices, variants=variants)),
             )
         )
     )

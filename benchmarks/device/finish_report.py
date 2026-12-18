@@ -8,8 +8,8 @@ from pathlib import Path
 from .chunk_report import CNA, QN, references
 from .collect_report import savings
 from .fetch_report import checks, controls, matched
-from .finish_bench import BUILDS, CONFIGS, WIDTHS, groups
-from .finish_controls import SITES, VARIANTS, cases
+from .finish_bench import BUILDS, CONFIGS, SPLIT_BUILDS, WIDTHS, groups, split_order
+from .finish_controls import SITES, cases
 from .group_bench import schedule
 from .live_report import ms, series, tail
 from .resident_report import rows
@@ -20,36 +20,50 @@ from .sustain_report import check_controls, check_trial, label
 CASES = tuple(product((True, False), ("mixed", "double"), (CNA, QN)))
 
 
-def read(directory, name):
+def read(directory, name, study="finish"):
     if directory is None:
-        return rows("finish" + ("_" + name if name else ""))
+        return rows(study + ("_" + name if name else ""))
     return [
         json.loads(s)
         for s in (directory / f"{name or 'timed'}.jsonl").read_text().splitlines()
     ]
 
 
-def validate(directory, native):
+def validate(directory, native, *, study="finish", builds=BUILDS):
+    def load(name):
+        return read(directory, name, study)
+
     known = {}
-    checks(read(directory, "checks"), known, builds=BUILDS, repeats=1)
-    (control,) = read(directory, "controls")
-    (smoke,) = read(directory, "smoke")
-    controls(control, read(directory, "sessions"), smoke, known, builds=BUILDS)
-    (aborts,) = read(directory, "abnormal")
-    (one,) = read(directory, "one")
+    candidate = builds[-1]
+    checks(load("checks"), known, builds=builds, repeats=1)
+    (control,) = load("controls")
+    (smoke,) = load("smoke")
+    controls(control, load("sessions"), smoke, known, builds=builds)
+    (aborts,) = load("abnormal")
+    (one,) = load("one")
     failures(aborts, one, native, known)
-    hybrid = read(directory, "hybrid")
-    check_controls(hybrid, native, builds=("defer", "collect"))
-    programs(hybrid[0], ("defer", "collect"), native, known)
-    (drain,) = read(directory, "drain")
-    programs(drain, VARIANTS, native, known)
-    if drain["sites"] != list(SITES) or drain["trials"] != list(cases()):
+    hybrid = load("hybrid")
+    check_controls(hybrid, native, builds=(candidate, "collect"))
+    programs(hybrid[0], (candidate, "collect"), native, known)
+    (drain,) = load("drain")
+    variants = (candidate, "smoke")
+    programs(drain, variants, native, known)
+    if drain["sites"] != list(SITES) or drain["trials"] != list(
+        cases(variants=variants)
+    ):
         raise ValueError("changed survivor set")
     return known
 
 
-def replay(records, refs, known):
-    result = {key: {k: [] for k in CONFIGS} for key in CASES}
+def replay(records, refs, known, *, split=False):
+    builds = SPLIT_BUILDS if split else BUILDS
+    configs = tuple(product(("gpu", "fixed"), builds))
+    result = {key: {k: [] for k in configs} for key in CASES}
+    turns = [
+        (reverse, key)
+        for reverse, key in product((False, True), CASES)
+        if not (split and reverse and key[1] == "double")
+    ]
     mask = records[0]["cpu_mask"] if records else []
     if (
         len(mask) != 4
@@ -57,10 +71,10 @@ def replay(records, refs, known):
         or any(type(i) is not int or i < 0 for i in mask)
     ):
         raise ValueError("invalid CPU mask")
-    for r, (reverse, key) in zip(records, product((False, True), CASES), strict=True):
+    for r, (reverse, key) in zip(records, turns, strict=True):
         weighted, mode, n = key
         ref, width = refs[n, weighted], WIDTHS[n]
-        programs(r, (*BUILDS, "collect"), ref["native"], known)
+        programs(r, (*builds, "collect"), ref["native"], known)
         if (
             any(r[k] != ref[k] for k in ("input", "n", "weighted", "input_digest"))
             or r["mode"] != mode
@@ -69,9 +83,8 @@ def replay(records, refs, known):
             or r["cpu_mask"] != mask
         ):
             raise ValueError("wrong workload or order")
-        for t, config in zip(
-            r["trials"], schedule(CONFIGS, False, reverse), strict=True
-        ):
+        order = split_order(reverse) if split else schedule(CONFIGS, False, reverse)
+        for t, config in zip(r["trials"], order, strict=True):
             route, build = config
             if (
                 t["build"] != build

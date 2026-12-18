@@ -69,6 +69,13 @@ identical inputs and memory budgets. For synchronous updates alone,
 [measure the cost](../../devguide/fetch_results.md#session-capacity)
 of reserving pinned slots and unused frame capacity separately.
 
+The [dispatch experiment](../../devguide/split_results.md) adds
+`-DTRX_SPLIT_FINISH` to the deferred completion build. Selection
+uses the frame count of each submission, including a final group
+of one. Run `python -m benchmarks.device.split_report` to replay
+the timings, wave instruction digests and sampled launch sequence.
+Only the separate launch trace needs CUPTI.
+
 The [batch completion experiment](../../devguide/finish_results.md)
 adds `-DTRX_DEFER_FINISH` to the round vote build. This changes
 multi-row synchronization for double and mixed arithmetic.

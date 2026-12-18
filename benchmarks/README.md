@@ -10,6 +10,13 @@ Measurements from 16–18 December 2026 on Ixtlilton, Linux x86-64, Intel
 Xeon E5-2630 v4. The local `0.1.0` build runs on CPU. GPU and hybrid
 results come from separate experiments on an RTX 2080 Ti.
 
+[Selecting the kernel by frame count](../devguide/split_results.md)
+preserved both sets of compiled instructions. Over 16 workloads,
+the median paired session time fell **0.65%** against the original
+round votes and rose **0.30%** against deferred completion. These
+differences are small and vary by workload. The selector remains
+an experimental CUDA option.
+
 [Reusing a CUDA barrier across frames](../devguide/finish_results.md)
 reduced paired chunk time per frame by **0.87% to 1.81%** across
 eight weighted cases on GPU and hybrid routes. In complete sessions

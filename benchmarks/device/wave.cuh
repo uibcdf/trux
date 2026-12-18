@@ -153,7 +153,14 @@ __device__ unsigned audit_ridges(const double *p, bool weighted, const uint4 *me
 #include "elect.cuh"
 #endif
 
-template<class T, bool Mixed, bool Elect>
+#if defined(TRX_SPLIT_FINISH) && !defined(TRX_DEFER_FINISH)
+#error "separate completion kernels require deferred batch completion"
+#endif
+#if defined(TRX_DEFER_FINISH) && !defined(TRX_ROUND_VOTE)
+#error "deferred completion requires round votes"
+#endif
+
+template<class T, bool Mixed, bool Elect, bool defer_finish>
 __global__ void wave(
 #ifdef TRX_EARLY_READ
                      // The xyzw rows occupy a disjoint read-only region
@@ -186,9 +193,6 @@ __global__ void wave(
     auto *slots = base_slots + frame*n;
     unsigned stride = wave_stride<T>(n);
     auto *group = groups + frame*stride;
-#if defined(TRX_DEFER_FINISH) && !defined(TRX_ROUND_VOTE)
-#error "deferred completion requires round votes"
-#endif
 #ifdef TRX_ROUND_VOTE
     // One vote per block. Reuse the unused slot array for election
     // priorities, so the next round cannot overwrite unread outcomes.
@@ -198,11 +202,7 @@ __global__ void wave(
     constexpr bool row_vote = false;
     auto *priority = group;
 #endif
-#if defined(TRX_DEFER_FINISH) && !defined(TRX_AUDIT)
-    constexpr bool defer_finish = row_vote;
-#else
-    constexpr bool defer_finish = false;
-#endif
+    static_assert(!defer_finish || row_vote);
     auto *marks = groups + batch*stride + (frame*stride + worker)*mark_words(capacity);
     __shared__ unsigned removed[cavity], boundary[max_cone], base;
     unsigned q = begin+worker, next = begin+gridDim.x, left = end-begin;
@@ -374,6 +374,24 @@ __global__ void wave(
     }
 }
 
+// Select once per phase, before querying occupancy. Use the actual
+// submission size, not the reserved capacity of a streaming session.
+// Any final grid with one row still exits at its own last commit.
+template<class T, bool Mixed, bool Elect>
+auto select_wave(unsigned batch) {
+#if defined(TRX_DEFER_FINISH) && !defined(TRX_AUDIT)
+    if constexpr (std::is_same_v<T,double>) {
+#ifdef TRX_SPLIT_FINISH
+        if (batch == 1) return wave<T,Mixed,Elect,false>;
+#endif
+        return wave<T,Mixed,Elect,true>;
+    } else
+#endif
+    {
+        return wave<T,Mixed,Elect,false>;
+    }
+}
+
 template<class T, bool Mixed>
 cudaError_t launch_waves(const T *p, unsigned n, bool weighted, unsigned step,
                          uint4 *mesh, unsigned capacity, Frame *s, void *scratch, unsigned batch) {
@@ -451,8 +469,8 @@ cudaError_t launch_waves(const T *p, unsigned n, bool weighted, unsigned step,
         return cudaSuccess;
     };
 #ifdef TRX_ELECT_UNTIL
-    status = run(wave<T,Mixed,true>,std::min(n,unsigned(TRX_ELECT_UNTIL)),workers);
+    status = run(select_wave<T,Mixed,true>(batch),std::min(n,unsigned(TRX_ELECT_UNTIL)),workers);
     if (status != cudaSuccess || begin == n) return status;
 #endif
-    return run(wave<T,Mixed,false>,n,stride);
+    return run(select_wave<T,Mixed,false>(batch),n,stride);
 }
