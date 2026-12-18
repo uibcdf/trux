@@ -63,6 +63,17 @@ def clock_reader():
     return read, lib.nvmlShutdown
 
 
+def variable_groups(n, width):
+    """Keep the same ordered path across cold, short and long calls."""
+    end = 4 * WIDTH[n]
+    path = cycle([*range(1, end + 1), *range(end - 1, -1, -1)])
+    sizes = (1, 6 * width + 1, 2 * width - 1, 12 * width + 2, 6 * width - 1, 1)
+    return [list(islice(path, count)) for count in sizes]
+
+
+POLICIES = ("gpu", "fixed", "sustained", "workers")
+
+
 def run(args):
     mask = os.sched_getaffinity(0)
     if len(mask) != 4:
@@ -77,9 +88,18 @@ def run(args):
     native = trx.provider_info().native_sha256
     if digest != ref["input_digest"] or native != ref["native"]:
         raise ValueError("changed input or provider")
-    path = groups(n, args.screen)
+    if args.policies:
+        if args.screen or len(args.widths) != 1:
+            raise ValueError("policy comparison requires one group size and no screen")
+        (width,) = args.widths
+        if width < 3:
+            raise ValueError("the fixed route requires three slots")
+        path = variable_groups(n, width)
+        configs = [(route, True, width) for route in POLICIES]
+    else:
+        path = groups(n, args.screen)
+        configs = layout(args.widths, args.screen)
     chunks = [np.ascontiguousarray(xyz[g]) for g in path]
-    configs = layout(args.widths, args.screen)
     devices, programs = load(args.directory, ["round"])
     copy = Collector(args.directory / "collect.so")
     programs["collect"] = copy.digest
@@ -144,6 +164,7 @@ if __name__ == "__main__":
     parser.add_argument("--weighted", action="store_true")
     parser.add_argument("--reverse", action="store_true")
     parser.add_argument("--screen", action="store_true")
+    parser.add_argument("--policies", action="store_true")
     parser.add_argument("--mode", choices=("mixed", "double"), default="mixed")
     parser.add_argument("--widths", nargs="+", type=int, required=True)
     run(parser.parse_args())

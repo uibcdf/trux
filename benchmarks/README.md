@@ -10,6 +10,13 @@ Measurements from 16–17 December 2026 on Ixtlilton, Linux x86-64, Intel
 Xeon E5-2630 v4. The local `0.1.0` build runs on CPU. GPU and hybrid
 results come from separate experiments on an RTX 2080 Ti.
 
+[Scheduling CPU workers alongside the GPU](../devguide/worker_results.md)
+saved **5.57%** over GPU service alone and **10.88%** over the previous
+adaptive scheduler on weighted QN with mixed arithmetic. The largest
+gain came on the first chunk. In [the next three chunks](../devguide/worker_results.md#after-calibration),
+the difference against the previous policy narrowed to a 0.89% saving
+on QN and a 2.44% slowdown on 5CNA. Both use synthetic motion.
+
 [Compact CUDA transfers](../devguide/transfer_results.md) halve the
 pinned payload for cell indices. On weighted QN in mixed arithmetic,
 combining 16-bit transfers with groups of four instead of three

@@ -16,7 +16,7 @@ from .chunk_inputs import generate, geometry
 from .hybrid import HybridSession
 from .resident_report import rows
 from .stream import Session
-from .sustain import SustainedSession
+from .sustain import SustainedSession, WorkerSession
 from .whole import load, orders
 
 ROUTES = ("gpu", "balanced", "sustained")
@@ -85,6 +85,7 @@ def timed(
             "sustained": SustainedSession,
             "balanced": BalancedSession,
             "fixed": HybridSession,
+            "workers": WorkerSession,
         }[route]
         session = cls(lib, n, workers=3, **options)
     with session:

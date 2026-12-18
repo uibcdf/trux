@@ -30,3 +30,26 @@ class SustainedSession(BalancedSession):
     def __init__(self, library, sites, *, frames, workers, **options):
         super().__init__(library, sites, frames=frames, workers=workers, **options)
         self._balance = SustainedBalance(frames, workers)
+
+
+class WorkerBalance(SustainedBalance):
+    """Probe one worker round, then price full rounds up to two device groups."""
+
+    def choose(self, frames):
+        if frames <= self.width:
+            return 0
+        # Avoid paying for a second round to fill a partial group. When
+        # more workers than slots are available, sample one group at most.
+        step = min(self.workers, self.width)
+        if self.wave_ns is None or self.skipped >= 8:
+            return step if frames >= 6 * self.width else 0
+        limit = min(frames - 1, 2 * self.width)
+        return self.predict(frames, range(step, limit + 1, step))
+
+
+class WorkerSession(BalancedSession):
+    """Use the measured CPU round cost without delaying individual updates."""
+
+    def __init__(self, library, sites, *, frames, workers, **options):
+        super().__init__(library, sites, frames=frames, workers=workers, **options)
+        self._balance = WorkerBalance(frames, workers)

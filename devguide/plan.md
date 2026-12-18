@@ -305,6 +305,9 @@ separately for each input and host assignment before adopting it.
 The [compact transfers](transfer_results.md) cut the pinned payload
 in half. Test longer sessions with the adaptive hybrid policy before
 selecting group sizes. Keep CPU ownership of frames fixed in controls.
+The [worker comparison](worker_results.md) found the largest benefit
+during calibration on QN. Keep the previous policy for comparison on
+long streams, especially on 5CNA where later chunks became slower.
 Validate exported adjacency and
 concurrent CPU+GPU construction before choosing a public route.
 

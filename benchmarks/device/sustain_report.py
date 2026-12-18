@@ -9,7 +9,7 @@ from .block_report import workspace
 from .chunk_report import NAMES, references
 from .resident import MODES
 from .resident_report import rows
-from .sustain import SustainedBalance
+from .sustain import SustainedBalance, WorkerBalance
 from .sustain_bench import ROUTES, indices, lengths, schedule
 
 
@@ -28,7 +28,9 @@ def check_trial(
     b = WIDTH[n] if width is None else width
     payload = (96 if compact else 192) * n * b
     device_bytes = workspace(n, mode, "b5", b, 0, True) + 2 * payload + extra_bytes
-    model = SustainedBalance(b, 3) if route == "sustained" else Balance(b, 3)
+    model = {"workers": WorkerBalance, "sustained": SustainedBalance}.get(
+        route, Balance
+    )(b, 3)
     pieces = [t[k] for k in ("open_ns", "seed_ns", "service_ns", "close_ns")]
     if (
         t["route"] != route
@@ -45,10 +47,12 @@ def check_trial(
     else:
         sizes = list(map(len, groups))
     for call, size, group in zip(t["calls"], sizes, groups, strict=True):
-        if route == "fixed":
+        if size == 1 or route == "gpu":
+            count = 0
+        elif route == "fixed":
             count = 3
         else:
-            count = 0 if route == "gpu" else model.choose(size)
+            count = model.choose(size)
         if (
             call["ns"] <= 0
             or call["host"] != count

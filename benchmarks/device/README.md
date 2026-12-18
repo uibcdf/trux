@@ -69,6 +69,12 @@ identical inputs and memory budgets. For synchronous updates alone,
 [measure the cost](../../devguide/fetch_results.md#session-capacity)
 of reserving pinned slots and unused frame capacity separately.
 
+The [worker comparison](../../devguide/worker_results.md) uses
+`group_bench --policies` with one group size. It compares GPU-only
+service, three CPU frames per chunk, `SustainedSession` and
+`WorkerSession`. Replay the recordings without CUDA using
+`python -m benchmarks.device.worker_report`.
+
 The [transfer experiment](../../devguide/transfer_results.md)
 adds `compact=True` to private sessions with one or two pinned slots.
 Only finite vertex IDs in the result slots use 16 bits. The receiver

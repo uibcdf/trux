@@ -38,9 +38,13 @@ class Balance:
                 return min(self.workers, self.width)
             if self.wave_ns is None:
                 return 0
+        return self.predict(frames, range(1, self.width + 1))
+
+    def predict(self, frames, counts):
+        """Choose only if the predicted joint time beats device service by 5%."""
         best = 0
         limit = 0.95 * self.frame_ns * self.units(frames)
-        for count in range(1, self.width + 1):
+        for count in counts:
             finish = max(
                 self.waves(count) * self.wave_ns,
                 self.units(frames - count) * self.frame_ns,
@@ -86,7 +90,14 @@ class BalancedSession(HybridSession):
             gpu = self._device
             count = self._balance.choose(len(xyz))
             if count:
-                positions(xyz[-count:], gpu._n, gpu._batch, gpu._dtype)
+                # Validate the whole CPU suffix before launching any worker.
+                # Keep validation scratch bounded by the device group size.
+                if not 0 < count < len(xyz):
+                    raise ValueError("invalid predicted split")
+                for start in range(len(xyz) - count, len(xyz), gpu._batch):
+                    positions(
+                        xyz[start : start + gpu._batch], gpu._n, gpu._batch, gpu._dtype
+                    )
                 results, stats = dispatch(gpu, self._pool, xyz, self._weights, count)
             else:
                 start = now()

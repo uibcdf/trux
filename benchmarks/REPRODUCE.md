@@ -32,6 +32,11 @@ The [block-local marks study](../devguide/block_results.md#reproduction)
 includes collision and saturation tests, exhaustive searches, workspace
 checks and timing of complete calls and reused sessions.
 
+The [adaptive assignment study](../devguide/worker_results.md#reproduction)
+compares GPU service, a fixed CPU suffix and two adaptive policies on
+the same compact buffers. The control suite includes failed CPU work
+and reuse after recovery.
+
 The [compact transfer study](../devguide/transfer_results.md#reproduction)
 holds CPU work fixed, varies the number of concurrent frames and
 checks recovery, buffer reuse and result ownership with both decoders.
