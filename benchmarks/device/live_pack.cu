@@ -22,7 +22,7 @@ extern "C" int live_pack(const uint4 *cells, unsigned size, unsigned capacity,
     if (status == cudaSuccess) status = cudaMemset(dest, 0xff, bytes);
     if (status == cudaSuccess) status = cudaMemcpy(state, initial, meta, cudaMemcpyHostToDevice);
     if (status == cudaSuccess) {
-        pack_one<<<(capacity+127)/128,128>>>(input, state, total, dest);
+        pack_one<<<(capacity+127)/128,128>>>(input, state, total, dest, nullptr, 0);
         status = cudaGetLastError();
     }
     if (status == cudaSuccess) {

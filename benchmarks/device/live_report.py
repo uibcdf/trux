@@ -66,6 +66,8 @@ def intervals(trial, n, count, *, width=None, buffers=2):
     width = WIDTH[n] if width is None else width
     variant = trial["variant"]
     size = workspace(n, "mixed", "overlay", width, buffers, True)
+    if variant == "rotate":
+        size += 2 * n
     cut = {"w4096": 4096, "w6144": 6144}.get(variant, 8192)
     limit = int(variant[1:]) if variant in WIDE[1:] else 256
     added = 4 * max(0, min(n - cut, limit) - 128)

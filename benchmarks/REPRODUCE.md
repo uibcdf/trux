@@ -32,6 +32,10 @@ The [block-local marks study](../devguide/block_results.md#reproduction)
 includes collision and saturation tests, exhaustive searches, workspace
 checks and timing of complete calls and reused sessions.
 
+The [spatial ordering study](../devguide/scatter_results.md#reproduction)
+checks individual updates, interleaved chunks and the impact of
+the original file order with a fixed permutation on the device.
+
 The [submission size comparison](../devguide/split_results.md#reproduction)
 loads both completion policies in one binary. It checks the compiled
 SM 75 kernels, observes launches with CUPTI and replays both parent

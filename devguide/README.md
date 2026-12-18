@@ -69,6 +69,7 @@ with their consumers.
 
 | Where to start | What it covers |
 | --- | --- |
+| [Spatial insertion order](scatter_results.md) | Preserving caller IDs while reducing competing CUDA proposals for fixed-weight streams |
 | [CUDA dispatch by submission size](split_results.md) | Checking compiled wave code and actual launches for live calls, chunks and single-frame tails |
 | [CUDA completion across frames](finish_results.md) | Reusing the proposal barrier for batch completion, with separate chunk and individual timings |
 | [Separate CPU masks](placement_results.md) | Reserving one core within the process for the CUDA caller while three others build CPU meshes |

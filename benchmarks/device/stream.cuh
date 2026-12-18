@@ -12,34 +12,50 @@ struct StreamState {
 };
 
 template<class T>
-__global__ void set_weights(T *points, const T *weights, unsigned n, unsigned rows) {
+__global__ void set_weights(T *points, const T *weights, unsigned n, unsigned rows,
+                            const unsigned short *order) {
     unsigned i = blockIdx.x*blockDim.x+threadIdx.x;
-    if (i < rows) points[4*i+3] = weights ? weights[i%n] : T(0);
+    if (i < rows) points[4*i+3] = weights ? weights[order ? order[i%n] : i%n] : T(0);
 }
 
 template<class T>
-__global__ void set_positions(T *points, const T *xyz, unsigned rows) {
+__global__ void set_positions(T *points, const T *xyz, unsigned rows, unsigned n,
+                              const unsigned short *order) {
     unsigned i = blockIdx.x*blockDim.x+threadIdx.x;
     if (i < rows) {
-        points[4*i] = xyz[3*i];
-        points[4*i+1] = xyz[3*i+1];
-        points[4*i+2] = xyz[3*i+2];
+        unsigned j = i;
+        if (order) {
+            unsigned k = i % n;
+            j = i - k + order[k];
+        }
+        points[4*i] = xyz[3*j];
+        points[4*i+1] = xyz[3*j+1];
+        points[4*i+2] = xyz[3*j+2];
     }
 }
 
 template<class T, bool Mixed>
-cudaError_t open_stream(StreamState &state, const void *weights) {
+cudaError_t open_stream(StreamState &state, const void *weights, const unsigned short *order) {
     unsigned n = state.sites, rows = n * state.frames;
     Storage &mem = state.mem;
     size_t extra = state.cache ? sizeof(unsigned short)*n*TRX_HINTS : 0;
-    auto status = allocate<T,Mixed>(mem,state.frames,n,12*n,extra);
+    // Cache IDs and the optional internal-to-caller map have disjoint
+    // tails, shared by every frame and independent of active batch size.
+    auto status = allocate<T,Mixed>(mem,state.frames,n,12*n,
+                                     extra + (order ? n*sizeof(*order) : 0));
     if (status != cudaSuccess) return status;
+    if (order) {
+        auto *map = mem.ids + extra/sizeof(*order);
+        status = cudaMemcpy(map,order,n*sizeof(*order),cudaMemcpyHostToDevice);
+        if (status != cudaSuccess) return status;
+        mem.order = map;
+    }
     if (weights) {
         status = cudaMemcpy(mem.mesh,weights,n*sizeof(T),cudaMemcpyHostToDevice);
         if (status != cudaSuccess) return status;
     }
     set_weights<<<(rows+127)/128,128>>>(reinterpret_cast<T *>(mem.points),
-        weights ? reinterpret_cast<const T *>(mem.mesh) : nullptr,n,rows);
+        weights ? reinterpret_cast<const T *>(mem.mesh) : nullptr,n,rows,mem.order);
     status = cudaGetLastError();
     return status == cudaSuccess ? cudaStreamSynchronize(nullptr) : status;
 }
@@ -52,7 +68,7 @@ cudaError_t update_stream(StreamState &state, const void *xyz, unsigned batch,
     auto status = cudaMemcpy(mem.mesh,xyz,3*rows*sizeof(T),cudaMemcpyHostToDevice);
     if (status != cudaSuccess) return status;
     set_positions<<<(rows+127)/128,128>>>(reinterpret_cast<T *>(mem.points),
-                                           reinterpret_cast<const T *>(mem.mesh),rows);
+                                           reinterpret_cast<const T *>(mem.mesh),rows,state.sites,mem.order);
     status = cudaGetLastError();
     if (status != cudaSuccess) return status;
     status = compute<T,Mixed>(mem,batch,state.sites,state.weighted,step,12*state.sites,
@@ -82,7 +98,7 @@ cudaError_t submit_buffer(StreamState &state, Transfer &slot, const void *xyz,
     if (status == cudaSuccess) status = cudaStreamWaitEvent(nullptr,slot.sent);
     if (status != cudaSuccess) return status;
     set_positions<<<(rows+127)/128,128>>>(reinterpret_cast<T *>(mem.points),
-                                           reinterpret_cast<const T *>(slot.device),rows);
+                                           reinterpret_cast<const T *>(slot.device),rows,n,mem.order);
     status = cudaGetLastError();
     if (status == cudaSuccess) {
         if (state.compact)
@@ -100,16 +116,25 @@ cudaError_t submit_buffer(StreamState &state, Transfer &slot, const void *xyz,
 }
 } // namespace
 
-extern "C" const char *trx_stream_open(const unsigned char *uuid, unsigned batch,
-    unsigned n, unsigned mode, const void *weights, unsigned cache, void **handle, size_t *bytes) {
+extern "C" const char *trx_stream_open_ordered(const unsigned char *uuid, unsigned batch,
+    unsigned n, unsigned mode, const void *weights, unsigned cache, void **handle, size_t *bytes,
+    const unsigned short *order) {
     if (!handle || !bytes || !uuid || !batch || batch > 256 || n < 4 || n > max_sites ||
         batch*n > 262144 || mode > 2 || cache > 1) return "invalid stream configuration";
+    if (order) {
+        unsigned char seen[max_sites]{};
+        for (unsigned i = 0; i < n; ++i) {
+            unsigned v = order[i];
+            if (v >= n || (i < 4 && v != i) || seen[v]) return "invalid site order";
+            seen[v] = 1;
+        }
+    }
     if (const char *error = select_device(uuid,batch)) return error;
     auto *state = new(std::nothrow) StreamState{{},batch,n,mode,weights != nullptr,cache != 0,false};
     if (!state) return "host allocation failure";
     auto init = mode == 0 ? open_stream<float,false> :
                 mode == 1 ? open_stream<double,false> : open_stream<double,true>;
-    auto status = init(*state,weights);
+    auto status = init(*state,weights,order);
     if (status != cudaSuccess) {
         if (state->mem.points) cudaFree(state->mem.points);
         delete state;
@@ -118,6 +143,11 @@ extern "C" const char *trx_stream_open(const unsigned char *uuid, unsigned batch
     *bytes = state->mem.bytes;
     *handle = state;
     return nullptr;
+}
+
+extern "C" const char *trx_stream_open(const unsigned char *uuid, unsigned batch,
+    unsigned n, unsigned mode, const void *weights, unsigned cache, void **handle, size_t *bytes) {
+    return trx_stream_open_ordered(uuid,batch,n,mode,weights,cache,handle,bytes,nullptr);
 }
 
 extern "C" const char *trx_stream_update(void *handle, const void *xyz, unsigned batch,

@@ -8,7 +8,14 @@ from pathlib import Path
 from .chunk_report import CNA, QN, references
 from .collect_report import savings
 from .fetch_report import checks, controls, matched
-from .finish_bench import BUILDS, CONFIGS, SPLIT_BUILDS, WIDTHS, groups, split_order
+from .finish_bench import (
+    BUILDS,
+    SCATTER_BUILDS,
+    SPLIT_BUILDS,
+    WIDTHS,
+    groups,
+    split_order,
+)
 from .finish_controls import SITES, cases
 from .group_bench import schedule
 from .live_report import ms, series, tail
@@ -55,14 +62,17 @@ def validate(directory, native, *, study="finish", builds=BUILDS):
     return known
 
 
-def replay(records, refs, known, *, split=False):
+def replay(records, refs, known, *, split=False, scatter=False):
     builds = SPLIT_BUILDS if split else BUILDS
+    if scatter:
+        builds = SCATTER_BUILDS
     configs = tuple(product(("gpu", "fixed"), builds))
     result = {key: {k: [] for k in configs} for key in CASES}
     turns = [
         (reverse, key)
         for reverse, key in product((False, True), CASES)
         if not (split and reverse and key[1] == "double")
+        and not (scatter and reverse and key[:2] != (True, "mixed"))
     ]
     mask = records[0]["cpu_mask"] if records else []
     if (
@@ -83,7 +93,7 @@ def replay(records, refs, known, *, split=False):
             or r["cpu_mask"] != mask
         ):
             raise ValueError("wrong workload or order")
-        order = split_order(reverse) if split else schedule(CONFIGS, False, reverse)
+        order = split_order(reverse) if split else schedule(configs, False, reverse)
         for t, config in zip(r["trials"], order, strict=True):
             route, build = config
             if (
@@ -92,12 +102,17 @@ def replay(records, refs, known, *, split=False):
                 or any(type(h) is not int or h <= 0 for h in t["sm_mhz"])
             ):
                 raise ValueError("invalid program order or clock")
+            ordered = scatter and build == "batch"
+            if ("order_ns" in t) != ordered or (
+                ordered and not 0 < t["order_ns"] < t["open_ns"]
+            ):
+                raise ValueError("invalid permutation cost")
             check_trial(
                 t,
                 route,
                 ref,
                 groups=groups(n),
-                extra_bytes=width * extra(n, mode),
+                extra_bytes=width * extra(n, mode) + (2 * n if ordered else 0),
                 width=width,
                 mode=mode,
                 compact=True,

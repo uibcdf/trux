@@ -19,6 +19,7 @@ from .hybrid import HybridSession
 from .overlap import OverlapSession
 from .resident_report import rows
 from .rounds import ROUND_SESSIONS
+from .scatter import plan
 from .steady import resize_pool
 from .stream import Session
 from .sustain import RateSession, SustainedSession, WorkerSession
@@ -121,6 +122,7 @@ def timed(
     compact=False,
     budgets=None,
     shared=False,
+    reorder=False,
 ):
     recorded = route
     route = route.removeprefix("separate_")
@@ -140,6 +142,9 @@ def timed(
     )
     calls, outputs = [], []
     start = now()
+    if reorder:
+        options["site_order"] = plan(seed)
+        order_ns = now() - start
     if route == "gpu":
         session = Session(lib, n, **options)
     else:
@@ -208,6 +213,7 @@ def timed(
     return (
         dict(
             route=recorded,
+            **({"order_ns": order_ns} if reorder else {}),
             open_ns=opened - start,
             seed_ns=primed - opened,
             service_ns=served - primed,

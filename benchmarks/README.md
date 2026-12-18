@@ -10,6 +10,14 @@ Measurements from 16–18 December 2026 on Ixtlilton, Linux x86-64, Intel
 Xeon E5-2630 v4. The local `0.1.0` build runs on CPU. GPU and hybrid
 results come from separate experiments on an RTX 2080 Ti.
 
+[Interleaving spatial ranks](../devguide/scatter_results.md)
+reduced median paired time per GPU update by **7.92% to 14.94%**
+over the shuffled controls in eight comparisons. Whole sessions
+alternating individual calls with chunks improved in **14 of 16**
+GPU and hybrid cases. Planning cost matters on 8GLV QN. On short
+streams in original file order, a simple shuffle was faster on
+ordinary QN. These results use simulated motion and fixed weights.
+
 [Selecting the kernel by frame count](../devguide/split_results.md)
 preserved both sets of compiled instructions. Over 16 workloads,
 the median paired session time fell **0.65%** against the original

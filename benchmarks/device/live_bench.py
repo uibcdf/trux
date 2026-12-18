@@ -14,6 +14,7 @@ from .balance_bench import WIDTH
 from .chunk_inputs import generate
 from .collect import Collector
 from .resident_report import rows
+from .scatter import plan
 from .stream import Session
 from .sustain_bench import check_mesh
 from .whole import load, orders
@@ -37,6 +38,7 @@ def timed(lib, variant, p, w, mode, width, collector):
         buffers=2,
         reuse_candidates=True,
         collect=collector,
+        site_order=plan(frame) if variant == "rotate" else None,
     ) as session:
         opened = now()
         outputs.append(session.update(frame))
@@ -96,9 +98,14 @@ def run(args):
     devices, programs = load(args.directory, names)
     collect = Collector(args.directory / "collect.so")
     programs["collect"] = collect.digest
-    for device in devices.values():
+    for name, device in devices.items():
         with Session(
-            device.path, n, weights=w, mode=args.mode, collect=collect
+            device.path,
+            n,
+            weights=w,
+            mode=args.mode,
+            collect=collect,
+            site_order=plan(p[0]) if name == "rotate" else None,
         ) as warm:
             if check_mesh(p[0], warm.update(p[0])) != ref["frames"][0]:
                 raise ValueError("warmup mismatch")

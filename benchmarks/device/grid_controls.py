@@ -31,7 +31,9 @@ def data(mode, weighted, short):
     return x, w
 
 
-def replay(path, mode, x, w, digest, buffers, cache, step, *, frames=3):
+def replay(
+    path, mode, x, w, digest, buffers, cache, step, *, frames=3, site_order=None
+):
     with Session(
         path,
         x.shape[1],
@@ -41,6 +43,7 @@ def replay(path, mode, x, w, digest, buffers, cache, step, *, frames=3):
         buffers=buffers,
         reuse_candidates=cache,
         step=step,
+        site_order=site_order,
     ) as session:
         if len(x) == 5:
             # Prime the cache and submit a full and a short group together.
@@ -62,7 +65,7 @@ def replay(path, mode, x, w, digest, buffers, cache, step, *, frames=3):
     return flags
 
 
-def failed_batch(path, mode, x):
+def failed_batch(path, mode, x, *, site_order=None):
     # Use an ordinary repeated point. The first receive must fail while
     # a second group is queued. Its storage must be drained before close.
     x = x[:5].copy()
@@ -73,7 +76,9 @@ def failed_batch(path, mode, x):
         expected = str(exc)
     else:
         raise ValueError("missing strict duplicate error")
-    with Session(path, x.shape[1], frames=3, mode=mode, buffers=2) as session:
+    with Session(
+        path, x.shape[1], frames=3, mode=mode, buffers=2, site_order=site_order
+    ) as session:
         try:
             session.sequence(x)
         except trx.GeometryError as exc:

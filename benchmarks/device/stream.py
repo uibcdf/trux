@@ -61,7 +61,9 @@ class Session:
 
     Calls on one session are serialized. The caller keeps the input buffer
     stable until update returns. No previous coordinates or cells are needed
-    to reconstruct the next frame.
+    to reconstruct the next frame. Optional site_order maps internal
+    slots to caller indices. The session copies it once. Positions,
+    weights and results always use caller indices at the boundary.
     """
 
     def __init__(
@@ -77,6 +79,7 @@ class Session:
         buffers=0,
         collect=None,
         compact=False,
+        site_order=None,
     ):
         n, b = operator.index(sites), operator.index(frames)
         step = n if step is None else operator.index(step)
@@ -104,9 +107,17 @@ class Session:
         self._out = np.empty((12 * n * b, 4), dtype="i4")
         module = ct.CDLL(str(library.resolve()))
         ptr, uint = ct.c_void_p, ct.c_uint
+        if site_order is not None:
+            if (
+                not isinstance(site_order, np.ndarray)
+                or site_order.dtype != np.uint16
+                or site_order.shape != (n,)
+            ):
+                raise ValueError("expected one uint16 index per site")
+            site_order = site_order.copy()
         start = bind(
             module,
-            "open",
+            "open" if site_order is None else "open_ordered",
             ct.c_char_p,
             uint,
             uint,
@@ -115,6 +126,7 @@ class Session:
             uint,
             ct.POINTER(ptr),
             ct.POINTER(ct.c_size_t),
+            *((ptr,) if site_order is not None else ()),
         )
         self._send = bind(module, "update", ptr, ptr, uint, uint, ptr, ptr)
         close = bind(module, "close", ptr)
@@ -130,6 +142,7 @@ class Session:
                 int(bool(reuse_candidates)),
                 ct.byref(self._handle),
                 ct.byref(size),
+                *((site_order.ctypes.data,) if site_order is not None else ()),
             )
         )
         self._release = weakref.finalize(self, close, self._handle)

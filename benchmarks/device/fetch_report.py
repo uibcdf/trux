@@ -83,7 +83,8 @@ def controls(data, sessions, smoke, known, *, builds=BUILDS):
         raise ValueError("smoke test changed")
 
 
-def matched(data, refs, known, *, builds=BUILDS):
+def matched(data, refs, known, *, builds=BUILDS, reordered=()):
+    alternate = {}
     earlier = {
         (r["n"], r["weighted"], r["mode"]): next(
             t["counters"] for t in r["trials"] if t["variant"] == "pack"
@@ -99,7 +100,12 @@ def matched(data, refs, known, *, builds=BUILDS):
         runs = rotation(row, refs[n, weighted], builds, known)
         k = n, weighted, mode
         for name, trials in runs.items():
-            if any(t["counters"] != earlier[k] for t in trials):
+            expected_counts = earlier[k]
+            if name in reordered:
+                # A new insertion order can visit different filtered predicates.
+                # rotation already compares the number of cells in every frame.
+                expected_counts = alternate.setdefault((k, name), trials[0]["counters"])
+            if any(t["counters"] != expected_counts for t in trials):
                 raise ValueError("changed cells, retries or status")
             groups[k][name].extend(trials)
     return groups

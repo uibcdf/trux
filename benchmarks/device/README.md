@@ -69,6 +69,14 @@ identical inputs and memory budgets. For synchronous updates alone,
 [measure the cost](../../devguide/fetch_results.md#session-capacity)
 of reserving pinned slots and unused frame capacity separately.
 
+For the [spatial insertion experiment](../../devguide/scatter_results.md),
+build the map once with `benchmarks.device.scatter.plan(seed)` and
+pass it as `site_order` to the private `Session` constructor. The
+caller supplies positions and weights in the original order. Keep
+that order and the weights fixed until close. Omitting the argument
+uses the existing CUDA entry point. Run
+`python -m benchmarks.device.scatter_report` for the comparisons.
+
 The [dispatch experiment](../../devguide/split_results.md) adds
 `-DTRX_SPLIT_FINISH` to the deferred completion build. Selection
 uses the frame count of each submission, including a final group

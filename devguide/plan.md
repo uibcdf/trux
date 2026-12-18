@@ -310,6 +310,11 @@ same session. The SM 75 wave code matches each parent. Test stable
 device load with continuous input and occasional individual calls
 before selecting a default. Separate timer variation at session
 boundaries from changes in measured device work.
+The [spatial insertion experiment](scatter_results.md) reuses an
+index map on the GPU. Keep the input-order control and evaluate
+the cost of planning on long real trajectories in file order.
+Track deferrals and changes in candidate quality over time. Measure
+whether a new map repays its cost before considering periodic updates.
 The [compact transfers](transfer_results.md) cut the pinned payload
 in half. Test longer sessions with the adaptive hybrid policy before
 selecting group sizes. Keep CPU ownership of frames fixed in controls.
