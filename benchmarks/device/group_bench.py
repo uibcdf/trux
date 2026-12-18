@@ -63,15 +63,23 @@ def clock_reader():
     return read, lib.nvmlShutdown
 
 
-def variable_groups(n, width):
+def variable_groups(n, width, pattern="variable"):
     """Keep the same ordered path across cold, short and long calls."""
     end = 4 * WIDTH[n]
     path = cycle([*range(1, end + 1), *range(end - 1, -1, -1)])
-    sizes = (1, 6 * width + 1, 2 * width - 1, 12 * width + 2, 6 * width - 1, 1)
+    if pattern == "variable":
+        sizes = (1, 6 * width + 1, 2 * width - 1, 12 * width + 2, 6 * width - 1, 1)
+    elif pattern == "long":
+        sizes = (12 * width + 2, *((6 * width - 1, 6 * width + 1) * 2))
+    else:
+        raise ValueError("unknown chunk pattern")
     return [list(islice(path, count)) for count in sizes]
 
 
 POLICIES = ("gpu", "fixed", "sustained", "workers")
+
+
+RATE_POLICIES = ("gpu", "sustained", "workers", "rate")
 
 
 def run(args):
@@ -88,14 +96,15 @@ def run(args):
     native = trx.provider_info().native_sha256
     if digest != ref["input_digest"] or native != ref["native"]:
         raise ValueError("changed input or provider")
-    if args.policies:
+    if args.policies or args.rate:
         if args.screen or len(args.widths) != 1:
             raise ValueError("policy comparison requires one group size and no screen")
         (width,) = args.widths
         if width < 3:
             raise ValueError("the fixed route requires three slots")
-        path = variable_groups(n, width)
-        configs = [(route, True, width) for route in POLICIES]
+        path = variable_groups(n, width, args.rate or "variable")
+        routes = RATE_POLICIES if args.rate else POLICIES
+        configs = [(route, True, width) for route in routes]
     else:
         path = groups(n, args.screen)
         configs = layout(args.widths, args.screen)
@@ -150,6 +159,7 @@ def run(args):
                 programs=programs,
                 reverse=args.reverse,
                 screen=args.screen,
+                **({"pattern": args.rate} if args.rate else {}),
                 trials=trials,
             )
         ),
@@ -164,7 +174,9 @@ if __name__ == "__main__":
     parser.add_argument("--weighted", action="store_true")
     parser.add_argument("--reverse", action="store_true")
     parser.add_argument("--screen", action="store_true")
-    parser.add_argument("--policies", action="store_true")
+    compare = parser.add_mutually_exclusive_group()
+    compare.add_argument("--policies", action="store_true")
+    compare.add_argument("--rate", choices=("long", "variable"))
     parser.add_argument("--mode", choices=("mixed", "double"), default="mixed")
     parser.add_argument("--widths", nargs="+", type=int, required=True)
     run(parser.parse_args())

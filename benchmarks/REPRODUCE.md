@@ -32,6 +32,11 @@ The [block-local marks study](../devguide/block_results.md#reproduction)
 includes collision and saturation tests, exhaustive searches, workspace
 checks and timing of complete calls and reused sessions.
 
+The [calibration comparison](../devguide/rate_results.md#reproduction)
+runs two different sequences with fixed weights. Its offline replay
+separates complete sessions, the first chunk, the following chunks
+and the final chunk.
+
 The [adaptive assignment study](../devguide/worker_results.md#reproduction)
 compares GPU service, a fixed CPU suffix and two adaptive policies on
 the same compact buffers. The control suite includes failed CPU work

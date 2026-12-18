@@ -53,3 +53,43 @@ class WorkerSession(BalancedSession):
     def __init__(self, library, sites, *, frames, workers, **options):
         super().__init__(library, sites, frames=frames, workers=workers, **options)
         self._balance = WorkerBalance(frames, workers)
+
+
+class RateBalance(WorkerBalance):
+    """Budget the first sample by length and isolate the cold worker cost."""
+
+    def __init__(self, width, workers):
+        super().__init__(width, workers)
+        self.warm = False
+
+    def choose(self, frames):
+        step = min(self.workers, self.width)
+        if self.wave_ns is None:
+            # At most two rounds, each covered by six device groups.
+            return step * min(2, frames // (6 * self.width))
+        count = super().choose(frames)
+        if count or self.warm or frames < 3 * self.width or self.skipped >= 8:
+            return count
+        # A cold sample can block a second measurement indefinitely. Allow
+        # one warm round if it should finish well inside the device prefix,
+        # even if removing a partial group saves less than 5% on the GPU.
+        if self.wave_ns < 0.95 * self.frame_ns * self.units(frames - step):
+            return step
+        return 0
+
+    def observe(self, stats):
+        cold = self.wave_ns is not None and not self.warm
+        super().observe(stats)
+        if cold and stats["host"] and not any(stats["status"]):
+            # Replace the cold measurement exactly once. Later calls use
+            # ordinary smoothing, including after a long GPU-only stretch.
+            self.wave_ns = stats["host_span_ns"] / self.waves(stats["host"])
+            self.warm = True
+
+
+class RateSession(BalancedSession):
+    """Use a length-dependent sample and learn from warm host calls."""
+
+    def __init__(self, library, sites, *, frames, workers, **options):
+        super().__init__(library, sites, frames=frames, workers=workers, **options)
+        self._balance = RateBalance(frames, workers)

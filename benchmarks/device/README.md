@@ -69,6 +69,13 @@ identical inputs and memory budgets. For synchronous updates alone,
 [measure the cost](../../devguide/fetch_results.md#session-capacity)
 of reserving pinned slots and unused frame capacity separately.
 
+The [calibration comparison](../../devguide/rate_results.md) selects
+`group_bench --rate long` or `--rate variable` with one group size.
+`RateSession` can start with two CPU rounds on long chunks. It
+replaces the cold measurement after the next successful CPU sample.
+Run `python -m benchmarks.device.rate_report` to check the recordings
+and reproduce both tables without a GPU.
+
 The [worker comparison](../../devguide/worker_results.md) uses
 `group_bench --policies` with one group size. It compares GPU-only
 service, three CPU frames per chunk, `SustainedSession` and

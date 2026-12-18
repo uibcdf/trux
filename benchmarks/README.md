@@ -10,6 +10,14 @@ Measurements from 16–17 December 2026 on Ixtlilton, Linux x86-64, Intel
 Xeon E5-2630 v4. The local `0.1.0` build runs on CPU. GPU and hybrid
 results come from separate experiments on an RTX 2080 Ti.
 
+[Separating the cost of starting the CPU workers](../devguide/rate_results.md)
+reduced the time for four later 5CNA chunks by **7.91%** against
+the previous worker policy. The same comparison on 8GLV QN saved
+**0.31%**. Across the complete sessions starting with a long chunk,
+the new hybrid policy saved **7.57%** on 5CNA and **9.01%** on QN
+against GPU service alone. These runs use fixed weights, synthetic
+motion and mixed device arithmetic.
+
 [Scheduling CPU workers alongside the GPU](../devguide/worker_results.md)
 saved **5.57%** over GPU service alone and **10.88%** over the previous
 adaptive scheduler on weighted QN with mixed arithmetic. The largest

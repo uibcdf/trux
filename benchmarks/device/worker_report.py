@@ -58,7 +58,7 @@ def controls(records, native, known):
                 raise ValueError("invalid recovery, allocation or split")
 
 
-def verify(records, refs, known, cases=CASES):
+def verify(records, refs, known, cases=CASES, *, policies=POLICIES, pattern="variable"):
     results = {}
     expected = [(case, reverse) for case in cases for reverse in case[-1]]
     for r, (case, reverse) in zip(records, expected, strict=True):
@@ -74,10 +74,10 @@ def verify(records, refs, known, cases=CASES):
             or r["reverse"] != reverse
         ):
             raise ValueError("different input, arithmetic or rotation")
-        groups = variable_groups(n, width)
-        batch = results.setdefault((n, weighted, mode), {name: [] for name in POLICIES})
+        groups = variable_groups(n, width, pattern)
+        batch = results.setdefault((n, weighted, mode), {name: [] for name in policies})
         for t, route in zip(
-            r["trials"], schedule(POLICIES, False, reverse), strict=True
+            r["trials"], schedule(policies, False, reverse), strict=True
         ):
             if t["route"] != route or not t["compact"] or t["width"] != width:
                 raise ValueError("different route or transfer")

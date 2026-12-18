@@ -9,7 +9,7 @@ from .block_report import workspace
 from .chunk_report import NAMES, references
 from .resident import MODES
 from .resident_report import rows
-from .sustain import SustainedBalance, WorkerBalance
+from .sustain import RateBalance, SustainedBalance, WorkerBalance
 from .sustain_bench import ROUTES, indices, lengths, schedule
 
 
@@ -28,9 +28,11 @@ def check_trial(
     b = WIDTH[n] if width is None else width
     payload = (96 if compact else 192) * n * b
     device_bytes = workspace(n, mode, "b5", b, 0, True) + 2 * payload + extra_bytes
-    model = {"workers": WorkerBalance, "sustained": SustainedBalance}.get(
-        route, Balance
-    )(b, 3)
+    model = {
+        "rate": RateBalance,
+        "workers": WorkerBalance,
+        "sustained": SustainedBalance,
+    }.get(route, Balance)(b, 3)
     pieces = [t[k] for k in ("open_ns", "seed_ns", "service_ns", "close_ns")]
     if (
         t["route"] != route

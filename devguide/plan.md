@@ -308,6 +308,10 @@ selecting group sizes. Keep CPU ownership of frames fixed in controls.
 The [worker comparison](worker_results.md) found the largest benefit
 during calibration on QN. Keep the previous policy for comparison on
 long streams, especially on 5CNA where later chunks became slower.
+The [calibration study](rate_results.md) separates the first assignment
+from later CPU costs. Keep both worker policies for a test with longer
+fixed-size streams and held-out trajectories. Check recovery after a
+change in host load and count runs where all later calls stay on the GPU.
 Validate exported adjacency and
 concurrent CPU+GPU construction before choosing a public route.
 

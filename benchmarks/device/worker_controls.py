@@ -12,7 +12,7 @@ from .collect import Collector
 from .grid_controls import data
 from .hint_reference import reference
 from .resident import MODES, signature
-from .sustain import WorkerSession
+from .sustain import RateSession, WorkerSession
 from .trajectory import broadcast
 from .whole import load
 
@@ -48,7 +48,8 @@ def fail_then_reuse(session, xyz):
         raise ValueError("exposed partial results")
 
 
-def run(directory):
+def run(directory, *, rate=False):
+    session_cls = RateSession if rate else WorkerSession
     devices, programs = load(directory, ["round"])
     copy = Collector(directory / "collect.so")
     programs["collect"] = copy.digest
@@ -62,7 +63,7 @@ def run(directory):
             (1, 2, 3), TRANSFERS, (False, True)
         ):
             fixed = None if w is None else w.copy()
-            with WorkerSession(
+            with session_cls(
                 devices["round"].path,
                 xyz.shape[1],
                 frames=4,
@@ -119,6 +120,7 @@ def run(directory):
         print(
             json.dumps(
                 dict(
+                    **({"route": "rate"} if rate else {}),
                     weighted=weighted,
                     mode=mode,
                     geometry=digest,
@@ -134,4 +136,6 @@ def run(directory):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("directory", type=Path)
-    run(parser.parse_args().directory)
+    parser.add_argument("--rate", action="store_true")
+    args = parser.parse_args()
+    run(args.directory, rate=args.rate)
