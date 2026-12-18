@@ -316,6 +316,11 @@ The [fixed-size study](steady_results.md) tests repeated batches and
 explicit changes to the CPU pool. Next measure longer held-out streams
 under unannounced contention. Compare resizing with restarting the
 estimator at each change and account for cold workers on return.
+The [automatic study](adaptive_results.md) uses the measured overlap of
+input checks to infer available CPU service. Test how quickly the
+scheduler can recover full use of the CPU after a restriction ends.
+Validate underestimates during worker startup separately from the
+effect of memory pressure and competing tasks on longer trajectories.
 Validate exported adjacency and
 concurrent CPU+GPU construction before choosing a public route.
 

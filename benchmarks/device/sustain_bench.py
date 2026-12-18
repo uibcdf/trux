@@ -10,6 +10,7 @@ from time import perf_counter_ns as now
 import numpy as np
 import trux as trx
 
+from .adaptive import AdaptiveSession
 from .balance import BalancedSession
 from .balance_bench import WIDTH, fingerprint, service
 from .chunk_inputs import generate, geometry
@@ -54,6 +55,27 @@ def live(session, frame, route):
     return [mesh], dict(ns=elapsed, host=0, device=1, workers=0, status=status)
 
 
+class SharedPool:
+    """Limit only benchmark workers to a subset of the available cores."""
+
+    def __init__(self, pool, cores):
+        self.pool = pool
+        self.cores = cores
+
+    def _run(self, fn, args):
+        previous = os.sched_getaffinity(0)
+        try:
+            os.sched_setaffinity(0, self.cores)
+            if os.sched_getaffinity(0) != self.cores:
+                raise RuntimeError("worker affinity mismatch")
+            return fn(*args)
+        finally:
+            os.sched_setaffinity(0, previous)
+
+    def submit(self, fn, *args):
+        return self.pool.submit(self._run, fn, args)
+
+
 def timed(
     lib,
     chunks,
@@ -66,6 +88,7 @@ def timed(
     mode="mixed",
     compact=False,
     budgets=None,
+    shared=False,
 ):
     n = len(seed)
     width = WIDTH[n] if width is None else width
@@ -90,6 +113,7 @@ def timed(
             "workers": WorkerSession,
             "rate": RateSession,
             "steady": SteadySession,
+            "adaptive": AdaptiveSession,
         }[route]
         session = cls(lib, n, workers=3, **options)
     with session:
@@ -101,6 +125,7 @@ def timed(
             first = session.prime(seed)
             status = session.last_stats["status"]
         primed = now()
+        cores = sorted(os.sched_getaffinity(0))[1:] if shared and route != "gpu" else []
         current = 3
         for i, x in enumerate(chunks):
             if budgets is not None:
@@ -108,19 +133,29 @@ def timed(
                 change = now()
                 if route == "steady":
                     session.set_workers(requested)
-                elif route == "rate" and requested != current:
-                    # Limit actual construction threads without telling
-                    # the original scheduler about the smaller pool.
+                elif (
+                    route in ("rate", "adaptive")
+                    and not shared
+                    and requested != current
+                ):
+                    # Only the harness knows the real executor limit.
                     with session._lock:
                         resize_pool(session, requested)
+                if cores:
+                    pool = session._pool
+                    session._pool = SharedPool(pool, set(cores[:requested]))
                 change_ns = now() - change
                 current = requested
-            if len(x) == 1:
-                result, stats = live(session, x[0], route)
-            else:
-                result, stats = service(
-                    session, route, x, w, 3 if route == "fixed" else width
-                )
+            try:
+                if len(x) == 1:
+                    result, stats = live(session, x[0], route)
+                else:
+                    result, stats = service(
+                        session, route, x, w, 3 if route == "fixed" else width
+                    )
+            finally:
+                if cores:
+                    session._pool = pool
             if budgets is not None:
                 stats.update(budget=requested, change_ns=change_ns)
                 stats["ns"] += change_ns

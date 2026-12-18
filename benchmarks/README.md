@@ -6,9 +6,18 @@
 with the output your application needs. Cells, indexed topology and a
 stream of independent frames have different costs.
 
-Measurements from 16–17 December 2026 on Ixtlilton, Linux x86-64, Intel
+Measurements from 16–18 December 2026 on Ixtlilton, Linux x86-64, Intel
 Xeon E5-2630 v4. The local `0.1.0` build runs on CPU. GPU and hybrid
 results come from separate experiments on an RTX 2080 Ti.
+
+[Automatic CPU capacity estimates](../devguide/adaptive_results.md)
+reduced latency on the first QN chunk after a drop to one worker
+from **463.56 to 215.52 ms**. On complete sessions with synthetic
+motion, the automatic scheduler saved **13.65%** over the previous
+Rate policy and **4.52%** over the GPU alone. An explicit
+worker limit remains useful when available. On 5CNA with workers
+sharing cores, automatic scheduling cost 2.55% more than supplying
+the limit.
 
 [Fixed-size streams and changing CPU budgets](../devguide/steady_results.md)
 tested twelve chunks with fixed weights and mixed GPU arithmetic.

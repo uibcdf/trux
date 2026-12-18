@@ -25,7 +25,7 @@ CASES = (
 NAMES = ("GPU", "Fixed", "Previous", "Worker rounds")
 
 
-def controls(records, native, known):
+def controls(records, native, known, *, adaptive=False):
     for row, key in zip(records, product((False, True), MODES), strict=True):
         programs(row, BUILDS, native, known)
         weighted, mode = key
@@ -45,15 +45,21 @@ def controls(records, native, known):
             size = n * 4 * (96 if compact else 192)
             status = [2 if mode == "single" else 0] * len(x)
             status[2] = status[12] = status[22] = 1
+            cold = wide = workers
+            if adaptive:
+                cold, wide = trial["capacities"]
+                if not (1 <= cold <= workers and 1 <= wide <= workers):
+                    raise ValueError("invalid CPU capacity")
             if trial != dict(
                 workers=workers,
+                **({"capacities": [cold, wide]} if adaptive else {}),
                 buffers=depth,
                 compact=compact,
                 cache=cache,
                 device=workspace(n, mode, "b5", 4, 0, cache) + depth * size,
                 pinned=depth * (size + 84),
-                cold=status[:-workers],
-                wide=status[: -(8 // workers * workers)],
+                cold=status[:-cold],
+                wide=status[: -(8 // wide * wide)],
             ):
                 raise ValueError("invalid recovery, allocation or split")
 
@@ -95,8 +101,9 @@ def verify(records, refs, known, cases=CASES, *, policies=POLICIES, pattern="var
                 compact=True,
                 extra_bytes=width * extra(n, mode),
                 budgets=worker_limits(pattern)
-                if pattern in ("repeat", "budget")
+                if pattern in ("repeat", "budget", "pool", "share")
                 else None,
+                shared=pattern == "share",
             )
             batch[route].append(t)
     return results

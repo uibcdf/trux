@@ -8,6 +8,7 @@ from pathlib import Path
 import numpy as np
 import trux as trx
 
+from .adaptive import AdaptiveSession
 from .collect import Collector
 from .grid_controls import data
 from .hint_reference import reference
@@ -49,10 +50,12 @@ def fail_then_reuse(session, xyz):
         raise ValueError("exposed partial results")
 
 
-def run(directory, *, rate=False, steady=False):
+def run(directory, *, rate=False, steady=False, adaptive=False):
     session_cls = RateSession if rate else WorkerSession
     if steady:
         session_cls = SteadySession
+    if adaptive:
+        session_cls = AdaptiveSession
     devices, programs = load(directory, ["round"])
     copy = Collector(directory / "collect.so")
     programs["collect"] = copy.digest
@@ -84,27 +87,32 @@ def run(directory, *, rate=False, steady=False):
                 cold = session.last_stats
                 model = session._balance
                 if (
-                    cold["host"] != workers
+                    cold["host"] != cold.get("capacity", workers)
                     or model.frame_ns is not None
                     or model.wave_ns is not None
                 ):
                     raise ValueError("trained on recovery")
                 # Deliberate timing injection for coverage. The computed
                 # outputs still come from the real host and device workers.
-                model.observe(
-                    dict(
-                        host=workers,
-                        device=20,
-                        host_span_ns=1,
-                        device_ns=2000,
-                        status=[0] * 20,
+                models = session._models.values() if adaptive else [model]
+                for estimator in models:
+                    estimator.observe(
+                        dict(
+                            host=estimator.workers,
+                            device=20,
+                            host_span_ns=1,
+                            device_ns=2000,
+                            status=[0] * 20,
+                        )
                     )
-                )
                 if not weighted:
                     fail_then_reuse(session, xyz)
                 second = session.sequence(xyz)
                 wide = session.last_stats
-                if wide["host"] != 8 // workers * workers or model.wave_ns != 1:
+                capacity = wide.get("capacity", workers)
+                if wide["host"] != 8 // capacity * capacity or any(
+                    m.wave_ns != 1 for m in models
+                ):
                     raise ValueError("wrong split or timing contamination")
                 outputs = [first, second]
                 if steady:
@@ -124,6 +132,11 @@ def run(directory, *, rate=False, steady=False):
             trials.append(
                 dict(
                     workers=workers,
+                    **(
+                        {"capacities": [cold["capacity"], wide["capacity"]]}
+                        if adaptive
+                        else {}
+                    ),
                     buffers=depth,
                     compact=compact,
                     cache=cache,
@@ -138,6 +151,7 @@ def run(directory, *, rate=False, steady=False):
                 dict(
                     **({"route": "rate"} if rate else {}),
                     **({"route": "steady"} if steady else {}),
+                    **({"route": "adaptive"} if adaptive else {}),
                     weighted=weighted,
                     mode=mode,
                     geometry=digest,
@@ -156,5 +170,6 @@ if __name__ == "__main__":
     policy = parser.add_mutually_exclusive_group()
     policy.add_argument("--rate", action="store_true")
     policy.add_argument("--steady", action="store_true")
+    policy.add_argument("--adaptive", action="store_true")
     args = parser.parse_args()
-    run(args.directory, rate=args.rate, steady=args.steady)
+    run(args.directory, rate=args.rate, steady=args.steady, adaptive=args.adaptive)

@@ -69,6 +69,14 @@ identical inputs and memory budgets. For synchronous updates alone,
 [measure the cost](../../devguide/fetch_results.md#session-capacity)
 of reserving pinned slots and unused frame capacity separately.
 
+The [automatic scheduling comparison](../../devguide/adaptive_results.md)
+selects `group_bench --adaptive pool` for a change to the executor
+and `--adaptive share` for workers sharing physical cores on Linux.
+`AdaptiveSession` receives an initial worker maximum and estimates
+concurrent service from its validation jobs. Replay with
+`python -m benchmarks.device.adaptive_report`. Use `--directory`
+with the files from a new run to check those measurements separately.
+
 The [fixed-size comparison](../../devguide/steady_results.md) uses
 `group_bench --steady repeat` for constant host capacity and
 `--steady budget` for an explicit change in the available workers.

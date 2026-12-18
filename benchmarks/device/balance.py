@@ -80,6 +80,10 @@ class BalancedSession(HybridSession):
         self._balance = Balance(frames, workers)
         super().__init__(library, sites, frames=frames, workers=workers, **options)
 
+    def _plan(self, xyz):
+        """Return the CPU count, validated tail length and extra timing data."""
+        return self._balance.choose(len(xyz)), 0, {}
+
     def sequence(self, xyz):
         with self._lock:
             if not self._pool:
@@ -88,15 +92,19 @@ class BalancedSession(HybridSession):
             if not isinstance(xyz, np.ndarray) or xyz.ndim != 3 or not len(xyz):
                 raise ValueError("expected a nonempty array of frames")
             gpu = self._device
-            count = self._balance.choose(len(xyz))
+            count, checked, timing = self._plan(xyz)
             if count:
-                # Validate the whole CPU suffix before launching any worker.
+                # Finish validating the CPU suffix before launching geometry.
                 # Keep validation scratch bounded by the device group size.
                 if not 0 < count < len(xyz):
                     raise ValueError("invalid predicted split")
-                for start in range(len(xyz) - count, len(xyz), gpu._batch):
+                stop = len(xyz) - checked
+                for start in range(len(xyz) - count, stop, gpu._batch):
                     positions(
-                        xyz[start : start + gpu._batch], gpu._n, gpu._batch, gpu._dtype
+                        xyz[start : min(stop, start + gpu._batch)],
+                        gpu._n,
+                        gpu._batch,
+                        gpu._dtype,
                     )
                 results, stats = dispatch(gpu, self._pool, xyz, self._weights, count)
             else:
@@ -111,6 +119,7 @@ class BalancedSession(HybridSession):
                     overlap_worker_ns=0,
                     status=gpu.last_stats[:, 0].tolist(),
                 )
+            stats.update(timing)
             self._balance.observe(stats)
             self.last_stats = stats
             return results
