@@ -47,9 +47,11 @@ def resize_pool(session, workers):
 class SteadySession(BalancedSession):
     """Use one timing history per active host budget, retaining CUDA storage."""
 
+    balance_type = SteadyBalance
+
     def __init__(self, library, sites, *, frames, workers, **options):
         super().__init__(library, sites, frames=frames, workers=workers, **options)
-        self._balance = SteadyBalance(frames, workers)
+        self._balance = self.balance_type(frames, workers)
         self._ceiling = self._balance.workers
         self._models = {self._ceiling: self._balance}
 
@@ -65,6 +67,6 @@ class SteadySession(BalancedSession):
                 return
             model = self._models.get(workers)
             if model is None:
-                model = SteadyBalance(self._balance.width, workers)
+                model = self.balance_type(self._balance.width, workers)
             resize_pool(self, workers)
             self._models[workers] = self._balance = model

@@ -10,6 +10,12 @@ Measurements from 16–18 December 2026 on Ixtlilton, Linux x86-64, Intel
 Xeon E5-2630 v4. The local `0.1.0` build runs on CPU. GPU and hybrid
 results come from separate experiments on an RTX 2080 Ti.
 
+[CPU rounds and CUDA completion](../devguide/rounds_results.md)
+compare assigning one and two frames per CPU worker. Two rounds
+finished earlier in **77 of 96** paired chunks on 5CNA. One round
+won all **96** on QN. Steady already avoided two rounds on QN.
+A 15% margin on additional rounds gave no consistent session gain.
+
 [Measuring worker startup](../devguide/overlap_results.md) improved
 detection of three available workers from **49 to 103 of 108** calls.
 On weighted QN the new scheduler saved **1.26%** with changes to

@@ -1,11 +1,18 @@
 """Replay dynamic CPU assignments, retained geometry and timed CUDA work."""
 
+import json
 from itertools import product
 
 from .block_report import workspace
 from .chunk_report import CNA, QN, references
 from .collect_report import savings
-from .group_bench import POLICIES, schedule, variable_groups, worker_limits
+from .group_bench import (
+    POLICIES,
+    ROUND_PATTERNS,
+    schedule,
+    variable_groups,
+    worker_limits,
+)
 from .hint_reference import reference
 from .live_report import ms
 from .resident import MODES
@@ -80,7 +87,7 @@ def verify(records, refs, known, cases=CASES, *, policies=POLICIES, pattern="var
             or r["reverse"] != reverse
         ):
             raise ValueError("different input, arithmetic or rotation")
-        groups = variable_groups(n, width, pattern)
+        groups = variable_groups(n, width, pattern, reverse=reverse)
         batch = results.setdefault((n, weighted, mode), {name: [] for name in policies})
         for t, route in zip(
             r["trials"], schedule(policies, False, reverse), strict=True
@@ -101,12 +108,61 @@ def verify(records, refs, known, cases=CASES, *, policies=POLICIES, pattern="var
                 compact=True,
                 extra_bytes=width * extra(n, mode),
                 budgets=worker_limits(pattern)
-                if pattern in ("repeat", "budget", "pool", "share")
+                if pattern in ("repeat", "budget", "pool", "share", *ROUND_PATTERNS)
                 else None,
                 shared=pattern == "share",
+                round_timing=pattern in ROUND_PATTERNS,
             )
             batch[route].append(t)
     return results
+
+
+def replay_rotations(data, checks, cases, policies, control_route):
+    """Verify both directions using one set of binary identities."""
+    refs = references(rows("chunk_inputs"))
+    known = {}
+    if any(c["route"] != control_route for c in checks):
+        raise ValueError("wrong scheduler control")
+    controls(
+        checks,
+        refs[QN, True]["native"],
+        known,
+        adaptive=control_route in ("adaptive", "overlap"),
+    )
+    results = {}
+    if len(data) != 2 * len(cases):
+        raise ValueError("missing or duplicated rotation")
+    for i, (_, n, width, pattern) in enumerate(cases):
+        pair = data[2 * i : 2 * i + 2]
+        if any(r["pattern"] != pattern for r in pair):
+            raise ValueError("different capacity schedule")
+        checked = verify(
+            pair,
+            refs,
+            known,
+            [(n, True, "mixed", width, (False, True))],
+            policies=policies,
+            pattern=pattern,
+        )
+        results[label((n, True)), pattern] = checked[n, True, "mixed"]
+    return results
+
+
+def read_rotations(directory, cases, *, check_refs=True):
+    """Read scratch outputs and check independently regenerated inputs."""
+    if check_refs:
+        refs = references(rows("chunk_inputs"))
+        for name, n in (("cna", CNA), ("qn", QN)):
+            recorded = json.loads((directory / f"ref-{name}.jsonl").read_text())
+            if recorded != refs[n, True]:
+                raise ValueError("changed weighted reference")
+    rotations = [
+        json.loads((directory / f"{name}{suffix}.jsonl").read_text())
+        for name, *_ in cases
+        for suffix in ("", "-r")
+    ]
+    checks = (directory / "controls.jsonl").read_text().splitlines()
+    return rotations, list(map(json.loads, checks))
 
 
 def report():

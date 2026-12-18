@@ -11,6 +11,7 @@ from .chunk_report import NAMES, references
 from .overlap import estimate
 from .resident import MODES
 from .resident_report import rows
+from .rounds import ROUND_SESSIONS
 from .steady import SteadyBalance
 from .sustain import RateBalance, SustainedBalance, WorkerBalance
 from .sustain_bench import ROUTES, indices, lengths, schedule
@@ -40,6 +41,23 @@ def check_sample(call, n, width, frames, elapsed, *, overlap=False):
     return call["capacity"]
 
 
+def check_collection(call, elapsed):
+    """Check clock offsets relative to the start of device service."""
+    device = call["device_ns"]
+    start, end = call["host_start_ns"], call["host_end_ns"]
+    lag, join = call["host_lag_ns"], call["join_ns"]
+    if (
+        any(type(t) is not int for t in (start, end, lag, join))
+        or end - start != call["host_span_ns"]
+        or lag != max(0, end - device)
+        or not 0 <= lag <= join
+        or max(0, -start) + device + join > elapsed
+        or (call["host"] and (end <= 0 or start >= device))
+        or (not call["host"] and any((start, end, lag, join)))
+    ):
+        raise ValueError("invalid CPU completion or collection timing")
+
+
 def check_trial(
     t,
     route,
@@ -52,6 +70,7 @@ def check_trial(
     compact=False,
     budgets=None,
     shared=False,
+    round_timing=False,
 ):
     n = ref["n"]
     b = WIDTH[n] if width is None else width
@@ -88,10 +107,10 @@ def check_trial(
             if call["budget"] != limit or not 0 <= call["change_ns"] < elapsed:
                 raise ValueError("invalid CPU budget or resize timing")
             elapsed -= call["change_ns"]
-            if route in ("steady", "adaptive", "overlap"):
+            if route in ROUND_SESSIONS or route in ("adaptive", "overlap"):
                 key = (
                     limit
-                    if route == "steady"
+                    if route in ROUND_SESSIONS
                     else check_sample(
                         call, n, b, size, elapsed, overlap=route == "overlap"
                     )
@@ -99,9 +118,14 @@ def check_trial(
                 if route in ("adaptive", "overlap"):
                     elapsed -= call["scan_ns"]
                 if key not in models:
-                    models[key] = SteadyBalance(b, key)
+                    cls = (
+                        ROUND_SESSIONS[route].balance_type
+                        if route in ROUND_SESSIONS
+                        else SteadyBalance
+                    )
+                    models[key] = cls(b, key)
                 model = models[key]
-        elif route in ("steady", "adaptive", "overlap"):
+        elif route in ROUND_SESSIONS or route in ("adaptive", "overlap"):
             raise ValueError("missing CPU budget")
         if size == 1 or route == "gpu":
             count = 0
@@ -118,7 +142,7 @@ def check_trial(
         ):
             raise ValueError("changed geometry, scheduling or recovery")
         workers = call["workers"]
-        bound = 3 if shared and route != "steady" else limit or 3
+        bound = 3 if shared and route not in ROUND_SESSIONS else limit or 3
         if not int(count > 0) <= workers <= min(count, bound):
             raise ValueError("invalid CPU workers")
         if route == "gpu" or size == 1:
@@ -133,6 +157,8 @@ def check_trial(
             or (not count and span)
         ):
             raise ValueError("invalid host overlap")
+        if round_timing:
+            check_collection(call, elapsed)
         if route != "fixed":
             model.observe(call)
 

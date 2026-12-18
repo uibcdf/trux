@@ -1,59 +1,24 @@
 """Replay complete sessions and inspect CPU service during worker startup."""
 
 import argparse
-import json
 from pathlib import Path
 from statistics import mean
 
 from .adaptive import capacity
 from .adaptive_report import CASES, metrics, throughput
-from .chunk_report import CNA, QN, references
 from .collect_report import savings
 from .group_bench import OVERLAP_POLICIES
 from .live_report import ms
 from .resident_report import rows
-from .sustain_report import label
-from .worker_report import controls, verify
+from .worker_report import read_rotations, replay_rotations
 
 
 def replay(data, checks):
-    refs = references(rows("chunk_inputs"))
-    known = {}
-    if any(c["route"] != "overlap" for c in checks):
-        raise ValueError("wrong scheduler control")
-    controls(checks, refs[QN, True]["native"], known, adaptive=True)
-    results = {}
-    if len(data) != 2 * len(CASES):
-        raise ValueError("missing or duplicated rotation")
-    for i, (_, n, width, pattern) in enumerate(CASES):
-        pair = data[2 * i : 2 * i + 2]
-        if any(r["pattern"] != pattern for r in pair):
-            raise ValueError("different capacity schedule")
-        checked = verify(
-            pair,
-            refs,
-            known,
-            [(n, True, "mixed", width, (False, True))],
-            policies=OVERLAP_POLICIES,
-            pattern=pattern,
-        )
-        results[label((n, True)), pattern] = checked[n, True, "mixed"]
-    return results
+    return replay_rotations(data, checks, CASES, OVERLAP_POLICIES, "overlap")
 
 
 def read_run(directory):
-    refs = references(rows("chunk_inputs"))
-    for name, n in (("cna", CNA), ("qn", QN)):
-        recorded = json.loads((directory / f"ref-{name}.jsonl").read_text())
-        if recorded != refs[n, True]:
-            raise ValueError("changed weighted reference")
-    rotations = [
-        json.loads((directory / f"{name}{suffix}.jsonl").read_text())
-        for name, *_ in CASES
-        for suffix in ("", "-r")
-    ]
-    checks = (directory / "controls.jsonl").read_text().splitlines()
-    return replay(rotations, list(map(json.loads, checks)))
+    return replay(*read_rotations(directory, CASES))
 
 
 def phases(trial):

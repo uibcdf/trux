@@ -32,6 +32,11 @@ The [block-local marks study](../devguide/block_results.md#reproduction)
 includes collision and saturation tests, exhaustive searches, workspace
 checks and timing of complete calls and reused sessions.
 
+The [CPU round study](../devguide/rounds_results.md#reproduction)
+compares one and two rounds with an adaptive policy and an extra
+margin on the CPU forecast. It measures the interval from the end
+of device service to collection of all outstanding frames.
+
 The [worker startup study](../devguide/overlap_results.md#reproduction)
 replays the CPU time and wall interval for each validation task.
 The live comparison runs three policies in both orders. Keep the

@@ -69,6 +69,12 @@ identical inputs and memory budgets. For synchronous updates alone,
 [measure the cost](../../devguide/fetch_results.md#session-capacity)
 of reserving pinned slots and unused frame capacity separately.
 
+The [CPU round comparison](../../devguide/rounds_results.md)
+uses `group_bench --rounds constant` or `--rounds limits`.
+`host_lag_ns` counts geometry time left after device service.
+`join_ns` includes collection of the ordered results. Run
+`python -m benchmarks.device.rounds_report` to verify the archive.
+
 The [worker startup comparison](../../devguide/overlap_results.md)
 uses `group_bench --overlap pool` or `--overlap share`.
 `OverlapSession` gives workers a short wait to start together.

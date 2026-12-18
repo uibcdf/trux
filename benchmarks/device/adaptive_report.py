@@ -1,19 +1,17 @@
 """Replay automatic CPU capacity measurements against independent limits."""
 
 import argparse
-import json
 from collections import Counter
 from math import ceil
 from pathlib import Path
 from statistics import median
 
-from .chunk_report import CNA, QN, references
+from .chunk_report import CNA, QN
 from .collect_report import savings
 from .group_bench import ADAPTIVE_POLICIES
 from .live_report import ms
 from .resident_report import rows
-from .sustain_report import label
-from .worker_report import controls, verify
+from .worker_report import read_rotations, replay_rotations
 
 CASES = (
     ("cp", CNA, 9, "pool"),
@@ -24,38 +22,11 @@ CASES = (
 
 
 def replay(data, checks):
-    refs = references(rows("chunk_inputs"))
-    known = {}
-    if any(c["route"] != "adaptive" for c in checks):
-        raise ValueError("wrong scheduler control")
-    controls(checks, refs[QN, True]["native"], known, adaptive=True)
-    if len(data) != 2 * len(CASES):
-        raise ValueError("missing or duplicated rotation")
-    results = {}
-    for i, (_, n, width, pattern) in enumerate(CASES):
-        pair = data[2 * i : 2 * i + 2]
-        if any(r["pattern"] != pattern for r in pair):
-            raise ValueError("different capacity schedule")
-        checked = verify(
-            pair,
-            refs,
-            known,
-            [(n, True, "mixed", width, (False, True))],
-            policies=ADAPTIVE_POLICIES,
-            pattern=pattern,
-        )
-        results[label((n, True)), pattern] = checked[n, True, "mixed"]
-    return results
+    return replay_rotations(data, checks, CASES, ADAPTIVE_POLICIES, "adaptive")
 
 
 def read_run(directory):
-    data = []
-    for name, *_ in CASES:
-        for suffix in ("", "-r"):
-            path = directory / f"{name}{suffix}.jsonl"
-            data.append(json.loads(path.read_text()))
-    checks = (directory / "controls.jsonl").read_text().splitlines()
-    return replay(data, list(map(json.loads, checks)))
+    return replay(*read_rotations(directory, CASES, check_refs=False))
 
 
 def metrics(group):

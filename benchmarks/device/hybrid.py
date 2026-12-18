@@ -40,6 +40,7 @@ def dispatch(gpu, pool, xyz, weights, count):
                 raise
             results.append(result)
             spans.append(span)
+        joined = now()
     finally:
         # Even on a submission failure, do not return the input buffer to
         # the caller while a worker could still be reading it.
@@ -49,12 +50,20 @@ def dispatch(gpu, pool, xyz, weights, count):
     # Intersection of host call intervals with the device service window.
     # This cannot establish which CUDA instruction executed at any instant.
     overlap = sum(max(0, min(end, b) - max(start, a)) for a, b, _ in spans)
+    # Clock the complete collection loop separately from the portion
+    # during which the last host frame was still being constructed.
+    first = min(a for a, _, _ in spans)
+    last = max(b for _, b, _ in spans)
     stats = dict(
         host=count,
         device=split,
         workers=len({tid for _, _, tid in spans}),
         device_ns=end - start,
-        host_span_ns=max(t[1] for t in spans) - min(t[0] for t in spans),
+        host_span_ns=last - first,
+        host_start_ns=first - start,
+        host_end_ns=last - start,
+        host_lag_ns=max(0, last - end),
+        join_ns=joined - end,
         overlap_worker_ns=overlap,
         status=gpu.last_stats[:, 0].tolist(),
     )

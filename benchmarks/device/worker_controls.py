@@ -14,6 +14,7 @@ from .grid_controls import data
 from .hint_reference import reference
 from .overlap import OverlapSession
 from .resident import MODES, signature
+from .rounds import MarginSession
 from .steady import SteadySession
 from .sustain import RateSession, WorkerSession
 from .trajectory import broadcast
@@ -51,10 +52,14 @@ def fail_then_reuse(session, xyz):
         raise ValueError("exposed partial results")
 
 
-def run(directory, *, rate=False, steady=False, adaptive=False, overlap=False):
+def run(
+    directory, *, rate=False, steady=False, adaptive=False, overlap=False, margin=False
+):
     session_cls = RateSession if rate else WorkerSession
     if steady:
         session_cls = SteadySession
+    if margin:
+        session_cls = MarginSession
     if adaptive or overlap:
         session_cls = OverlapSession if overlap else AdaptiveSession
     measured = adaptive or overlap
@@ -117,7 +122,7 @@ def run(directory, *, rate=False, steady=False, adaptive=False, overlap=False):
                 ):
                     raise ValueError("wrong split or timing contamination")
                 outputs = [first, second]
-                if steady:
+                if steady or margin:
                     for budget in (1, workers):
                         session.set_workers(budget)
                         outputs.append(session.sequence(xyz))
@@ -155,6 +160,7 @@ def run(directory, *, rate=False, steady=False, adaptive=False, overlap=False):
                     **({"route": "steady"} if steady else {}),
                     **({"route": "adaptive"} if adaptive else {}),
                     **({"route": "overlap"} if overlap else {}),
+                    **({"route": "margin"} if margin else {}),
                     weighted=weighted,
                     mode=mode,
                     geometry=digest,
@@ -174,6 +180,7 @@ if __name__ == "__main__":
     policy.add_argument("--rate", action="store_true")
     policy.add_argument("--steady", action="store_true")
     policy.add_argument("--adaptive", action="store_true")
+    policy.add_argument("--margin", action="store_true")
     policy.add_argument("--overlap", action="store_true")
     args = parser.parse_args()
     run(
@@ -182,4 +189,5 @@ if __name__ == "__main__":
         steady=args.steady,
         adaptive=args.adaptive,
         overlap=args.overlap,
+        margin=args.margin,
     )

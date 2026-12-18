@@ -14,6 +14,7 @@ from .balance_bench import WIDTH
 from .chunk_inputs import generate
 from .collect import Collector
 from .resident_report import rows
+from .rounds import ROUND_SESSIONS
 from .stream import Session
 from .sustain_bench import check_mesh, timed, verify
 from .whole import load, orders
@@ -63,7 +64,7 @@ def clock_reader():
     return read, lib.nvmlShutdown
 
 
-def variable_groups(n, width, pattern="variable"):
+def variable_groups(n, width, pattern="variable", *, reverse=False):
     """Keep the same ordered path across cold, short and long calls."""
     end = 4 * WIDTH[n]
     path = cycle([*range(1, end + 1), *range(end - 1, -1, -1)])
@@ -72,6 +73,13 @@ def variable_groups(n, width, pattern="variable"):
     elif pattern in ("repeat", "budget", "pool", "share"):
         size = 6 * width + (-1 if pattern == "repeat" else 1)
         sizes = [size] * len(worker_limits(pattern))
+    elif pattern in ROUND_PATTERNS:
+        # Exchange which alignment gets the first, cold observation.
+        budgets = worker_limits(pattern)
+        multiples = (2, 1) if reverse else (1, 2)
+        sizes = [6 * width + k * multiples[i % 2] for i, k in enumerate(budgets)]
+        if pattern == "constant":
+            sizes[:2] = [6 * width + 1] * 2
     elif pattern == "long":
         sizes = (12 * width + 2, *((6 * width - 1, 6 * width + 1) * 2))
     else:
@@ -80,6 +88,10 @@ def variable_groups(n, width, pattern="variable"):
 
 
 def worker_limits(pattern):
+    if pattern == "limits":
+        return [1, 1, 2, 2, 3, 3]
+    if pattern == "constant":
+        return [3] * 6
     if pattern == "repeat":
         return [3] * 12
     if pattern == "budget":
@@ -91,6 +103,7 @@ def worker_limits(pattern):
     raise ValueError("unknown worker schedule")
 
 
+ROUND_PATTERNS = ("constant", "limits")
 POLICIES = ("gpu", "fixed", "sustained", "workers")
 OVERLAP_POLICIES = ("adaptive", "steady", "overlap")
 ADAPTIVE_POLICIES = ("gpu", "rate", "steady", "adaptive")
@@ -112,7 +125,7 @@ def run(args):
     native = trx.provider_info().native_sha256
     if digest != ref["input_digest"] or native != ref["native"]:
         raise ValueError("changed input or provider")
-    limits = args.overlap or args.adaptive or args.steady
+    limits = args.rounds or args.overlap or args.adaptive or args.steady
     pattern = limits or args.rate
     budgets = worker_limits(limits) if limits else None
     if args.policies or pattern:
@@ -121,9 +134,11 @@ def run(args):
         (width,) = args.widths
         if width < 3:
             raise ValueError("the fixed route requires three slots")
-        path = variable_groups(n, width, pattern or "variable")
+        path = variable_groups(n, width, pattern or "variable", reverse=args.reverse)
         routes = RATE_POLICIES if args.rate else POLICIES
-        if args.overlap:
+        if args.rounds:
+            routes = tuple(ROUND_SESSIONS)
+        elif args.overlap:
             routes = OVERLAP_POLICIES
         elif args.adaptive:
             routes = ADAPTIVE_POLICIES
@@ -203,6 +218,7 @@ if __name__ == "__main__":
     parser.add_argument("--screen", action="store_true")
     compare = parser.add_mutually_exclusive_group()
     compare.add_argument("--policies", action="store_true")
+    compare.add_argument("--rounds", choices=ROUND_PATTERNS)
     compare.add_argument("--overlap", choices=("pool", "share"))
     compare.add_argument("--adaptive", choices=("pool", "share"))
     compare.add_argument("--steady", choices=("repeat", "budget"))

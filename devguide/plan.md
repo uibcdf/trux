@@ -318,10 +318,11 @@ under unannounced contention. Compare resizing with restarting the
 estimator at each change and account for cold workers on return.
 The [automatic study](adaptive_results.md) estimates available CPU
 service from input checks. The [startup study](overlap_results.md)
-tests recovery when all three workers return. Next compare the cost
-of one and two rounds of CPU work at the same measured capacity.
-Record how long the caller waits after CUDA service and the cost of
-leaving a partial group on the GPU. Check longer streams under memory
+tests recovery when all three workers return.
+The [CPU round study](rounds_results.md) measures the time left
+after device service. Test whether allocating disjoint cores to CUDA
+service and CPU construction reduces late frames at a fixed split.
+Check longer streams under memory
 pressure and competing tasks before selecting a default.
 Validate exported adjacency and
 concurrent CPU+GPU construction before choosing a public route.

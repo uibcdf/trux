@@ -116,6 +116,10 @@ class BalancedSession(HybridSession):
                     workers=0,
                     device_ns=now() - start,
                     host_span_ns=0,
+                    host_start_ns=0,
+                    host_end_ns=0,
+                    host_lag_ns=0,
+                    join_ns=0,
                     overlap_worker_ns=0,
                     status=gpu.last_stats[:, 0].tolist(),
                 )

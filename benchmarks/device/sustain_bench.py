@@ -17,7 +17,8 @@ from .chunk_inputs import generate, geometry
 from .hybrid import HybridSession
 from .overlap import OverlapSession
 from .resident_report import rows
-from .steady import SteadySession, resize_pool
+from .rounds import ROUND_SESSIONS
+from .steady import resize_pool
 from .stream import Session
 from .sustain import RateSession, SustainedSession, WorkerSession
 from .whole import load, orders
@@ -113,7 +114,7 @@ def timed(
             "fixed": HybridSession,
             "workers": WorkerSession,
             "rate": RateSession,
-            "steady": SteadySession,
+            **ROUND_SESSIONS,
             "adaptive": AdaptiveSession,
             "overlap": OverlapSession,
         }[route]
@@ -133,7 +134,7 @@ def timed(
             if budgets is not None:
                 requested = budgets[i]
                 change = now()
-                if route == "steady":
+                if route in ROUND_SESSIONS:
                     session.set_workers(requested)
                 elif (
                     route in ("rate", "adaptive", "overlap")
