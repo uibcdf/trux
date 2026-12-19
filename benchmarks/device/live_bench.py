@@ -22,13 +22,15 @@ from .whole import load, orders
 SCREEN = ("s256", "pack", "e2048", "e1024", "w4096", "w6144", "pinned")
 
 
-def timed(lib, variant, p, w, mode, width, collector):
+def timed(lib, variant, p, w, mode, width, collector, *, planner=plan):
     """Hold the same input address through all updates in a session."""
     frame = p[0].copy()
     chunk = frame[None]
     pinned = variant == "pinned"
     outputs, times, counters = [], [], []
     start = now()
+    ids = planner(frame) if variant == "rotate" else None
+    planned = now() if ids is not None else start
     with Session(
         lib,
         len(frame),
@@ -38,7 +40,7 @@ def timed(lib, variant, p, w, mode, width, collector):
         buffers=2,
         reuse_candidates=True,
         collect=collector,
-        site_order=plan(frame) if variant == "rotate" else None,
+        site_order=ids,
     ) as session:
         opened = now()
         outputs.append(session.update(frame))
@@ -58,6 +60,7 @@ def timed(lib, variant, p, w, mode, width, collector):
         raise ValueError("unexpected recovery")
     return dict(
         variant=variant,
+        **({"order_ns": planned - start} if ids is not None else {}),
         open_ns=opened - start,
         seed_ns=seeded - opened,
         service_ns=served - seeded,

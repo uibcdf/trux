@@ -69,6 +69,14 @@ identical inputs and memory budgets. For synchronous updates alone,
 [measure the cost](../../devguide/fetch_results.md#session-capacity)
 of reserving pinned slots and unused frame capacity separately.
 
+The [optional Rust planner](../../devguide/planner_results.md)
+computes the same spatial map. Load `NativePlan(directory / "planner.so")`
+from `benchmarks.device.scatter` once per process. Pass the result
+of calling it on a contiguous XYZ seed to `Session(site_order=...)`.
+Keep the seed stable through the call. The CPU extension and CUDA
+libraries are unchanged. Replay the measurements with
+`python -m benchmarks.device.planner_report`.
+
 For the [spatial insertion experiment](../../devguide/scatter_results.md),
 build the map once with `benchmarks.device.scatter.plan(seed)` and
 pass it as `site_order` to the private `Session` constructor. The

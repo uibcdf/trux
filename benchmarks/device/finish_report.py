@@ -10,6 +10,7 @@ from .collect_report import savings
 from .fetch_report import checks, controls, matched
 from .finish_bench import (
     BUILDS,
+    PLANNERS,
     SCATTER_BUILDS,
     SPLIT_BUILDS,
     WIDTHS,
@@ -62,11 +63,16 @@ def validate(directory, native, *, study="finish", builds=BUILDS):
     return known
 
 
-def replay(records, refs, known, *, split=False, scatter=False):
+def replay(records, refs, known, *, split=False, scatter=False, planner_passes=None):
+    planner = planner_passes is not None
+    if sum((split, scatter, planner)) > 1:
+        raise ValueError("expected one comparison")
     builds = SPLIT_BUILDS if split else BUILDS
     if scatter:
         builds = SCATTER_BUILDS
-    configs = tuple(product(("gpu", "fixed"), builds))
+    if planner:
+        builds = ("batch", "planner")
+    configs = tuple(product(("gpu", "fixed"), PLANNERS if planner else builds))
     result = {key: {k: [] for k in configs} for key in CASES}
     turns = [
         (reverse, key)
@@ -74,6 +80,8 @@ def replay(records, refs, known, *, split=False, scatter=False):
         if not (split and reverse and key[1] == "double")
         and not (scatter and reverse and key[:2] != (True, "mixed"))
     ]
+    if planner:
+        turns = planner_passes
     mask = records[0]["cpu_mask"] if records else []
     if (
         len(mask) != 4
@@ -95,14 +103,16 @@ def replay(records, refs, known, *, split=False, scatter=False):
             raise ValueError("wrong workload or order")
         order = split_order(reverse) if split else schedule(configs, False, reverse)
         for t, config in zip(r["trials"], order, strict=True):
-            route, build = config
+            route, variant = config
+            build = "batch" if planner else variant
             if (
                 t["build"] != build
+                or (planner and t["planner"] != variant)
                 or len(t["sm_mhz"]) != 2
                 or any(type(h) is not int or h <= 0 for h in t["sm_mhz"])
             ):
                 raise ValueError("invalid program order or clock")
-            ordered = scatter and build == "batch"
+            ordered = (scatter or planner) and build == "batch"
             if ("order_ns" in t) != ordered or (
                 ordered and not 0 < t["order_ns"] < t["open_ns"]
             ):

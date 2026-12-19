@@ -315,6 +315,10 @@ index map on the GPU. Keep the input-order control and evaluate
 the cost of planning on long real trajectories in file order.
 Track deferrals and changes in candidate quality over time. Measure
 whether a new map repays its cost before considering periodic updates.
+The [host planner comparison](planner_results.md) tests faster
+construction of the same map. Measure session allocation separately
+from the first transfer before changing how the device is opened.
+Keep the reference planner for precision boundaries and cold starts.
 The [compact transfers](transfer_results.md) cut the pinned payload
 in half. Test longer sessions with the adaptive hybrid policy before
 selecting group sizes. Keep CPU ownership of frames fixed in controls.

@@ -13,7 +13,7 @@ from .grid_controls import data, failed_batch, replay
 from .hint_reference import reference
 from .resident import signature
 from .ridge_exact import PREFIX, sites
-from .scatter import plan
+from .scatter import NativePlan, plan
 from .stream import Session
 from .trajectory import broadcast
 from .whole import load
@@ -44,11 +44,11 @@ def bad_orders(lib):
                 raise
 
 
-def adversarial(lib, weighted, mode):
+def adversarial(lib, weighted, mode, planner):
     dtype = "f4" if mode == "single" else "f8"
     p, w = sites(56, weighted, dtype)
     weights = w if weighted else None
-    ids = plan(p)
+    ids = planner(p)
     if PREFIX + 1 == ids[PREFIX + 1]:
         raise ValueError("hidden control did not move")
     with Session(lib, len(p), mode=mode, weights=weights, site_order=ids) as session:
@@ -64,7 +64,7 @@ def adversarial(lib, weighted, mode):
     p[PREFIX] = 2
     w[:4] = w[PREFIX] = 1
     with Session(
-        lib, len(p), mode=mode, weights=weights, site_order=plan(p)
+        lib, len(p), mode=mode, weights=weights, site_order=planner(p)
     ) as session:
         try:
             session.update(p)
@@ -79,10 +79,10 @@ def adversarial(lib, weighted, mode):
     return dict(geometry=digest, hidden=mesh[1].tolist(), status=status, tie=tie)
 
 
-def exercise(lib, p, w, mode, expected, collector, smoke):
+def exercise(lib, p, w, mode, expected, collector, smoke, planner):
     runs = []
     for depth, reuse, compact in SETTINGS[-1:] if smoke else SETTINGS:
-        ids = plan(p[0])
+        ids = planner(p[0])
         fixed = None if w is None else w.copy()
         with Session(
             lib,
@@ -113,15 +113,19 @@ def exercise(lib, p, w, mode, expected, collector, smoke):
     return runs
 
 
-def run(directory, smoke, tiny=False):
+def run(directory, smoke, tiny=False, native_plan=False):
     devices, programs = load(directory, BUILDS)
+    planner = plan
+    if native_plan:
+        planner = NativePlan(directory / "planner.so")
+        programs["planner"] = planner.digest
     copy = Collector(directory / "collect.so")
     programs["collect"] = copy.digest
     for device in devices.values():
         bad_orders(device.path)
     n = 8 if tiny else (259 if smoke else 4097)
     for weighted, mode, p, w in inputs(n):
-        if tiny and np.array_equal(plan(p[0]), np.arange(n)):
+        if tiny and np.array_equal(planner(p[0]), np.arange(n)):
             raise ValueError("tiny permutation did not move any ID")
         _, expected, disputes = reference(p, broadcast(p, w))
         if disputes:
@@ -130,11 +134,11 @@ def run(directory, smoke, tiny=False):
         _, digest, disputes = reference(x, broadcast(x, y))
         if disputes:
             raise ValueError("grid reference disagreement")
-        order = plan(x[0])
+        order = planner(x[0])
         results = {
             name: dict(
-                runs=exercise(device.path, p, w, mode, expected, copy, smoke),
-                control=adversarial(device.path, weighted, mode),
+                runs=exercise(device.path, p, w, mode, expected, copy, smoke, planner),
+                control=adversarial(device.path, weighted, mode, planner),
                 grid=digest,
                 flat=replay(
                     device.path, mode, x, y, digest, 2, True, 7, site_order=order
@@ -167,5 +171,6 @@ if __name__ == "__main__":
     size = parser.add_mutually_exclusive_group()
     size.add_argument("--smoke", action="store_true")
     size.add_argument("--tiny", action="store_true")
+    parser.add_argument("--native-plan", action="store_true")
     args = parser.parse_args()
-    run(args.directory, args.smoke, args.tiny)
+    run(args.directory, args.smoke, args.tiny, args.native_plan)

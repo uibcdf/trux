@@ -10,6 +10,13 @@ Measurements from 16–18 December 2026 on Ixtlilton, Linux x86-64, Intel
 Xeon E5-2630 v4. The local `0.1.0` build runs on CPU. GPU and hybrid
 results come from separate experiments on an RTX 2080 Ti.
 
+[Preparing the same insertion map in Rust](../devguide/planner_results.md)
+reduced median time to the first GPU result by **11.36%** across
+eight cases. Across 16 longer GPU and hybrid workloads the median
+session saving was **1.00%**, with four regressions. The planner
+runs once per session. Both versions use the same CUDA constructor
+on two structures with synthetic motion.
+
 [Interleaving spatial ranks](../devguide/scatter_results.md)
 reduced median paired time per GPU update by **7.92% to 14.94%**
 over the shuffled controls in eight comparisons. Whole sessions

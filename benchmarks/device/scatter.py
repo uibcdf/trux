@@ -1,5 +1,7 @@
 """Interleave spatial ranks without changing the four seed vertices."""
 
+import ctypes as ct
+import hashlib
 from math import gcd
 
 import numpy as np
@@ -56,8 +58,7 @@ def order(seed, policy):
     return ids
 
 
-def plan(seed):
-    """Build a fixed device permutation from a single caller-order frame."""
+def validate_seed(seed):
     from .stream import positions
 
     if (
@@ -68,4 +69,30 @@ def plan(seed):
     ):
         raise ValueError("expected one XYZ seed frame")
     positions(seed, len(seed), 1, seed.dtype)
+
+
+def plan(seed):
+    """Build a fixed device permutation from a single caller-order frame."""
+    validate_seed(seed)
     return order(seed, "rotate").astype("u2")
+
+
+class NativePlan:
+    """Load the optional host planner once, before opening sessions."""
+
+    def __init__(self, library):
+        path = library.resolve(strict=True)
+        fn = ct.CDLL(str(path)).trx_plan
+        fn.argtypes = [ct.c_void_p, ct.c_size_t, ct.c_uint32, ct.c_void_p]
+        fn.restype = ct.c_bool
+        self._plan = fn
+        self.digest = hashlib.sha256(path.read_bytes()).hexdigest()
+
+    def __call__(self, seed):
+        validate_seed(seed)
+        ids = np.zeros(len(seed), dtype="u2")
+        if not self._plan(
+            seed.ctypes.data, len(seed), 8 * seed.itemsize, ids.ctypes.data
+        ):
+            raise ValueError("invalid spatial plan")
+        return ids

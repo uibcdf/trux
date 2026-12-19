@@ -15,7 +15,7 @@ from .chunk_report import CNA, QN
 from .collect import Collector
 from .group_bench import clock_reader, schedule
 from .resident_report import rows
-from .scatter import plan
+from .scatter import NativePlan, plan
 from .stream import Session
 from .sustain_bench import check_mesh, timed, verify
 from .whole import load
@@ -25,6 +25,7 @@ CONFIGS = tuple(product(("gpu", "fixed"), BUILDS))
 WIDTHS = {QN: 4, CNA: 9}
 
 
+PLANNERS = ("numpy", "rust")
 SCATTER_BUILDS = ("defer", "batch")
 SPLIT_BUILDS = (*BUILDS, "split")
 
@@ -67,14 +68,23 @@ def run(args):
     builds = SPLIT_BUILDS if args.split else BUILDS
     if args.scatter:
         builds = SCATTER_BUILDS
+    if args.planner:
+        builds = ("batch",)
+    variants = PLANNERS if args.planner else builds
     order = (
         split_order(args.reverse)
         if args.split
-        else schedule(tuple(product(("gpu", "fixed"), builds)), False, args.reverse)
+        else schedule(tuple(product(("gpu", "fixed"), variants)), False, args.reverse)
     )
     devices, programs = load(args.directory, builds)
     copy = Collector(args.directory / "collect.so")
     programs["collect"] = copy.digest
+    planners = {"batch": plan}
+    if args.planner:
+        rust = NativePlan(args.directory / "planner.so")
+        programs["planner"] = rust.digest
+        planners = {"numpy": plan, "rust": rust}
+        np.testing.assert_array_equal(rust(xyz[0]), plan(xyz[0]), strict=True)
     trials = []
     read, close = clock_reader()
     try:
@@ -93,7 +103,8 @@ def run(args):
                         raise ValueError("warmup recovery")
                 if check_mesh(xyz[0], seed) != ref["frames"][0]:
                     raise ValueError("warmup mismatch")
-        for route, build in order:
+        for route, variant in order:
+            build = "batch" if args.planner else variant
             try:
                 os.sched_setaffinity(0, {min(mask)} if route == "gpu" else mask)
                 start = read()
@@ -106,10 +117,12 @@ def run(args):
                     collect=copy,
                     width=WIDTHS[n],
                     compact=True,
-                    reorder=build == "batch",
+                    planner=planners.get(variant),
                     mode=args.mode,
                 )
                 t.update(build=build, sm_mhz=[start, read()])
+                if args.planner:
+                    t["planner"] = variant
             finally:
                 os.sched_setaffinity(0, mask)
             verify(t, first, out, xyz, chunks, ref["frames"], path)
@@ -145,6 +158,11 @@ if __name__ == "__main__":
     parser.add_argument("--weighted", action="store_true")
     parser.add_argument("--reverse", action="store_true")
     choice = parser.add_mutually_exclusive_group()
+    choice.add_argument(
+        "--planner",
+        action="store_true",
+        help="compare identical site maps on the same batch build",
+    )
     choice.add_argument("--scatter", action="store_true")
     choice.add_argument(
         "--split", action="store_true", help="compare dispatch and both parent kernels"
