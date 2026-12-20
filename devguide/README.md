@@ -69,6 +69,7 @@ with their consumers.
 
 | Where to start | What it covers |
 | --- | --- |
+| [Resident CUDA sessions on saved trajectories](real_stream_results.md) | Comparing reservation policies, precision, ordering and CPU baselines on the MolSysMT villin and rhodopsin data |
 | [Session transfer capacity](capacity_results.md) | Synchronous updates, deferred staging and matched CPU stream references |
 | [Preparing CUDA sessions in Rust](planner_results.md) | Comparing identical insertion maps, latency to the first result and complete streams |
 | [Spatial insertion order](scatter_results.md) | Preserving caller IDs while reducing competing CUDA proposals for fixed-weight streams |

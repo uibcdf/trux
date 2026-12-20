@@ -32,6 +32,11 @@ The [block-local marks study](../devguide/block_results.md#reproduction)
 includes collision and saturation tests, exhaustive searches, workspace
 checks and timing of complete calls and reused sessions.
 
+The [saved trajectory comparison](../devguide/real_stream_results.md#reproduction)
+uses the local MolSysMT villin and rhodopsin fixtures. It includes
+preparing the arrays, checking strict CPU and Qhull results, and
+replaying the session, scheduling and cache records.
+
 The [transfer capacity comparison](../devguide/capacity_results.md#reproduction)
 covers synchronous updates, deferred transfers, interleaved chunks and
 independent CPU references.

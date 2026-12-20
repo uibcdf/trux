@@ -10,6 +10,12 @@ Measurements from 16–18 December 2026 on Ixtlilton, Linux x86-64, Intel
 Xeon E5-2630 v4. The local `0.1.0` build runs on CPU. GPU and hybrid
 results come from separate experiments on an RTX 2080 Ti.
 
+[Resident sessions on saved molecular dynamics frames](../devguide/real_stream_results.md)
+compare two real trajectories, three precision modes, the fixed hybrid
+route and matching CPU construction. The return on staging and the
+best worker budget depend on the workload. Both double and mixed ran
+without host recovery on the measured frames.
+
 [Matching CUDA reservations to the call pattern](../devguide/capacity_results.md)
 cut startup latency for individual updates and reduced device memory.
 Deferring slots until a pipelined chunk advanced the first result in
