@@ -319,6 +319,11 @@ The [host planner comparison](planner_results.md) tests faster
 construction of the same map. Measure session allocation separately
 from the first transfer before changing how the device is opened.
 Keep the reference planner for precision boundaries and cold starts.
+The [capacity comparison](capacity_results.md) measures opening
+without pinned slots and the cost of deferring them to the first
+pipelined chunk. Keep both options for real trajectories. Evaluate
+memory, first chunk latency and overall throughput under the intended
+caller schedule before selecting a consumer default.
 The [compact transfers](transfer_results.md) cut the pinned payload
 in half. Test longer sessions with the adaptive hybrid policy before
 selecting group sizes. Keep CPU ownership of frames fixed in controls.

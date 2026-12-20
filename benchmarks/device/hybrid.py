@@ -97,9 +97,15 @@ class HybridSession:
         except BaseException:
             self._device.close()
             raise
-        self.device_bytes = self._device.device_bytes
-        self.pinned_bytes = self._device.pinned_bytes
         self.last_stats = None
+
+    @property
+    def device_bytes(self):
+        return self._device.device_bytes
+
+    @property
+    def pinned_bytes(self):
+        return self._device.pinned_bytes
 
     def prime(self, frame):
         return self.update(frame)

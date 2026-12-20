@@ -69,6 +69,13 @@ identical inputs and memory budgets. For synchronous updates alone,
 [measure the cost](../../devguide/fetch_results.md#session-capacity)
 of reserving pinned slots and unused frame capacity separately.
 
+For individual updates, choose the frame capacity deliberately and use
+`buffers=0`. With a positive depth, `defer_buffers=True` postpones
+transfer slot reservation to the first pipelined chunk. Set the option
+at session creation for CUDA or the fixed hybrid session. The first
+chunk pays that cost. Consult the [capacity results](../../devguide/capacity_results.md)
+before choosing a policy.
+
 The [optional Rust planner](../../devguide/planner_results.md)
 computes the same spatial map. Load `NativePlan(directory / "planner.so")`
 from `benchmarks.device.scatter` once per process. Pass the result

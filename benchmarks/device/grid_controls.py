@@ -65,7 +65,7 @@ def replay(
     return flags
 
 
-def failed_batch(path, mode, x, *, site_order=None):
+def failed_batch(path, mode, x, *, site_order=None, defer_buffers=False):
     # Use an ordinary repeated point. The first receive must fail while
     # a second group is queued. Its storage must be drained before close.
     x = x[:5].copy()
@@ -77,7 +77,13 @@ def failed_batch(path, mode, x, *, site_order=None):
     else:
         raise ValueError("missing strict duplicate error")
     with Session(
-        path, x.shape[1], frames=3, mode=mode, buffers=2, site_order=site_order
+        path,
+        x.shape[1],
+        frames=3,
+        mode=mode,
+        buffers=2,
+        site_order=site_order,
+        defer_buffers=defer_buffers,
     ) as session:
         try:
             session.sequence(x)

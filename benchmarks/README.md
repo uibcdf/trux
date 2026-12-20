@@ -10,6 +10,11 @@ Measurements from 16–18 December 2026 on Ixtlilton, Linux x86-64, Intel
 Xeon E5-2630 v4. The local `0.1.0` build runs on CPU. GPU and hybrid
 results come from separate experiments on an RTX 2080 Ti.
 
+[Matching CUDA reservations to the call pattern](../devguide/capacity_results.md)
+cut startup latency for individual updates and reduced device memory.
+Deferring slots until a pipelined chunk advanced the first result in
+all eight interleaved cases. The first chunk paid the deferred cost.
+
 [Preparing the same insertion map in Rust](../devguide/planner_results.md)
 reduced median time to the first GPU result by **11.36%** across
 eight cases. Across 16 longer GPU and hybrid workloads the median

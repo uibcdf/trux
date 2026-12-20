@@ -32,6 +32,10 @@ The [block-local marks study](../devguide/block_results.md#reproduction)
 includes collision and saturation tests, exhaustive searches, workspace
 checks and timing of complete calls and reused sessions.
 
+The [transfer capacity comparison](../devguide/capacity_results.md#reproduction)
+covers synchronous updates, deferred transfers, interleaved chunks and
+independent CPU references.
+
 The [host planner comparison](../devguide/planner_results.md#reproduction)
 measures Rust and NumPy preparation with an identical CUDA binary.
 Its offline replay checks the host and device records together.

@@ -69,6 +69,7 @@ with their consumers.
 
 | Where to start | What it covers |
 | --- | --- |
+| [Session transfer capacity](capacity_results.md) | Synchronous updates, deferred staging and matched CPU stream references |
 | [Preparing CUDA sessions in Rust](planner_results.md) | Comparing identical insertion maps, latency to the first result and complete streams |
 | [Spatial insertion order](scatter_results.md) | Preserving caller IDs while reducing competing CUDA proposals for fixed-weight streams |
 | [CUDA dispatch by submission size](split_results.md) | Checking compiled wave code and actual launches for live calls, chunks and single-frame tails |

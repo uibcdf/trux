@@ -122,6 +122,7 @@ def timed(
     budgets=None,
     shared=False,
     planner=None,
+    defer_buffers=False,
 ):
     recorded = route
     route = route.removeprefix("separate_")
@@ -139,7 +140,9 @@ def timed(
         collect=collect,
         compact=compact,
     )
-    calls, outputs = [], []
+    if defer_buffers:
+        options["defer_buffers"] = True
+    calls, outputs, allocations = [], [], []
     start = now()
     if planner is not None:
         options["site_order"] = planner(seed)
@@ -160,6 +163,7 @@ def timed(
         session = cls(lib, n, workers=3, **options)
     with session:
         opened = now()
+        initial_allocation = [session.device_bytes, session.pinned_bytes]
         if route == "gpu":
             first = session.update(seed)
             status = session.last_stats[:, 0].tolist()
@@ -205,6 +209,7 @@ def timed(
                 stats["ns"] += change_ns
             outputs.append(result)
             calls.append(stats)
+            allocations.append([session.device_bytes, session.pinned_bytes])
         served = now()
     closed = now()
     if any(status):
@@ -220,6 +225,7 @@ def timed(
             ns=closed - start,
             seed_status=status,
             calls=calls,
+            allocations=[initial_allocation, *allocations],
             device=session.device_bytes,
             pinned=session.pinned_bytes,
         ),

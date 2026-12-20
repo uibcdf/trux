@@ -52,6 +52,7 @@ class Queue:
         self._release = SimpleNamespace()
         self._release.alive = True
         self._depth = depth
+        self._enable_buffers = None
         self._prime = prime
         self._batch = 3
         self._n = 4

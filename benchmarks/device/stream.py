@@ -80,10 +80,13 @@ class Session:
         collect=None,
         compact=False,
         site_order=None,
+        defer_buffers=False,
     ):
         n, b = operator.index(sites), operator.index(frames)
         step = n if step is None else operator.index(step)
         depth = operator.index(buffers)
+        if defer_buffers and not depth:
+            raise ValueError("deferred transfers require a buffer depth")
         if compact and not depth:
             raise ValueError("compact transfers require pinned buffers")
         gpu = Device(library)
@@ -149,26 +152,36 @@ class Session:
         self.device_bytes = size.value
         self.last_stats = None
         self.pinned_bytes = 0
+        self._enable_buffers = None
         if depth:
             suffix = "16" if compact else ""
             count = ct.POINTER(ct.c_size_t)
             try:
-                enable = bind(module, "buffers" + suffix, ptr, uint, count, count)
+                self._enable_buffers = bind(
+                    module, "buffers" + suffix, ptr, uint, count, count
+                )
                 self._submit = bind(module, "submit", ptr, uint, ptr, uint, uint)
                 self._receive = bind(
                     module, "receive" + suffix, ptr, uint, uint, ptr, ct.POINTER(ptr)
                 )
+                if not defer_buffers:
+                    self._allocate_buffers()
             except BaseException:
                 self.close()
                 raise
-            extra, pinned = ct.c_size_t(), ct.c_size_t()
-            try:
-                check(enable(self._handle, depth, ct.byref(extra), ct.byref(pinned)))
-            except BaseException:
-                self.close()
-                raise
-            self.device_bytes += extra.value
-            self.pinned_bytes = pinned.value
+
+    def _allocate_buffers(self):
+        extra, pinned = ct.c_size_t(), ct.c_size_t()
+        # Native enable releases every partially allocated slot on failure.
+        # Leave the function available so a later sequence can retry.
+        check(
+            self._enable_buffers(
+                self._handle, self._depth, ct.byref(extra), ct.byref(pinned)
+            )
+        )
+        self.device_bytes += extra.value
+        self.pinned_bytes = pinned.value
+        self._enable_buffers = None
 
     def _decode(self, p, header, out):
         self.last_stats = header[:-1].reshape(-1, 5)[:, [0, 3, 4]].copy()
@@ -223,6 +236,8 @@ class Session:
         the GPU still owns a single mesh workspace. Two slots allow the
         next input and the previous output to travel during construction.
         compact=True transfers finite IDs as uint16 and returns owned int32 arrays.
+        With defer_buffers=True reserve slots at the first pipelined batch.
+        Single-frame calls and synchronous cache priming need no slots.
         Keep the array stable until the complete ordered result returns.
         """
         with self._lock:
@@ -237,11 +252,17 @@ class Session:
             try:
                 for i in chunks:
                     p = xyz[i : i + self._batch]
-                    if not self._depth or self._prime:
+                    if (
+                        not self._depth
+                        or self._prime
+                        or (self._enable_buffers is not None and len(xyz) == 1)
+                    ):
                         result.extend(self.update(p))
                         stats.append(self.last_stats)
                         continue
                     positions(p, self._n, self._batch, self._dtype)
+                    if self._enable_buffers is not None:
+                        self._allocate_buffers()
                     slot = (i // self._batch) % self._depth
                     pending.append((slot, p))
                     check(
@@ -262,6 +283,7 @@ class Session:
                 # native work before releasing the pinned storage.
                 if pending:
                     self.close()
+                self.last_stats = None
                 raise
             self.last_stats = np.concatenate(stats)
             return result
