@@ -1,0 +1,235 @@
+{
+  "cases": {
+    "3ptb": {
+      "measurements": [
+        {
+          "checkout_commit": "83ab2d24f6f2c5e3ba347b5b525761e442fe573f",
+          "checkout_dirty": true,
+          "limits": {
+            "max_cells": 600000,
+            "max_sites": 40000,
+            "max_tie_events": 600000,
+            "max_walk_steps": 4096
+          },
+          "native_sha256": "02c008f3a533f92a7ce7da21633b28b7aea1d70f9278de97802b12227cf4db36",
+          "provider": "trux",
+          "python": "3.14.10",
+          "scipy": "1.18.1",
+          "version": "0.1.0"
+        },
+        {
+          "case": "3ptb",
+          "pdb_sha256": "c079cac40dc56c2e6d62497ae5db47e2510ea9c91aaa539ee68bf0c93aa41dbb",
+          "prepare_s": 0.7848250649403781,
+          "prepared_sha256": "5956cd60bf6c200eed6f718717b998fcfd77f181c0371b933dcb536d78fc6c46",
+          "sites": 1701
+        },
+        {
+          "hull_faces": 166,
+          "mesh_s": 0.008058237959630787,
+          "tetrahedra": 11089,
+          "tie_events": 0,
+          "tie_policy": "strict",
+          "topology_sha256": "99c1f060d91755baf2c17765a8301e52a177a31b626cc77e2b8dd44f4786c5c0"
+        },
+        {
+          "substrate_s": {
+            "DelaunayMesh": 0.09684394195210189,
+            "_face_intrusion_flags": 0.1322551410412416,
+            "face_gate_radius_batch": 0.19795500801410526,
+            "receiver_total": 1.6413309019990265,
+            "tetrahedron_residence_radius_batch": 0.6193024429958314,
+            "tetrahedron_solvent_volume_estimate_batch": 0.1387852899497375
+          }
+        },
+        {
+          "clipping": "rust",
+          "component_support_digest": "59f4908aed434c34f66a3327f28a018b3d58e9f17e0353b156432f4c8b6947d8",
+          "dry_cells": 10267,
+          "finite_components": 39,
+          "flat_cells": 0,
+          "openings": 26,
+          "probe_nm": 0.14,
+          "public": {
+            "channel": 1,
+            "mouth": 26,
+            "pocket": 24,
+            "void": 14
+          },
+          "public_projection_s": 0.3704162900103256,
+          "seams": 0,
+          "strict_query_s": 7.88528651103843,
+          "wet_regions": 956
+        }
+      ],
+      "peak_family_rss_kib": 469580
+    },
+    "5cna": {
+      "measurements": [
+        {
+          "checkout_commit": "83ab2d24f6f2c5e3ba347b5b525761e442fe573f",
+          "checkout_dirty": true,
+          "limits": {
+            "max_cells": 600000,
+            "max_sites": 40000,
+            "max_tie_events": 600000,
+            "max_walk_steps": 4096
+          },
+          "native_sha256": "02c008f3a533f92a7ce7da21633b28b7aea1d70f9278de97802b12227cf4db36",
+          "provider": "trux",
+          "python": "3.14.10",
+          "scipy": "1.18.1",
+          "version": "0.1.0"
+        },
+        {
+          "case": "5cna",
+          "pdb_sha256": "820828ca6222c861b3f1ac6db7ba4cace2cbcfba9bb9337784a59a68340939c5",
+          "prepare_s": 1.1669732979498804,
+          "prepared_sha256": "b8fa62cc1cf3b933fec4d4b710f22e23ea0642f4dc298aa1fca37aa2170e6acb",
+          "sites": 7830
+        },
+        {
+          "hull_faces": 186,
+          "mesh_s": 0.03729314194060862,
+          "tetrahedra": 51985,
+          "tie_events": 0,
+          "tie_policy": "strict",
+          "topology_sha256": "508ea94f30fb7e8109da1d09409b49bd4d7e78633fdc5d2796bf1f384dd7a11d"
+        },
+        {
+          "substrate_s": {
+            "DelaunayMesh": 0.5068410730455071,
+            "_face_intrusion_flags": 0.6175074989441782,
+            "face_gate_radius_batch": 0.8417545959819108,
+            "receiver_total": 7.008234821027145,
+            "tetrahedron_residence_radius_batch": 2.8188007790595293,
+            "tetrahedron_solvent_volume_estimate_batch": 0.6404162329854444
+          }
+        },
+        {
+          "clipping": "rust",
+          "component_support_digest": "39b7c9b073503ea6dca92b5454ade694e22a31e462b1352b9932ff36dc94ac92",
+          "dry_cells": 47620,
+          "finite_components": 123,
+          "flat_cells": 0,
+          "openings": 30,
+          "probe_nm": 0.14,
+          "public": {
+            "mouth": 30,
+            "pocket": 30,
+            "void": 93
+          },
+          "public_projection_s": 1.5787898700218648,
+          "seams": 0,
+          "strict_query_s": 46.62330729304813,
+          "wet_regions": 4913
+        }
+      ],
+      "peak_family_rss_kib": 1189716
+    },
+    "separated_gates": {
+      "measurements": [
+        {
+          "checkout_commit": "83ab2d24f6f2c5e3ba347b5b525761e442fe573f",
+          "checkout_dirty": true,
+          "limits": {
+            "max_cells": 600000,
+            "max_sites": 40000,
+            "max_tie_events": 600000,
+            "max_walk_steps": 4096
+          },
+          "native_sha256": "02c008f3a533f92a7ce7da21633b28b7aea1d70f9278de97802b12227cf4db36",
+          "provider": "trux",
+          "python": "3.14.10",
+          "scipy": "1.18.1",
+          "version": "0.1.0"
+        },
+        {
+          "case": "separated_gates",
+          "pdb_sha256": "643643ccbb4820cbc4e7f19e4b226bba1bad420ffeef06893d37188fd0fe8132",
+          "prepare_s": 0.630741207045503,
+          "prepared_sha256": "7d5c2973a25c2f1298acc16a5933185fe7b6242d6706d11bd28b8b49473c92e9",
+          "sites": 6
+        },
+        {
+          "hull_faces": 8,
+          "mesh_s": 0.0003101910697296262,
+          "tetrahedra": 4,
+          "tie_events": 2,
+          "tie_policy": "symbolic",
+          "topology_sha256": "42a1d9ea0d05e635b8a0f772c296adf4aae846781d05e323a8f8196656f9d673"
+        },
+        {
+          "substrate_s": {
+            "DelaunayMesh": 0.006258708075620234,
+            "_face_intrusion_flags": 0.00025434698909521103,
+            "face_gate_radius_batch": 0.0019585940754041076,
+            "receiver_total": 0.06506549601908773,
+            "tetrahedron_residence_radius_batch": 0.014363668044097722,
+            "tetrahedron_solvent_volume_estimate_batch": 0.000503272982314229
+          }
+        },
+        {
+          "anchor_passage": "connected",
+          "clipping": "rust",
+          "component_support_digest": "5a4541e31d1178b1e242649e05786c62e1193bd8da47fd81e9f255ea81e5c593",
+          "dry_cells": 0,
+          "finite_components": 1,
+          "flat_cells": 0,
+          "openings": 1,
+          "probe_nm": 0.1,
+          "public": {
+            "percolating": 1
+          },
+          "public_projection_s": 0.0008330818964168429,
+          "seams": 0,
+          "strict_query_s": 0.014121926971711218,
+          "wet_regions": 4
+        },
+        {
+          "anchor_passage": "separate",
+          "clipping": "rust",
+          "component_support_digest": "af64370f74a3c4ded892fffcb830e80f5bc302d43f1b53be87f8901e7ebda42d",
+          "dry_cells": 0,
+          "finite_components": 2,
+          "flat_cells": 0,
+          "openings": 2,
+          "probe_nm": 0.14,
+          "public": {
+            "mouth": 2,
+            "pocket": 2
+          },
+          "public_projection_s": 0.0008960129925981164,
+          "seams": 0,
+          "strict_query_s": 0.01332446897868067,
+          "wet_regions": 6
+        },
+        {
+          "anchor_passage": "separate",
+          "clipping": "rust",
+          "component_support_digest": "af64370f74a3c4ded892fffcb830e80f5bc302d43f1b53be87f8901e7ebda42d",
+          "dry_cells": 0,
+          "finite_components": 2,
+          "flat_cells": 0,
+          "openings": 2,
+          "probe_nm": 0.16,
+          "public": {
+            "mouth": 2,
+            "pocket": 2
+          },
+          "public_projection_s": 0.0007884149672463536,
+          "seams": 0,
+          "strict_query_s": 0.013019230915233493,
+          "wet_regions": 6
+        }
+      ],
+      "peak_family_rss_kib": 272716
+    }
+  },
+  "clipping_sha256": "98845a5d6b683b3c969d9353f1141c8fb5bcce01e2d10bc9d90d6704264db3c2",
+  "clipping_source": "f6f86a4f944053fe3dfbd2ecb89adeefe14cc881",
+  "reference_clipping_sha256": "277930f7bfd12d4255ca863c30c0a73b752702615ed99e9d45ec64631c075c83",
+  "schema": "trux.topomt-receiving-face-labels/1",
+  "scipy_reference": "devguide/evidence/trux_receiving_scipy_2026_12_20.json",
+  "topomt_source": "f0c227185ef54b0b2778e38d9d59930bde97ea35"
+}

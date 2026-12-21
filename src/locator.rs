@@ -1,9 +1,10 @@
 //! Reusable interior point location on the finite tetrahedra.
 use crate::mesh::FACE;
 use crate::predicates::{exact_volume, volume_bound};
-use crate::{Point, Result, validate_values};
+use crate::{Error, Point, Result, validate_values};
 use num_traits::ToPrimitive;
 use rayon::prelude::*;
+use std::collections::HashSet;
 
 #[derive(Debug)]
 pub struct Locator {
@@ -18,6 +19,28 @@ pub struct Locator {
 pub struct Locations {
     pub indices: Vec<[i32; 4]>,
     pub weights: Vec<[f64; 4]>,
+}
+
+/// Closed-cell incidences in the locator's original tetrahedron row numbering.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct Incidences {
+    pub offsets: Vec<i64>,
+    pub cells: Vec<i32>,
+    pub zero_masks: Vec<u8>,
+    pub status: Vec<LocationStatus>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(u8)]
+pub enum LocationStatus {
+    Outside = 0,
+    Interior = 1,
+    HullBoundary = 2,
+}
+
+struct Contained {
+    weights: [f64; 4],
+    zeros: u8,
 }
 
 type Hit = ([i32; 4], [f64; 4]);
@@ -51,16 +74,77 @@ impl Locator {
         Ok(Locations { indices, weights })
     }
 
+    /// Query every closed tetrahedron containing each supplied binary64 point.
+    /// The mesh must be conforming. Bit k identifies exact zero subvolume
+    /// opposite vertex k in this cell's original oriented row.
+    pub fn locate_incident(&self, queries: &[Point]) -> Result<Incidences> {
+        validate_values(queries.iter().flatten())?;
+        let mut out = Incidences::default();
+        out.offsets.push(0);
+        let mut seen = HashSet::new();
+        for &query in queries {
+            let status = self.append_incident(query, &mut seen, &mut out)?;
+            out.status.push(status);
+            out.offsets.push(out.cells.len() as i64);
+        }
+        Ok(out)
+    }
+
+    fn append_incident(
+        &self,
+        query: Point,
+        seen: &mut HashSet<usize>,
+        out: &mut Incidences,
+    ) -> Result<LocationStatus> {
+        let Some((row, hit)) = self.find_cell::<false>(query) else {
+            return Ok(LocationStatus::Outside);
+        };
+        let mut cursor = out.cells.len();
+        out.cells.push(row as i32);
+        out.zero_masks.push(hit.zeros);
+        if hit.zeros == 0 {
+            return Ok(LocationStatus::Interior);
+        }
+        seen.clear();
+        seen.insert(row);
+        let mut status = LocationStatus::Interior;
+        while cursor < out.cells.len() {
+            let row = out.cells[cursor] as usize;
+            let zeros = out.zero_masks[cursor];
+            cursor += 1;
+            for (slot, &other) in self.neighbors[row].iter().enumerate() {
+                if zeros & (1 << slot) == 0 {
+                    continue;
+                }
+                if other < 0 {
+                    status = LocationStatus::HullBoundary;
+                } else if seen.insert(other as usize) {
+                    let hit = self.classify::<false>(other as usize, query).map_err(|_| {
+                        Error::Inconsistent("zero face connects to a nonincident tetrahedron")
+                    })?;
+                    out.cells.push(other);
+                    out.zero_masks.push(hit.zeros);
+                }
+            }
+        }
+        Ok(status)
+    }
+
     fn find(&self, q: Point) -> Hit {
+        self.find_cell::<true>(q)
+            .map_or(OUTSIDE, |(row, hit)| (self.cells[row], hit.weights))
+    }
+
+    fn find_cell<const WEIGHTS: bool>(&self, q: Point) -> Option<(usize, Contained)> {
         // Identical initial cell and face order across calls and thread counts.
         let mut row = 0;
         for _ in 0..self.cells.len().min(crate::MAX_WALK_STEPS) {
-            match self.classify(row, q) {
-                Ok(w) => return (self.cells[row], w),
+            match self.classify::<WEIGHTS>(row, q) {
+                Ok(hit) => return Some((row, hit)),
                 Err(k) => {
                     let other = self.neighbors[row][k];
                     if other < 0 {
-                        return OUTSIDE;
+                        return None;
                     }
                     row = other as usize;
                 }
@@ -68,16 +152,20 @@ impl Locator {
         }
         // A walk limit is not evidence that a query lies outside the hull.
         for row in 0..self.cells.len() {
-            if let Ok(w) = self.classify(row, q) {
-                return (self.cells[row], w);
+            if let Ok(hit) = self.classify::<WEIGHTS>(row, q) {
+                return Some((row, hit));
             }
         }
-        OUTSIDE
+        None
     }
 
     // A negative signed subvolume identifies an exit face. Inside the
     // cell, the four subvolumes sum to the volume and give the affine map.
-    fn classify(&self, row: usize, q: Point) -> std::result::Result<[f64; 4], usize> {
+    fn classify<const WEIGHTS: bool>(
+        &self,
+        row: usize,
+        q: Point,
+    ) -> std::result::Result<Contained, usize> {
         let sites = self.cells[row].map(|v| self.points[v as usize]);
         let face = |[i, j, k]: [usize; 3]| [sites[i], sites[j], sites[k], q];
         let mut volumes = [0.; 4];
@@ -88,31 +176,55 @@ impl Locator {
                 return Err(k);
             }
             if value <= bound {
-                return exact_weights(sites, q);
+                return exact_volumes::<WEIGHTS>(sites, q);
             }
             max_bound = max_bound.max(bound);
             volumes[k] = value;
         }
-        let total = volumes.iter().sum::<f64>();
-        if max_bound > total * 1e-13 {
-            return exact_weights(sites, q);
+        let mut weights = [0.; 4];
+        if WEIGHTS {
+            let total = volumes.iter().sum::<f64>();
+            if max_bound > total * 1e-13 {
+                return exact_volumes::<WEIGHTS>(sites, q);
+            }
+            weights = volumes.map(|v| v / total);
         }
-        Ok(volumes.map(|v| v / total))
+        Ok(Contained { weights, zeros: 0 })
     }
 }
 
 #[cold]
-fn exact_weights(sites: [Point; 4], q: Point) -> std::result::Result<[f64; 4], usize> {
+fn exact_volumes<const WEIGHTS: bool>(
+    sites: [Point; 4],
+    q: Point,
+) -> std::result::Result<Contained, usize> {
+    use num_bigint::Sign;
+    if !WEIGHTS && let Some(slot) = sites.iter().position(|&site| site == q) {
+        // At an original vertex exactly the other three subvolumes vanish.
+        return Ok(Contained {
+            weights: [0.; 4],
+            zeros: 0b1111 ^ (1 << slot),
+        });
+    }
     let mut volumes = [0.; 4];
+    let mut zeros = 0;
     for (k, [a, b, c]) in FACE.into_iter().enumerate() {
         let v = exact_volume([sites[a], sites[b], sites[c], q]);
-        if v.sign() == num_bigint::Sign::Minus {
-            return Err(k);
+        match v.sign() {
+            Sign::Minus => return Err(k),
+            Sign::NoSign => zeros |= 1 << k,
+            Sign::Plus => {
+                if WEIGHTS {
+                    // The scaled exact determinant fits in 765 bits.
+                    volumes[k] = v.to_f64().unwrap();
+                }
+            }
         }
-        // Under the input bounds the scaled integer determinant fits in
-        // 765 bits. Convert only after deciding its sign and exact zeros.
-        volumes[k] = v.to_f64().unwrap();
     }
-    let total = volumes.iter().sum::<f64>();
-    Ok(volumes.map(|v| v / total))
+    let mut weights = [0.; 4];
+    if WEIGHTS {
+        let total = volumes.iter().sum::<f64>();
+        weights = volumes.map(|v| v / total);
+    }
+    Ok(Contained { weights, zeros })
 }

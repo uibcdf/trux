@@ -52,10 +52,12 @@ The first graph design target is
 contract for weighted sites. A speedup matters only if the receiving
 calculation still answers the same scientific question.
 
-[TopoMT adoption is deferred](plan.md#3-topomt--adoption-deferred)
-while the team evaluates the scientific concepts. The next consumer
-validation targets OpenCASTp. Standalone geometry work continues for
-both consumers across the [planned execution modes](plan.md#5-execution-modes).
+TopoMT is the team's primary molecular-topography workflow. Its
+[receiving trials](plan.md#3-topomt--adoption-deferred) compare the T-Rux
+ordinary mesh with SciPy/Qhull and independent DFND references before
+production adoption. OpenCASTp develops independently as a CASTp option
+and evaluates T-Rux as an optional weighted mesh provider. Standalone
+geometry work serves both across the [planned execution modes](plan.md#5-execution-modes).
 The reusable 3D locator is also a candidate for LinDelInt. That consumer
 retains interpolation semantics and exterior point projection.
 

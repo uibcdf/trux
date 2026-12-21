@@ -1,5 +1,5 @@
 //! Output requests are independent of the choice of geometric predicates.
-use crate::{Edges, Error, Faces, Locator, Point, Result, mesh, validate};
+use crate::{Edges, Error, FaceLabel, Faces, Locator, Point, Result, mesh, validate};
 use rayon::ThreadPoolBuilder;
 
 /// Combine flags with |. The canonical layout is reserved for REGULAR.
@@ -16,6 +16,8 @@ impl Outputs {
     pub const HIDDEN: Self = Self(1 << 6);
     pub const LOCATOR: Self = Self(1 << 7);
     const CANONICAL: Self = Self(1 << 8);
+    /// Final ordinary face labels aligned with the implied face table.
+    pub const FACE_LABELS: Self = Self(1 << 9);
 
     pub const MINIMAL: Self = Self::SIMPLICES;
     pub const CONNECTIVITY: Self =
@@ -35,7 +37,11 @@ impl Outputs {
 
     #[cfg(feature = "python")]
     pub(crate) fn from_mask(mask: u16) -> Result<Self> {
-        if mask == 0 || (mask >= Self::CANONICAL.0 && mask != Self::REGULAR.0) {
+        let known = (Self::FACE_LABELS.0 << 1) - 1;
+        if mask == 0
+            || mask & !known != 0
+            || (mask & Self::CANONICAL.0 != 0 && mask != Self::REGULAR.0)
+        {
             return Err(Error::Invalid("invalid output mask"));
         }
         Ok(Self(mask))
@@ -57,6 +63,8 @@ pub struct Triangulation {
     pub neighbors: Option<Vec<[i32; 4]>>,
     pub neighbor_slots: Option<Vec<[i8; 4]>>,
     pub faces: Option<Faces>,
+    /// One label per row of the unique face table, if requested.
+    pub face_labels: Option<Vec<FaceLabel>>,
     pub edges: Option<Edges>,
     pub boundary_faces: Option<Vec<[i32; 3]>>,
     pub hidden: Option<Vec<i32>>,
@@ -180,6 +188,9 @@ fn execute<const BATCH: bool, const SPATIAL: bool>(
         return Err(Error::Invalid(
             "regular requires weights and a canonical layout without adjacency",
         ));
+    }
+    if outputs.has(Outputs::FACE_LABELS) && weights.is_some() {
+        return Err(Error::Invalid("face_labels requires ordinary Delaunay"));
     }
     if weights.is_some_and(|w| w.len() != points.len()) {
         return Err(Error::Invalid("expected one weight per site"));

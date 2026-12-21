@@ -158,10 +158,12 @@ to **oriented** cells. The boundary neighbor and reciprocal slot are both
 
 ## Exact ties and provenance
 
-All existing entry points stay strict. A tested exact power tie raises
-`trx.GeometryError` with `code == "exact_power_tie"`, four `generating_sites`
-and one `tested_site`. These are zero-based input indices. For ordinary
-Delaunay you can explicitly choose a coordinated symbolic subdivision.
+A tested tie in strict ordinary Delaunay raises `trx.GeometryError` with
+`code == "exact_power_tie"`, four `generating_sites` and one `tested_site`.
+These are zero-based input indices. Weighted construction can continue
+past a provisional power tie. It checks the original final lower supports
+before returning a mesh and gives the same typed error for a final tie.
+For ordinary Delaunay an explicit option allows symbolic subdivisions.
 
 ```python
 from itertools import product

@@ -38,7 +38,7 @@ def require_budget(threads):
 def selections(weighted):
     # Exercise the implicit and explicit spellings of a custom mask.
     assert set(PRESETS) == set(trx._native.PROFILES)
-    assert set(FIELDS) == set(trx._native.OUTPUTS)
+    assert set(FIELDS) | {"face_labels"} == set(trx._native.OUTPUTS)
     for size in range(1, len(FIELDS) + 1):
         for names in combinations(FIELDS, size):
             for label in (None, "custom"):

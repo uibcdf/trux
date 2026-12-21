@@ -1,10 +1,11 @@
 //! Direct insertion with a vertex at infinity. Derived from the TetraRex
 //! experiment in OpenCASTp. See devguide/design.md for provenance.
 use crate::predicates::{Filters, cross, dot, sub};
-use crate::{Edges, Error::*, Faces, Locator, Outputs, Point, Result, Triangulation};
+use crate::{Edges, Error::*, FaceLabel, Faces, Locator, Outputs, Point, Result, Triangulation};
 use rayon::prelude::*;
 use std::cmp::Ordering;
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 
 #[path = "spatial.rs"]
 mod spatial;
@@ -59,6 +60,7 @@ impl Tet {
 struct Sites<'a, const WEIGHTED: bool> {
     filters: Filters<'a, WEIGHTED>,
     ties: Option<&'a crate::ties::TieLog<'a>>,
+    resolved_weighted_tie: AtomicBool,
 }
 
 impl<'a, const WEIGHTED: bool> Sites<'a, WEIGHTED> {
@@ -66,6 +68,7 @@ impl<'a, const WEIGHTED: bool> Sites<'a, WEIGHTED> {
         Self {
             filters: Filters::new(p, w),
             ties,
+            resolved_weighted_tie: AtomicBool::new(false),
         }
     }
 
@@ -96,9 +99,26 @@ impl<'a, const WEIGHTED: bool> Sites<'a, WEIGHTED> {
     fn tie(&self, cell: &Tet, q: u32) -> Result<bool> {
         let [a, b, c, d] = cell.sites;
         let ids = [a, b, c, d, q];
-        match self.ties {
-            Some(log) if !WEIGHTED => log.resolve(self.filters.points(), ids),
-            _ => Err(PowerTie(ids)),
+        if WEIGHTED {
+            let conflict = crate::ties::symbolic_conflict(self.filters.points(), None, ids)?;
+            self.resolved_weighted_tie.store(true, Relaxed);
+            Ok(conflict)
+        } else {
+            match self.ties {
+                Some(log) => log.resolve(self.filters.points(), ids),
+                None => Err(PowerTie(ids)),
+            }
+        }
+    }
+
+    fn check_strict_support(&self, tet: &Tet, q: u32) -> Result<()> {
+        match self.power_sign(tet, q) {
+            Ordering::Greater => Ok(()),
+            Ordering::Equal => {
+                let [a, b, c, d] = tet.sites;
+                Err(PowerTie([a, b, c, d, q]))
+            }
+            Ordering::Less => Err(Inconsistent("invalid final weighted support")),
         }
     }
 
@@ -543,6 +563,9 @@ pub(crate) fn build<const W: bool, const BATCH: bool, const SPATIAL: bool>(
             mesh.insert::<W, false>(&s, q)?;
         }
     }
+    if W && s.resolved_weighted_tie.load(Relaxed) {
+        mesh.check_final_weighted_supports(&s)?;
+    }
     Ok(mesh)
 }
 
@@ -597,6 +620,43 @@ impl Mesh {
         Ok(())
     }
 
+    // In the conforming mesh, each non-simplicial lower support either
+    // contains two adjacent tetrahedra or contains an unused site.
+    // Use the represented power signs, independent of symbolic priorities.
+    fn check_final_weighted_supports<const W: bool>(&self, sites: &Sites<W>) -> Result<()> {
+        let mut used = vec![false; sites.filters.points().len()];
+        for (cell, tet) in self.finite() {
+            self.check_links(cell, tet)?;
+            for site in tet.sites {
+                used[site as usize] = true;
+            }
+            for (face, link) in tet.links.into_iter().enumerate() {
+                let peer = (link / 4) as usize;
+                let opposite = (link % 4) as usize;
+                if peer > cell && !self.cells[peer].exterior() {
+                    let peer = &self.cells[peer];
+                    if triangle(tet.face(face)) != triangle(peer.face(opposite)) {
+                        return Err(Inconsistent("reciprocal link joins different faces"));
+                    }
+                    sites.check_strict_support(tet, peer.sites[opposite])?;
+                }
+            }
+        }
+        for (site, visible) in used.into_iter().enumerate() {
+            if !visible {
+                let q = site as u32;
+                // A tetrahedron containing the point evaluates the
+                // piecewise-affine lower envelope at its coordinates.
+                let tet = &self.cells[self.locate(sites, q)? as usize];
+                if tet.exterior() {
+                    return Err(Inconsistent("unused weighted site outside the hull"));
+                }
+                sites.check_strict_support(tet, q)?;
+            }
+        }
+        Ok(())
+    }
+
     pub(crate) fn emit(
         self,
         points: &[Point],
@@ -612,7 +672,8 @@ impl Mesh {
         }
         let locate = out.has(Outputs::LOCATOR);
         let need_peers = out.has(Outputs::NEIGHBORS) || locate;
-        let need_ids = need_peers || out.has(Outputs::FACES);
+        let label_faces = out.has(Outputs::FACE_LABELS);
+        let need_ids = need_peers || out.has(Outputs::FACES) || label_faces;
         let canonical = out == Outputs::REGULAR;
         let mut keys = canonical.then(|| Vec::with_capacity(self.cells.len()));
         let mut rows = (!canonical && (out.has(Outputs::SIMPLICES) || locate))
@@ -667,8 +728,29 @@ impl Mesh {
             ..Default::default()
         };
         let mut links = || {
-            if need_ids || out.has(Outputs::NEIGHBOR_SLOTS) || out.has(Outputs::BOUNDARY_FACES) {
-                self.emit_links(out, count, translated.as_deref(), need_peers, &mut result);
+            if label_faces {
+                self.emit_links::<true>(
+                    points,
+                    out,
+                    count,
+                    translated.as_deref(),
+                    need_peers,
+                    &mut result,
+                )
+            } else if need_ids
+                || out.has(Outputs::NEIGHBOR_SLOTS)
+                || out.has(Outputs::BOUNDARY_FACES)
+            {
+                self.emit_links::<false>(
+                    points,
+                    out,
+                    count,
+                    translated.as_deref(),
+                    need_peers,
+                    &mut result,
+                )
+            } else {
+                Ok(())
             }
         };
         let edges = || {
@@ -680,11 +762,12 @@ impl Mesh {
                 )
             })
         };
-        let ((), table) = if threads > 1 && out.has(Outputs::EDGES) && need_ids {
+        let (links_result, table) = if threads > 1 && out.has(Outputs::EDGES) && need_ids {
             rayon::join(links, edges)
         } else {
             (links(), edges())
         };
+        links_result?;
         result.edges = table;
         if locate {
             // Only make a second copy when the client also requests a
@@ -705,14 +788,15 @@ impl Mesh {
         Ok(result)
     }
 
-    fn emit_links(
+    fn emit_links<const LABELS: bool>(
         &self,
+        points: &[Point],
         out: Outputs,
         count: usize,
         translated: Option<&[i32]>,
         need_peers: bool,
         result: &mut Triangulation,
-    ) {
+    ) -> Result<()> {
         result.neighbors = need_peers.then(|| Vec::with_capacity(count));
         result.neighbor_slots = out
             .has(Outputs::NEIGHBOR_SLOTS)
@@ -720,10 +804,13 @@ impl Mesh {
         // Every live exterior cell contributes one hull face. Of the
         // 4T face incidences, only those hull faces have a single owner.
         let hull_count = self.cells.len() - self.free.len() - count;
-        result.faces = out.has(Outputs::FACES).then(|| Faces {
-            vertices: Vec::with_capacity(count * 2 + hull_count / 2),
+        let face_count = count * 2 + hull_count / 2;
+        result.faces = (LABELS || out.has(Outputs::FACES)).then(|| Faces {
+            vertices: Vec::with_capacity(face_count),
             ids: Vec::with_capacity(count),
         });
+        let mut labels = LABELS.then(|| Vec::with_capacity(face_count));
+        let filter = LABELS.then(|| Filters::<false>::new(points, &[]));
         result.boundary_faces = out
             .has(Outputs::BOUNDARY_FACES)
             .then(|| Vec::with_capacity(hull_count));
@@ -747,6 +834,14 @@ impl Mesh {
                         ids[k] = faces.ids[other as usize][opposite[k] as usize];
                     } else {
                         let vertices = triangle(tet.face(k));
+                        if let (Some(labels), Some(filter)) = (&mut labels, &filter) {
+                            let label = if other < 0 {
+                                FaceLabel::Hull
+                            } else {
+                                self.label_interior_face(filter, tet, tet.links[k], vertices)?
+                            };
+                            labels.push(label);
+                        }
                         faces.vertices.push(vertices);
                         ids[k] = faces.vertices.len() as i32;
                         if other < 0
@@ -770,6 +865,28 @@ impl Mesh {
             if let Some(slots) = &mut result.neighbor_slots {
                 slots.push(opposite);
             }
+        }
+        result.face_labels = labels;
+        Ok(())
+    }
+
+    fn label_interior_face(
+        &self,
+        filter: &Filters<'_, false>,
+        owner: &Tet,
+        link: u32,
+        face: [i32; 3],
+    ) -> Result<FaceLabel> {
+        let peer = self.cells[(link / 4) as usize];
+        let opposite = (link % 4) as usize;
+        if triangle(peer.face(opposite)) != face {
+            return Err(Inconsistent("reciprocal link joins different faces"));
+        }
+        let [a, b, c, d] = owner.sites;
+        match filter.power([a, b, c, d, peer.sites[opposite]]) {
+            Ordering::Greater => Ok(FaceLabel::Intrinsic),
+            Ordering::Equal => Ok(FaceLabel::Cospherical),
+            Ordering::Less => Err(Inconsistent("opposite site inside ordinary circumsphere")),
         }
     }
 }
@@ -1010,14 +1127,31 @@ mod tests {
                     weighted.power_sign(&cell, 4),
                     weighted.filters.power(witness)
                 );
-                let expected = if delta == 0. {
-                    Err(PowerTie(witness))
-                } else {
-                    Ok(delta > 0.)
-                };
-                assert_eq!(weighted.conflict(&cell, 4), expected);
+                assert_eq!(weighted.conflict(&cell, 4), Ok(delta > 0.));
+                assert_eq!(weighted.resolved_weighted_tie.load(Relaxed), delta == 0.);
+                if delta == 0. {
+                    assert_eq!(
+                        weighted.check_strict_support(&cell, 4),
+                        Err(PowerTie(witness))
+                    );
+                }
             }
         }
+    }
+
+    #[test]
+    fn final_weighted_support_checks_unused_sites() {
+        let points = [[0.; 3], [4., 0., 0.], [0., 4., 0.], [0., 0., 4.], [1.; 3]];
+        let mut weights = [0., 0., 0., 0., -9.];
+        let mesh = build::<true, false, false>(&points[..4], &weights[..4], false, None).unwrap();
+        let sites = Sites::<true>::new(&points, &weights, None);
+        let Err(PowerTie(ids)) = mesh.check_final_weighted_supports(&sites) else {
+            panic!("an unused site on the final lower support is a real tie");
+        };
+        assert_eq!(ids[4], 4);
+        weights[4] = weights[4].next_down();
+        let sites = Sites::<true>::new(&points, &weights, None);
+        assert_eq!(mesh.check_final_weighted_supports(&sites), Ok(()));
     }
 
     #[test]

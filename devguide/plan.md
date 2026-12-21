@@ -115,16 +115,17 @@ decision on adoption. This work can proceed independently of TopoMT.
 
 ## 3. TopoMT · adoption deferred
 
-On 15 December 2026 we deferred integration while TopoMT evaluates its
-scientific concepts. TopoMT remains a primary design target. Continue
-standalone tests and benchmarks of ordinary Delaunay, reciprocal slots,
-faces and edges in T-Rux. Treat the current DFND layout as a working
-example that may change.
+On 15 December 2026 we deferred production integration while TopoMT
+evaluates its scientific concepts. TopoMT is the team's primary
+molecular-topography workflow and the first receiving target for ordinary
+T-Rux topology. Keep the standalone Delaunay, reciprocal-slot and unique
+face and edge controls. The DFND layout remains a working example that
+may change.
 
-Revisit the adapter when the TopoMT team has settled the relevant geometry,
-identity and connectivity requirements. Review the following experiment
-against those decisions before changing the consumer. Work on robustness
-and execution modes can proceed in the meantime.
+The opt-in receiver measures T-Rux against SciPy/Qhull and independent
+physical references. Preserve the geometry, identity and connectivity
+requirements in the [receiving contract](https://git.uibcdf.org/MolI/topomt/src/branch/main/devguide/DFND/trux_receiving_contract.md).
+Review the following experiment before changing the production consumer.
 
 The [standalone issue 1 replay](ties.md) tests the nine strict refusals
 and an optional ordinary subdivision. It also measures single-worker

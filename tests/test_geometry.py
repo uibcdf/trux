@@ -101,6 +101,60 @@ def lower_facets(p, w):
             yield ids
 
 
+WEIGHTED_TIE = [[0, 0, 0], [4, 0, 0], [0, 4, 0], [0, 0, 4], [4, 4, 5]]
+TIE_WEIGHTS = [4, 4, 4, 4, 9, 4]
+
+
+@pytest.mark.parametrize(
+    ("execution", "threads"),
+    [("cpu", 1), ("cpu", 4), ("cpu_dual", 2), ("cpu_spatial", 2), ("cpu_spatial", 4)],
+)
+def test_weighted_transient_tie_matches_exact_lower_cells(execution, threads):
+    available = os.cpu_count() or 1
+    if hasattr(os, "sched_getaffinity"):
+        available = min(available, len(os.sched_getaffinity(0)))
+    if threads > available:
+        pytest.skip("requires the selected CPU budget")
+    p = WEIGHTED_TIE + [[1, 1, 1], [1, 1, 2]]
+    w = TIE_WEIGHTS + [-100]
+    expected = list(lower_facets(p, w))
+    assert len(expected) == 6 and set(np.ravel(expected)) == set(range(6))
+    for perm in (np.arange(7), np.array([5, 6, 3, 1, 0, 4, 2])):
+        for origin in (0, 2**40):
+            mesh = trx.triangulate(
+                np.array(p, dtype=float)[perm] + origin,
+                weights=np.array(w, dtype=float)[perm],
+                profile="regular",
+                execution=execution,
+                threads=threads,
+            )
+            np.testing.assert_array_equal(canonical(perm[mesh.simplices]), expected)
+            np.testing.assert_array_equal(perm[mesh.hidden], [6])
+
+
+def test_weighted_final_tie_witness_and_one_ulp_controls():
+    p = np.array([*WEIGHTED_TIE, [7, 2, 1]], dtype=float)
+    w = np.array(TIE_WEIGHTS, dtype=float)
+    for first in range(len(p)):
+        perm = np.roll(np.arange(len(p)), -first)
+        with pytest.raises(trx.GeometryError) as exc:
+            trx.regular_angstrom(p[perm], w[perm])
+        assert exc.value.code == "exact_power_tie"
+        assert sorted(perm[list(exc.value.site_indices)]) == list(range(5))
+
+    # Scale both the original coordinates and squared weights exactly.
+    # The integer oracle must see the adjacent binary64 values as distinct.
+    scale = 2**50
+    meshes = []
+    for z in [np.nextafter(5.0, 4.0), np.nextafter(5.0, 6.0)]:
+        p[4, 2] = z
+        coords = [[int(x * scale) for x in row] for row in p]
+        expected = list(lower_facets(coords, [int(x) * scale**2 for x in w]))
+        np.testing.assert_array_equal(trx.regular_angstrom(p, w).simplices, expected)
+        meshes.append(expected)
+    assert meshes[0] != meshes[1]
+
+
 @pytest.mark.parametrize("offset", [0, 2**40])
 def test_integer_oracle_hidden_seed_and_reordered_atoms(offset):
     # Site zero is part of the initial seed but disappears after insertion.
