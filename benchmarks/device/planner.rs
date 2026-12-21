@@ -84,11 +84,29 @@ where
     let padded = p.len().next_power_of_two() as u32;
     let shift = (padded - 1).leading_zeros();
     let mut pos = 0;
-    for j in 0..padded {
-        let rank = ((j ^ ((j >> 8) & 7)).reverse_bits() >> shift) as usize;
-        if let Some(&id) = sorted.get(rank) {
-            out[pos] = id + 4;
-            pos += 1;
+    if padded < 8 {
+        for j in 0..padded {
+            let rank = (j.reverse_bits() >> shift) as usize;
+            if let Some(&id) = sorted.get(rank) {
+                out[pos] = id + 4;
+                pos += 1;
+            }
+        }
+    } else {
+        // The low three counter bits select the highest three rank bits.
+        // Every group shares the bit-reversed suffix and the rotation.
+        const REVERSED: [usize; 8] = [0, 4, 2, 6, 1, 5, 3, 7];
+        let stride = (padded >> 3) as usize;
+        for block in (0..padded).step_by(8) {
+            let suffix = (block.reverse_bits() >> shift) as usize;
+            let rotate = REVERSED[((block >> 8) & 7) as usize];
+            for digit in REVERSED {
+                let rank = suffix + (digit ^ rotate) * stride;
+                if let Some(&id) = sorted.get(rank) {
+                    out[pos] = id + 4;
+                    pos += 1;
+                }
+            }
         }
     }
     debug_assert_eq!(pos, p.len());

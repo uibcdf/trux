@@ -33,8 +33,9 @@ are quantized.
 A 1024-entry table interleaves the coordinate bits. The planner counts
 all three digits while generating the keys. Three stable 10-bit radix
 passes preserve input order for equal keys. The middle pass uses the
-output buffer. One bit reversal per padded rank and the same XOR as in
-the [original experiment](scatter_results.md) give the insertion order.
+output buffer. The original scan computed one bit reversal per padded rank and used
+the XOR from the [original experiment](scatter_results.md). The grouped
+scan described below produces the same insertion order.
 The 40,000-site limit bounds every uint16 index and bucket end.
 Four and five sites require no sort.
 
@@ -167,9 +168,61 @@ in use and the data do not establish a cause for the variation.
   device with no clock lock. The two controls use identical builds
   of the collector, CPU extension and CUDA library within each study.
 
+## Grouped rank traversal
+
+21 December 2026 · Ixtlilton
+
+The low three counter bits set the high three bits of the output rank.
+A group of eight counters shares the reversed low-rank suffix and the
+rotation. The planner computes both once per group, then visits the same
+eight ranks in the original order and discards padding. Schedules below
+eight padded ranks use the small direct scan. The Morton keys, stable
+radix sort and allocation sizes are the same.
+
+The [host measurements](evidence/planner_group_order.json) compare the
+grouped traversal with the planner in `83ab2d24f6f2c5e3ba347b5b525761e442fe573f`.
+Both matched the independent NumPy permutation on all 332 frame and
+precision combinations. The inputs include all 100 saved dimer frames,
+51 rhodopsin frames, ties and synthetic sizes from 4 to 40,000. Nine
+timed pairs alternate call order on one core with preallocated output.
+The times below include the native call and its Python FFI dispatch.
+They measure seed planning at session startup.
+
+| Seed | Sites | Precision | Original µs | Grouped µs | Time saved | Faster pairs |
+| --- | ---: | --- | ---: | ---: | ---: | ---: |
+| Dimer | 5639 | f32 | 148.00 | 125.73 | 15.1% | 9/9 |
+| Dimer | 5639 | f64 | 145.37 | 124.12 | 14.6% | 9/9 |
+| Rhodopsin | 2720 | f32 | 73.92 | 63.36 | 14.3% | 9/9 |
+| Rhodopsin | 2720 | f64 | 68.83 | 59.41 | 13.7% | 9/9 |
+| Random | 40000 | f32 | 1374.68 | 1222.17 | 11.1% | 9/9 |
+| Random | 40000 | f64 | 1343.71 | 1162.10 | 13.5% | 9/9 |
+
+The other timed synthetic seeds showed improvements of 6.5% to 15.6%.
+A four-pass 8-bit radix design helped at 40,000 sites and had mixed
+results on the shorter inputs. Keep three 10-bit passes and use grouped
+traversal. The eight existing planner checks passed against the new
+source. An OpenCASTp receiver bound to the grouped library also passed
+its physical GPU and hybrid double and mixed session checks.
+
+To repeat the host panel, prepare the dimer and rhodopsin inputs with
+OpenCASTp's trajectory pilot. Set `work` to that task-owned directory.
+Compile both sources with the same toolchain and run on an available
+core.
+
+```bash
+git show 83ab2d24f6f2c5e3ba347b5b525761e442fe573f:benchmarks/device/planner.rs > "$work/old_planner.rs"
+rustc --edition 2024 -D warnings -C opt-level=3 --crate-name planner \
+    --crate-type=cdylib "$work/old_planner.rs" -o "$work/planner-control.so"
+rustc --edition 2024 -D warnings -C opt-level=3 --crate-name planner \
+    --crate-type=cdylib benchmarks/device/planner.rs -o "$work/planner-grouped.so"
+OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 taskset -c 9 python -m benchmarks.device.planner_order_bench \
+    "$work/planner-control.so" "$work/planner-grouped.so" "$work/dimer.npz" "$work/rhodopsin.npz"
+```
+
 ## Reproduction
 
-Use [this manifest](evidence/planner.sha256) at this revision.
+Use [this manifest](evidence/planner.sha256) with the original planner
+revision above for the December 19 measurements.
 The preceding `scatter.sha256` belongs to `bca7b69`. Replay uses
 the CPU extension, NumPy and SciPy. Testing the private Rust library
 also requires rustc.
