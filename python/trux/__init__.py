@@ -117,6 +117,15 @@ def regular_angstrom(points_angstrom: ndarray, weights_angstrom2: ndarray) -> Re
     return Regular(*_native.regular_angstrom(points_angstrom, weights_angstrom2))
 
 
+class Incidences(NamedTuple):
+    """Ragged closed-cell IDs and exact zero masks in original vertex order."""
+
+    offsets: ndarray
+    cells: ndarray
+    zero_masks: ndarray
+    status: ndarray
+
+
 class Triangulation(NamedTuple):
     """Requested buffers in input row numbering. Unrequested outputs are None.
 
@@ -144,6 +153,19 @@ class Triangulation(NamedTuple):
                 "request profile='interpolation' or include 'locator' in outputs"
             )
         return self.locator.locate(queries)
+
+
+    def locate_incident(self, queries: ndarray) -> Incidences:
+        """Locate all containing tetrahedra on the same conforming mesh.
+
+        Queries are float64 in the coordinate frame used to build the mesh.
+        Offsets index both result arrays. Each mask marks zero subvolumes
+        in the oriented row order. Status is 0 outside, 1 in the hull
+        interior or 2 on its boundary. The batch uses one CPU worker.
+        """
+        if self.locator is None:
+            raise ValueError("include 'locator' in outputs")
+        return Incidences(*self.locator.locate_incident(queries))
 
 
 def _selection(profile, outputs, weighted):

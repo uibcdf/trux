@@ -5,7 +5,7 @@ mod locator;
 mod mesh;
 mod request;
 mod ties;
-pub use locator::{Locations, Locator};
+pub use locator::{Incidences, LocationStatus, Locations, Locator};
 pub use request::{Execution, triangulate_symbolic};
 pub use request::{
     Outputs, Triangulation, triangulate, triangulate_dual, triangulate_pair, triangulate_spatial,

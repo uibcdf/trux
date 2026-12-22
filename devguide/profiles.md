@@ -88,7 +88,8 @@ equivalence with a particular external interpolator is guaranteed.
 
 This is a building block for a possible LinDelInt experiment. LinDelInt
 retains its 2D path, checked projection, support policy, prepared maps,
-field application and adjoints. TopoMT integration remains deferred.
+field application and adjoints. Use the [closed-cell locator](incident_location.md)
+when the consumer needs every incident tetrahedron and exact-zero face masks.
 
 ## Execution
 

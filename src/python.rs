@@ -156,7 +156,32 @@ impl PyLocator {
             matrix(py, locations.weights)?,
         ))
     }
+
+    fn locate_incident<'py>(
+        &self,
+        py: Python<'py>,
+        queries: PyReadonlyArray2<'py, f64>,
+    ) -> PyResult<IncidentArrays<'py>> {
+        let hits = self
+            .0
+            .locate_incident(point_slice(&queries, false)?)
+            .map_err(err)?;
+        let status: Vec<_> = hits.status.into_iter().map(|value| value as u8).collect();
+        Ok((
+            hits.offsets.into_pyarray(py),
+            hits.cells.into_pyarray(py),
+            hits.zero_masks.into_pyarray(py),
+            status.into_pyarray(py),
+        ))
+    }
 }
+
+type IncidentArrays<'py> = (
+    Bound<'py, PyArray1<i64>>,
+    Bound<'py, PyArray1<i32>>,
+    Bound<'py, PyArray1<u8>>,
+    Bound<'py, PyArray1<u8>>,
+);
 
 // Private host worker for the cooperative trajectory experiment. Borrowing
 // requires the GIL in selected(). Here only owned buffers cross detach().

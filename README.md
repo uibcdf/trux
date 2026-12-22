@@ -71,6 +71,8 @@ power_mesh = trx.triangulate(points, weights=np.ones(200))
 locator = trx.triangulate(points, profile="interpolation")
 indices, weights = locator.locate(points[:10])
 assert (indices >= 0).all()
+incident = locator.locate_incident(points[:10])
+assert len(incident.offsets) == 11
 ```
 
 For ordinary inputs the default is `minimal`. With weights the default
@@ -78,7 +80,9 @@ is `regular`. Explicit ordinary layouts also work with weights and keep
 the cells oriented. The fast path borrows input buffers synchronously
 and transfers native output vectors to NumPy. It rejects invalid memory
 layouts instead of silently copying. The locator owns the geometry it
-retains. Exterior queries receive four -1 indices and four zero weights.
+retains. Exterior interpolation queries receive four -1 indices and four zero
+weights. The [closed-cell locator](devguide/incident_location.md) returns
+all incident cells and exact-zero face masks for binary64 queries.
 
 Use `execution="cpu"` and `threads=1` by default. More threads can assist
 partitioning, output preparation and batches of queries. To overlap
