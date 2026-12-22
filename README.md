@@ -160,6 +160,10 @@ to **oriented** cells. The boundary neighbor and reciprocal slot are both
 `-1`. The optional tables use one-based IDs. See the
 [array contract and limits](devguide/design.md) before using the output.
 
+For ordinary meshes, opt in to `face_labels` to identify intrinsic,
+cospherical and hull faces in the final unique face table. See the
+[face label contract](devguide/face_labels.md) for row alignment and codes.
+
 ## Exact ties and provenance
 
 All existing entry points stay strict. A tested exact power tie raises

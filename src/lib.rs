@@ -116,6 +116,15 @@ pub struct Faces {
     pub ids: Vec<[i32; 4]>,
 }
 
+/// Class of a final unique face of an ordinary Delaunay mesh.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(u8)]
+pub enum FaceLabel {
+    Intrinsic = 0,
+    Cospherical = 1,
+    Hull = 2,
+}
+
 /// Unique pairs and one-based IDs in lexicographic local pair order
 /// on each tetrahedron's *sorted* vertices, as used by DFND.
 #[derive(Debug, PartialEq)]

@@ -1,7 +1,7 @@
 //! Direct insertion with a vertex at infinity. Derived from the TetraRex
 //! experiment in OpenCASTp. See devguide/design.md for provenance.
 use crate::predicates::{Filters, cross, dot, sub};
-use crate::{Edges, Error::*, Faces, Locator, Outputs, Point, Result, Triangulation};
+use crate::{Edges, Error::*, FaceLabel, Faces, Locator, Outputs, Point, Result, Triangulation};
 use rayon::prelude::*;
 use std::cmp::Ordering;
 use std::collections::HashMap;
@@ -595,7 +595,8 @@ impl Mesh {
         }
         let locate = out.has(Outputs::LOCATOR);
         let need_peers = out.has(Outputs::NEIGHBORS) || locate;
-        let need_ids = need_peers || out.has(Outputs::FACES);
+        let label_faces = out.has(Outputs::FACE_LABELS);
+        let need_ids = need_peers || out.has(Outputs::FACES) || label_faces;
         let canonical = out == Outputs::REGULAR;
         let mut keys = canonical.then(|| Vec::with_capacity(self.cells.len()));
         let mut rows = (!canonical && (out.has(Outputs::SIMPLICES) || locate))
@@ -650,8 +651,29 @@ impl Mesh {
             ..Default::default()
         };
         let mut links = || {
-            if need_ids || out.has(Outputs::NEIGHBOR_SLOTS) || out.has(Outputs::BOUNDARY_FACES) {
-                self.emit_links(out, count, translated.as_deref(), need_peers, &mut result);
+            if label_faces {
+                self.emit_links::<true>(
+                    points,
+                    out,
+                    count,
+                    translated.as_deref(),
+                    need_peers,
+                    &mut result,
+                )
+            } else if need_ids
+                || out.has(Outputs::NEIGHBOR_SLOTS)
+                || out.has(Outputs::BOUNDARY_FACES)
+            {
+                self.emit_links::<false>(
+                    points,
+                    out,
+                    count,
+                    translated.as_deref(),
+                    need_peers,
+                    &mut result,
+                )
+            } else {
+                Ok(())
             }
         };
         let edges = || {
@@ -663,11 +685,12 @@ impl Mesh {
                 )
             })
         };
-        let ((), table) = if threads > 1 && out.has(Outputs::EDGES) && need_ids {
+        let (links_result, table) = if threads > 1 && out.has(Outputs::EDGES) && need_ids {
             rayon::join(links, edges)
         } else {
             (links(), edges())
         };
+        links_result?;
         result.edges = table;
         if locate {
             // Only make a second copy when the client also requests a
@@ -688,14 +711,15 @@ impl Mesh {
         Ok(result)
     }
 
-    fn emit_links(
+    fn emit_links<const LABELS: bool>(
         &self,
+        points: &[Point],
         out: Outputs,
         count: usize,
         translated: Option<&[i32]>,
         need_peers: bool,
         result: &mut Triangulation,
-    ) {
+    ) -> Result<()> {
         result.neighbors = need_peers.then(|| Vec::with_capacity(count));
         result.neighbor_slots = out
             .has(Outputs::NEIGHBOR_SLOTS)
@@ -703,10 +727,13 @@ impl Mesh {
         // Every live exterior cell contributes one hull face. Of the
         // 4T face incidences, only those hull faces have a single owner.
         let hull_count = self.cells.len() - self.free.len() - count;
-        result.faces = out.has(Outputs::FACES).then(|| Faces {
-            vertices: Vec::with_capacity(count * 2 + hull_count / 2),
+        let face_count = count * 2 + hull_count / 2;
+        result.faces = (LABELS || out.has(Outputs::FACES)).then(|| Faces {
+            vertices: Vec::with_capacity(face_count),
             ids: Vec::with_capacity(count),
         });
+        let mut labels = LABELS.then(|| Vec::with_capacity(face_count));
+        let filter = LABELS.then(|| Filters::<false>::new(points, &[]));
         result.boundary_faces = out
             .has(Outputs::BOUNDARY_FACES)
             .then(|| Vec::with_capacity(hull_count));
@@ -730,6 +757,14 @@ impl Mesh {
                         ids[k] = faces.ids[other as usize][opposite[k] as usize];
                     } else {
                         let vertices = triangle(tet.face(k));
+                        if let (Some(labels), Some(filter)) = (&mut labels, &filter) {
+                            let label = if other < 0 {
+                                FaceLabel::Hull
+                            } else {
+                                self.label_interior_face(filter, tet, tet.links[k], vertices)?
+                            };
+                            labels.push(label);
+                        }
                         faces.vertices.push(vertices);
                         ids[k] = faces.vertices.len() as i32;
                         if other < 0
@@ -753,6 +788,28 @@ impl Mesh {
             if let Some(slots) = &mut result.neighbor_slots {
                 slots.push(opposite);
             }
+        }
+        result.face_labels = labels;
+        Ok(())
+    }
+
+    fn label_interior_face(
+        &self,
+        filter: &Filters<'_, false>,
+        owner: &Tet,
+        link: u32,
+        face: [i32; 3],
+    ) -> Result<FaceLabel> {
+        let peer = self.cells[(link / 4) as usize];
+        let opposite = (link % 4) as usize;
+        if triangle(peer.face(opposite)) != face {
+            return Err(Inconsistent("reciprocal link joins different faces"));
+        }
+        let [a, b, c, d] = owner.sites;
+        match filter.power([a, b, c, d, peer.sites[opposite]]) {
+            Ordering::Greater => Ok(FaceLabel::Intrinsic),
+            Ordering::Equal => Ok(FaceLabel::Cospherical),
+            Ordering::Less => Err(Inconsistent("opposite site inside ordinary circumsphere")),
         }
     }
 }

@@ -65,6 +65,10 @@ flags, for example `Outputs::SIMPLICES | Outputs::BOUNDARY_FACES`.
   repeated queries. `locator.nbytes` reports logical retained geometry,
   excluding allocator slack and worker state.
 
+On ordinary input, the explicit `face_labels` output adds one byte per
+final unique face. See [final cospherical faces](face_labels.md) for the
+label codebook, diagnostics and receiving evidence.
+
 ## Repeated 3D queries
 
 `indices, weights = mesh.locate(q)` returns two `(m, 4)` arrays in query
