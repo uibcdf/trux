@@ -4,6 +4,23 @@ The objective is faster, correct **consumer results** with bounded memory.
 Each milestone below has an independent exit test. Implementation, adoption
 by a consumer and release qualification are separate decisions.
 
+## Integration priorities — 2026-12-21
+
+TopoMT is the team's primary molecular-topography workflow and DFND is
+the first integration target for T-Rux. Use time to a usable DFND graph
+and complete query results to select geometry work, with matching
+scientific outputs against SciPy/Qhull and independent physical controls.
+The [TopoMT integration sequence](#3-topomt--integration-priority) starts
+with direct receipt of the existing ordinary topology tables.
+
+OpenCASTp remains an independent CASTp workflow and a weighted client.
+Its [weighted integration](#2-opencastp--next-consumer-validation)
+continues in parallel. Give shared geometry work priority when it removes
+a measured cost or reliability problem for TopoMT. Continue standalone
+GPU and hybrid qualification with the work and output profiles that the
+consumers actually need. Record the first receiving decisions in
+[TopoMT #198](https://git.uibcdf.org/MolI/topomt/issues/198#issuecomment-16097).
+
 ## Scientific computing beyond the first consumers
 
 Make T-Rux competitive as a standalone 3D geometry engine accessible
@@ -46,11 +63,18 @@ own qualification requirements and can proceed alongside this work.
 
 ## First stable delivery target
 
-Target `0.1.0` with CPU, optional GPU and explicit CPU+GPU operation.
-Use the same three decimal fields for package, native provider and any
-eventual release tag and title. Identify interim experiments by source
-revision and binary digest. The version in a checkout does not establish
-that the release has shipped.
+[0.1.0](https://git.uibcdf.org/MolI/trux/src/tag/0.1.0) is the internal
+source checkpoint at `5c09236`. Its CPU API includes the incidence
+locator, final ordinary face labels and weighted recovery of transient
+ties. The CUDA and CPU+GPU providers remain source experiments. Record
+the loaded version and native digest from the shared editable in
+`MolI_dev@3.14` for consumer trials. The tag identifies the source
+checkpoint independently of how each consumer is developed.
+
+For stable delivery, qualify the CPU API and any optional GPU and
+explicit CPU+GPU providers. Use the same three decimal fields for
+package, native provider and the eventual release tag and title.
+Artifact and installed-matrix work belongs to that delivery phase.
 
 1. Keep CPU installation independent of CUDA. Preserve strict geometry,
    per-output selection, pair and worker budgets. Verify the sdist,
@@ -98,8 +122,14 @@ Start by measuring how many cells change under full reconstruction.
 
 ## 2. OpenCASTp · next consumer validation
 
-Evaluate the weighted path alongside the existing provider before any
-decision on adoption. This work can proceed independently of TopoMT.
+OpenCASTp owns its weighted CASTp results, including the atom map,
+cavity definitions, mouths and measurements. Its integration proceeds
+independently of DFND. The
+[OpenCASTp efficiency programme](https://git.uibcdf.org/MolI/opencastp/issues/11)
+owns the maintained source work, and the weighted T-Rux handoff is
+tracked in [T-Rux #5](https://git.uibcdf.org/MolI/trux/issues/5),
+[#6](https://git.uibcdf.org/MolI/trux/issues/6) and
+[#7](https://git.uibcdf.org/MolI/trux/issues/7).
 
 - Carry submitted weights unchanged. Validate every site against an
   independent lower-hull certificate, including sites missing from the
@@ -113,43 +143,116 @@ decision on adoption. This work can proceed independently of TopoMT.
   benefit for full feature requests. Preserving the same cells alone is
   insufficient for this decision.
 
-## 3. TopoMT · adoption deferred
+<a id="3-topomt--adoption-deferred"></a>
 
-On 15 December 2026 we deferred production integration while TopoMT
-evaluates its scientific concepts. TopoMT is the team's primary
-molecular-topography workflow and the first receiving target for ordinary
-T-Rux topology. Keep the standalone Delaunay, reciprocal-slot and unique
-face and edge controls. The DFND layout remains a working example that
-may change.
+## 3. TopoMT · integration priority
 
-The opt-in receiver measures T-Rux against SciPy/Qhull and independent
-physical references. Preserve the geometry, identity and connectivity
-requirements in the [receiving contract](https://git.uibcdf.org/MolI/topomt/src/branch/main/devguide/DFND/trux_receiving_contract.md).
-Review the following experiment before changing the production consumer.
+T-Rux owns ordinary Delaunay geometry, reciprocal topology, snapshot-local
+row and face or edge identities, and exact geometric predicates. TopoMT
+owns molecular preparation, atom identity mapping, radii, probes,
+steric clipping, gates, wet and dry connectivity, and feature meaning.
+Use the [DFND receiving contract](https://git.uibcdf.org/MolI/topomt/src/branch/main/devguide/DFND/trux_receiving_contract.md)
+for the prepared float64 centers in nm and the independent physical
+references.
 
-The [standalone issue 1 replay](ties.md) tests the nine strict refusals
-and an optional ordinary subdivision. It also measures single-worker
-allocation reuse. Consumer graph semantics remain open.
+### Receive the existing topology in DFND
 
-1. Agree on row identity and tie handling with the TopoMT maintainers.
-   Exercise ordinary Delaunay on centers in nm. Keep sorted tetrahedra for
-   residence calculations and oriented rows for neighbor columns. Use a
-   nontrivial local-to-global atom map and frames with varying geometry.
-2. Retain the existing backend as a selectable reference. First measure
-   changing only the triangulator. Then consume reciprocal slots in place
-   of the reverse neighbor search, compute each gate once using
-   `faces.vertices`, scatter it through `faces.ids - 1` and consume
-   `edges.vertices` and `edges.ids` directly. Time each change separately.
-3. Check boundary faces, atom supports, graph connectivity, gates,
-   intrusion flags, residence classifications, component memberships,
-   accessibility queries and stable identities. Resolve numbering and
-   attribution before enabling an adapter. Include failure and fallback
-   timings. A changed atom support or threshold decision blocks adoption.
-4. Require a repeatable reduction in **time to a usable DFND graph** on
-   representative inputs and repeated frames. Report peak RSS, setup and
-   query times separately. Profile the remaining cost if construction
-   accelerates but graph creation stays flat. Avoid making a consumer
-   default based on a topology microbenchmark.
+[TopoMT #198](https://git.uibcdf.org/MolI/topomt/issues/198) owns the
+selectable receiver. The earlier isolated trial on one CPU reduced
+5CNA preparation from 7.40 to 6.38 seconds by receiving the existing
+tables. Both arms used the same T-Rux cells and neighbors. Complete raw
+DFND results matched. The approximately 47-second strict query and
+the 337 ms validation cost in the receiving arm show where preparation
+and strict-query clocks need separate reporting.
+
+Use the shared editable and record `trx.provider_info()`, the prepared
+input and source atom map, the execution mode and worker budget, and
+the actual provider used. Compare three arms at the same budget.
+
+| Arm | Mesh and receiver |
+| --- | --- |
+| A | SciPy/Qhull and the current DFND receiver |
+| B | T-Rux tetrahedra and neighbors with TopoMT rebuilding the tables |
+| C | The same T-Rux mesh as B, supplying checked face and edge tables and reciprocal slots directly |
+
+Start with `separated_gates`, 3PTB and 5CNA. Add a representative input
+or saved frame sequence chosen by the TopoMT team. Preserve the
+`separated_gates` passage at 1.0 Å and separation at 1.4 and 1.6 Å, including
+the nonidentity atom map. Verify reciprocal slots against the oriented
+cells, first-appearance IDs against the exact face and edge keys, and
+the edge pair, length and incidence contract from
+[TopoMT #197](https://git.uibcdf.org/MolI/topomt/issues/197).
+Keep the gate evaluation order reproducible. Check bounds, hull faces
+and positive orientation before consuming the tables. Exercise malformed
+topology, provider absence, typed geometry refusals and capacity limits.
+A rejected mesh must leave no partial substrate. Record any selected
+fallback and the actual provider in the receipt.
+
+Compare the complete B/C results on the same mesh. In A/B comparisons,
+compare source-mapped supports after canonical alignment where the mesh
+is unique. Check the physical openings, passage decisions, wet and dry
+memberships, accessibility and public features when a valid subdivision
+changes the tetrahedra. Count divergences and adjudicate them with the
+independent DFND references before using the corresponding timings.
+
+Report separately mesh construction, transfer or conversion,
+receiving validation, table preparation, residence and solvent work,
+strict clipping and assembly, and publication. The acceptance numbers
+are time and peak memory to the first usable substrate, time to the
+first complete strict result including preparation, and the latency and
+throughput of repeated queries. Use alternating paired runs and retain
+the variation, failed requests and fallback cost. Advance a matching
+receiver when the benefit repeats on the workloads TopoMT intends to use.
+
+### Use the specialist queries on that mesh
+
+1. Receive [T-Rux #2](https://git.uibcdf.org/MolI/trux/issues/2) first among
+   the specialist features. Call `locate_incident` for representable
+   probe centers on the same conforming mesh used by DFND. Compare all
+   incident rows and exact zero slots with exhaustive containment on
+   shared faces, edges and vertices, one-ULP offsets, hull faces and
+   exterior points. TopoMT keeps the exact rational path for generated
+   witnesses that binary64 cannot represent. Compare the actual anchor
+   and opening-owner results. Measure locator setup, retained bytes and
+   single-query and batch latency over the lifetime of the substrate.
+2. Receive [T-Rux #3](https://git.uibcdf.org/MolI/trux/issues/3) with the
+   ordinary tie diagnostics in [#1](https://git.uibcdf.org/MolI/trux/issues/1).
+   Use the labels aligned with the final unique face table. Compare
+   parent site supports after mapping source IDs across valid symbolic
+   key orders. Include `separated_gates`, a cospherical cube, a one-ULP
+   departure and an order-sensitive control such as `rough_surface`.
+   TopoMT evaluates wet passage, dry contact and probe ownership from
+   the physical model. Qualify the symbolic option against those
+   decisions before extending the default receiver.
+
+### Optimize the measured path and extend execution
+
+Use the first receiver profile to pick the next change. Favor a smaller
+requested output, a reusable locator or fewer copies when provider work
+or its handoff dominates. Compare equivalent source IDs and adjacency
+before removing a transformation. When residence, solvent or strict
+clipping dominates, optimize that calculation in TopoMT and keep the
+provider boundary focused on geometry. Track any new provider work with
+the consumer fixture, measured cost and exact acceptance result.
+
+Start with the serial CPU reference and compare the specialized
+two-thread and general multithreaded paths at matched worker budgets.
+For trajectories, compare live first-result latency and completed
+frames per second for `[n_frames, n_particles, 3]` chunks with stable
+site identities. Rebuild the geometry for changed coordinates and
+measure context reuse, synchronization, peak host and device bytes,
+and behavior after a failed frame. Treat incremental repair as the
+separate [T-Rux #4](https://git.uibcdf.org/MolI/trux/issues/4) study.
+Advance optional CUDA and hybrid routes when they supply the ordinary
+topology and query contract needed by DFND and improve complete
+consumer costs against the best CPU route. Use OpenCASTp's resident
+stream evidence when choosing controls for these experiments.
+
+Record the receiving decision and evidence in
+[TopoMT #198](https://git.uibcdf.org/MolI/topomt/issues/198#issuecomment-16097).
+Use the existing T-Rux issues for provider work and the existing
+TopoMT session for direct coordination when available. Each team
+keeps responsibility for its own integration and validation.
 
 ## Candidate 3D interpolation use
 

@@ -1,6 +1,8 @@
 //! Incremental tetrahedral meshes for prepared 3D sites. Coordinates share
 //! one length unit, weights use its square, and output indices are unitless.
 #![forbid(unsafe_code)]
+mod lattice_index;
+pub use lattice_index::LatticeBoxIndex;
 mod locator;
 mod mesh;
 mod request;
