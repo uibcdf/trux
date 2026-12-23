@@ -2,6 +2,7 @@
 //! one length unit, weights use its square, and output indices are unitless.
 #![forbid(unsafe_code)]
 mod lattice_index;
+mod lattice_power;
 mod locator;
 mod mesh;
 mod projective;
@@ -9,6 +10,7 @@ mod ratio_gcd;
 mod request;
 mod ties;
 pub use lattice_index::LatticeBoxIndex;
+pub use lattice_power::{ShiftedPowerRow, shifted_power_row};
 pub use locator::{Incidences, LocationStatus, Locations, Locator};
 pub use projective::normalize_homogeneous;
 pub use request::{Execution, triangulate_symbolic};

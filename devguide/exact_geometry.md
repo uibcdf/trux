@@ -1,9 +1,9 @@
 # Exact geometry for Rust consumers
 
-The Cargo package `t-rux` exposes `LatticeBoxIndex` and
-`normalize_homogeneous` from `t_rux` with the default feature set.
+The Cargo package `t-rux` exposes `LatticeBoxIndex`,
+`normalize_homogeneous` and `shifted_power_row` from `t_rux` with the default feature set.
 Cargo consumers can link the Rust library from a pinned Forgejo commit.
-Use the Rust API with its `num-bigint` 0.4 dependency. Both operations
+Use the Rust API with its `num-bigint` 0.4 dependency. These operations
 work on caller-supplied geometry and leave the choice of lattice,
 scientific units, and atom mapping to the consumer.
 
@@ -70,6 +70,32 @@ each block reduces the larger magnitude. An unusable block falls back to
 one exact Euclidean remainder. Signs, tangencies, and rational
 point equality are preserved through normalization. The caller retains
 ownership of point generation and domain validity.
+
+## Shifted power rows
+
+`shifted_power_row` evaluates one site's squared distances at a fixed-size
+array of corners. Site and corner coordinates are signed `i128` values in
+one lattice. Supply a nonnegative offset and inclusive cutoff as `u128`
+in squared lattice units. For a power query, use `largest_weight - site_weight`
+as the offset and `upper_power + largest_weight` as the cutoff. The
+power at a corner is its shifted value minus `largest_weight`.
+
+```rust
+use t_rux::{ShiftedPowerRow, shifted_power_row};
+
+let corners = [[0, 0, 0], [3, 4, 0]];
+let result = shifted_power_row(&corners, [0, 0, 0], 2, 2);
+assert_eq!(result, Some(ShiftedPowerRow::Narrow([2, 27])));
+```
+
+An absent row means no corner meets the cutoff. For a retained row,
+`Narrow` contains all scores as `u128`. If a score overflows, `Wide`
+contains the entire row as `BigInt`, with exact wide distances recovered
+for the overflowing corners. Boundary equality counts as a hit.
+Keep the wide search for frames or bounds outside the input widths.
+The caller chooses the candidate sites, retains their identities, and
+decides how to use the returned rows. [T-Rux #13](https://git.uibcdf.org/MolI/trux/issues/13)
+tracks the TopoMT receiving trial.
 
 ## TopoMT receiving evidence
 
