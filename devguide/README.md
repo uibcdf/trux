@@ -1,6 +1,6 @@
 # T-Rux developer guide
 
-[Benchmark overview](../benchmarks/README.md) · [Reproduction guide](../benchmarks/REPRODUCE.md)
+[Benchmark overview](../benchmarks/README.md) · [Reproduction guide](../benchmarks/REPRODUCE.md) · [Exact geometry for Rust consumers](exact_geometry.md)
 
 ## Project name
 

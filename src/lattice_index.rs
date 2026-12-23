@@ -20,6 +20,9 @@ struct Node {
 /// Coordinates and query bounds use the same lattice. IDs are supplied by the
 /// caller and are emitted once per matching entry, in unspecified order. The
 /// index keeps coincident entries and uses closed, exact comparisons.
+/// Positions and box bounds use signed 128-bit integers. Squared ball radii
+/// use unsigned 128-bit integers in squared lattice units. Callers with
+/// wider inputs must retain an arbitrary-precision query path.
 pub struct LatticeBoxIndex {
     sites: Vec<Site>,
     nodes: Vec<Node>,
@@ -50,7 +53,9 @@ impl LatticeBoxIndex {
     }
 
     /// Visit sites within at least one closed ball of the given squared radius.
-    /// The centers and sites use the same lattice. An empty list has no hits.
+    /// The centers and sites use the same lattice. An entry in intersecting
+    /// balls is visited once. An empty list has no hits. Squared distances
+    /// exceeding the maximum squared radius are rejected without overflow.
     pub fn for_each_in_balls(
         &self,
         centers: &[[i128; 3]],
@@ -160,6 +165,28 @@ impl LatticeBoxIndex {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn squared_distance_checks_the_full_unsigned_radius_range() {
+        let delta = i128::from(u64::MAX);
+        let leg = 1_i128 << 32;
+        let radius = u128::from(u64::MAX).pow(2);
+        let index = LatticeBoxIndex::new([
+            (3, [delta, 0, 0]),
+            (4, [delta, leg, 0]),
+            (5, [delta, leg, leg]),
+            (6, [i128::MIN, 0, 0]),
+        ]);
+        let sorted_hits = |radius| {
+            let mut hits = Vec::new();
+            index.for_each_in_balls(&[[0; 3], [0; 3]], radius, |i| hits.push(i));
+            hits.sort_unstable();
+            hits
+        };
+        assert!(sorted_hits(radius - 1).is_empty());
+        assert_eq!(sorted_hits(radius), [3]);
+        assert_eq!(sorted_hits(u128::MAX), [3, 4]);
+    }
 
     #[test]
     fn closed_balls_match_a_scan_with_overlapping_and_extreme_centers() {

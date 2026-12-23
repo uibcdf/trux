@@ -77,6 +77,37 @@ separate Cargo targets. The final binary SHA-256 is
 All 217 Python tests passed on that binary with four available CPUs.
 The measured incidence requests ran on one CPU.
 
+## Verification on the Forgejo main base
+
+The focused restoration on Forgejo `7fb7299066a2b44e64265c6673318993c5b1ee72`
+uses the locator from [T-Rux 0.1.0](https://git.uibcdf.org/MolI/trux/src/tag/0.1.0).
+The tagged release and the shared editable both already expose the
+method. The restoration keeps the existing ordinary and weighted mesh
+outputs and their Python tuple shape. It adds the incidence query to
+the same opt-in locator.
+
+The independent rational controls cover exact face, edge and vertex
+incidences, one-ULP neighbors, the hull boundary, exterior status and
+two symbolic cube subdivisions. The one-worker molecular replay uses
+the coordinates prepared by TopoMT's `trux_receiving` recipe. The 96
+interior queries and 96 vertex queries in each protein preserved the
+expected carrier IDs, exact-zero slots and hull status.
+
+| Case | Setup without locator | Setup with locator | Retained bytes | Single interior | 96 interiors | 96 vertices |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 3PTB | 6.19 ms | 5.91 ms | 395,672 | 2.39 µs | 0.23 ms | 0.61 ms |
+| 5CNA | 30.00 ms | 29.62 ms | 1,851,440 | 5.45 µs | 0.49 ms | 0.96 ms |
+
+The setup arms are independent medians of five measurements. The
+[branch replay](evidence/incident_location_main.jsonl) includes the
+input and native digests. Exact rational witnesses and physical
+opening ownership are covered by the consumer work in
+[TopoMT #199](https://git.uibcdf.org/MolI/topomt/issues/199).
+
+The focused source build passed all 208 Python tests with four
+available CPUs on Ixtlilton in `MolI_dev@3.14`. The native SHA-256
+is `01918baf586c4ad0bfffdd2c6297bec6cc4ba758494ae6df3acd38114474ebe1`.
+
 ## Final cospherical faces
 
 Use the [opt-in final face labels](face_labels.md) for subdivision

@@ -2,12 +2,15 @@
 //! one length unit, weights use its square, and output indices are unitless.
 #![forbid(unsafe_code)]
 mod lattice_index;
-pub use lattice_index::LatticeBoxIndex;
 mod locator;
 mod mesh;
+mod projective;
+mod ratio_gcd;
 mod request;
 mod ties;
+pub use lattice_index::LatticeBoxIndex;
 pub use locator::{Incidences, LocationStatus, Locations, Locator};
+pub use projective::normalize_homogeneous;
 pub use request::{Execution, triangulate_symbolic};
 pub use request::{
     Outputs, Triangulation, triangulate, triangulate_dual, triangulate_pair, triangulate_spatial,
