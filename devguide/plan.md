@@ -1,5 +1,7 @@
 # Implementation plan
 
+[Development checkpoint — 23 December 2026](development_checkpoint_2026_12_23.md)
+
 The objective is faster, correct **consumer results** with bounded memory.
 Each milestone below has an independent exit test. Implementation, adoption
 by a consumer and release qualification are separate decisions.

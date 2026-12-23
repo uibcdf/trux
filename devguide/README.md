@@ -1,5 +1,7 @@
 # T-Rux developer guide
 
+[Development checkpoint — 23 December 2026](development_checkpoint_2026_12_23.md)
+
 [Benchmark overview](../benchmarks/README.md) · [Reproduction guide](../benchmarks/REPRODUCE.md) · [Exact geometry for Rust consumers](exact_geometry.md)
 
 ## Project name
@@ -53,7 +55,7 @@ contract for weighted sites. A speedup matters only if the receiving
 calculation still answers the same scientific question.
 
 TopoMT is the team's primary molecular-topography workflow. Its
-[receiving trials](plan.md#3-topomt--adoption-deferred) compare the T-Rux
+[receiving trials](plan.md#3-topomt--integration-priority) compare the T-Rux
 ordinary mesh with SciPy/Qhull and independent DFND references before
 production adoption. OpenCASTp develops independently as a CASTp option
 and evaluates T-Rux as an optional weighted mesh provider. Standalone
