@@ -1,4 +1,4 @@
-"""T-Rux numerical kernels for prepared, contiguous float64 arrays."""
+"""T-Ruxy numerical kernels with the existing trux import and extension ABI."""
 
 from collections.abc import Iterable
 from functools import cache

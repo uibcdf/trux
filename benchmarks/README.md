@@ -1,6 +1,6 @@
-# T-Rux benchmarks
+# T-Ruxy benchmarks
 
-[Reproduce a comparison](REPRODUCE.md) · [Raw records](../devguide/evidence/) · [Output definitions](../devguide/profiles.md) · [Back to T-Rux](../README.md)
+[Reproduce a comparison](REPRODUCE.md) · [Raw records](../devguide/evidence/) · [Output definitions](../devguide/profiles.md) · [Back to T-Ruxy](../README.md)
 
 **What does it cost to get usable 3D mesh data into NumPy?** Start
 with the output your application needs. Cells, indexed topology and a

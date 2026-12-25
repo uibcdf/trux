@@ -9,7 +9,7 @@ by a consumer and release qualification are separate decisions.
 ## Integration priorities — 2026-12-21
 
 TopoMT is the team's primary molecular-topography workflow and DFND is
-the first integration target for T-Rux. Use time to a usable DFND graph
+the first integration target for T-Ruxy. Use time to a usable DFND graph
 and complete query results to select geometry work, with matching
 scientific outputs against SciPy/Qhull and independent physical controls.
 The [TopoMT integration sequence](#3-topomt--integration-priority) starts
@@ -25,7 +25,7 @@ consumers actually need. Record the first receiving decisions in
 
 ## Scientific computing beyond the first consumers
 
-Make T-Rux competitive as a standalone 3D geometry engine accessible
+Make T-Ruxy competitive as a standalone 3D geometry engine accessible
 from Rust and Python. The common input is a cloud of points, optionally
 with power weights. Keep molecular conventions, interpolation rules and
 simulation-specific state in callers. Scope comparisons to ordinary and
@@ -65,7 +65,7 @@ own qualification requirements and can proceed alongside this work.
 
 ## First stable delivery target
 
-[0.1.0](https://git.uibcdf.org/MolI/trux/src/tag/0.1.0) is the internal
+[0.1.0](https://git.uibcdf.org/MolI/truxy/src/tag/0.1.0) is the internal
 source checkpoint at `5c09236`. Its CPU API includes the incidence
 locator, final ordinary face labels and weighted recovery of transient
 ties. The CUDA and CPU+GPU providers remain source experiments. Record
@@ -103,7 +103,7 @@ Artifact and installed-matrix work belongs to that delivery phase.
    Keep the installed CPU reference and Qhull available. Record exactly
    which requests the installed device and hybrid routes can honor.
 
-Keep temporal mesh repair separate. [T-Rux #4](https://git.uibcdf.org/MolI/trux/issues/4)
+Keep temporal mesh repair separate. [T-Ruxy #4](https://git.uibcdf.org/MolI/truxy/issues/4)
 defers this study until representative real trajectories are available.
 Start by measuring how many cells change under full reconstruction.
 
@@ -128,10 +128,10 @@ OpenCASTp owns its weighted CASTp results, including the atom map,
 cavity definitions, mouths and measurements. Its integration proceeds
 independently of DFND. The
 [OpenCASTp efficiency programme](https://git.uibcdf.org/MolI/opencastp/issues/11)
-owns the maintained source work, and the weighted T-Rux handoff is
-tracked in [T-Rux #5](https://git.uibcdf.org/MolI/trux/issues/5),
-[#6](https://git.uibcdf.org/MolI/trux/issues/6) and
-[#7](https://git.uibcdf.org/MolI/trux/issues/7).
+owns the maintained source work, and the weighted T-Ruxy handoff is
+tracked in [T-Ruxy #5](https://git.uibcdf.org/MolI/truxy/issues/5),
+[#6](https://git.uibcdf.org/MolI/truxy/issues/6) and
+[#7](https://git.uibcdf.org/MolI/truxy/issues/7).
 
 - Carry submitted weights unchanged. Validate every site against an
   independent lower-hull certificate, including sites missing from the
@@ -149,7 +149,7 @@ tracked in [T-Rux #5](https://git.uibcdf.org/MolI/trux/issues/5),
 
 ## 3. TopoMT · integration priority
 
-T-Rux owns ordinary Delaunay geometry, reciprocal topology, snapshot-local
+T-Ruxy owns ordinary Delaunay geometry, reciprocal topology, snapshot-local
 row and face or edge identities, and exact geometric predicates. TopoMT
 owns molecular preparation, atom identity mapping, radii, probes,
 steric clipping, gates, wet and dry connectivity, and feature meaning.
@@ -162,7 +162,7 @@ references.
 [TopoMT #198](https://git.uibcdf.org/MolI/topomt/issues/198) owns the
 selectable receiver. The earlier isolated trial on one CPU reduced
 5CNA preparation from 7.40 to 6.38 seconds by receiving the existing
-tables. Both arms used the same T-Rux cells and neighbors. Complete raw
+tables. Both arms used the same T-Ruxy cells and neighbors. Complete raw
 DFND results matched. The approximately 47-second strict query and
 the 337 ms validation cost in the receiving arm show where preparation
 and strict-query clocks need separate reporting.
@@ -174,8 +174,8 @@ the actual provider used. Compare three arms at the same budget.
 | Arm | Mesh and receiver |
 | --- | --- |
 | A | SciPy/Qhull and the current DFND receiver |
-| B | T-Rux tetrahedra and neighbors with TopoMT rebuilding the tables |
-| C | The same T-Rux mesh as B, supplying checked face and edge tables and reciprocal slots directly |
+| B | T-Ruxy tetrahedra and neighbors with TopoMT rebuilding the tables |
+| C | The same T-Ruxy mesh as B, supplying checked face and edge tables and reciprocal slots directly |
 
 Start with `separated_gates`, 3PTB and 5CNA. Add a representative input
 or saved frame sequence chosen by the TopoMT team. Preserve the
@@ -208,7 +208,7 @@ receiver when the benefit repeats on the workloads TopoMT intends to use.
 
 ### Use the specialist queries on that mesh
 
-1. Receive [T-Rux #2](https://git.uibcdf.org/MolI/trux/issues/2) first among
+1. Receive [T-Ruxy #2](https://git.uibcdf.org/MolI/truxy/issues/2) first among
    the specialist features. Call `locate_incident` for representable
    probe centers on the same conforming mesh used by DFND. Compare all
    incident rows and exact zero slots with exhaustive containment on
@@ -217,8 +217,8 @@ receiver when the benefit repeats on the workloads TopoMT intends to use.
    witnesses that binary64 cannot represent. Compare the actual anchor
    and opening-owner results. Measure locator setup, retained bytes and
    single-query and batch latency over the lifetime of the substrate.
-2. Receive [T-Rux #3](https://git.uibcdf.org/MolI/trux/issues/3) with the
-   ordinary tie diagnostics in [#1](https://git.uibcdf.org/MolI/trux/issues/1).
+2. Receive [T-Ruxy #3](https://git.uibcdf.org/MolI/truxy/issues/3) with the
+   ordinary tie diagnostics in [#1](https://git.uibcdf.org/MolI/truxy/issues/1).
    Use the labels aligned with the final unique face table. Compare
    parent site supports after mapping source IDs across valid symbolic
    key orders. Include `separated_gates`, a cospherical cube, a one-ULP
@@ -244,7 +244,7 @@ frames per second for `[n_frames, n_particles, 3]` chunks with stable
 site identities. Rebuild the geometry for changed coordinates and
 measure context reuse, synchronization, peak host and device bytes,
 and behavior after a failed frame. Treat incremental repair as the
-separate [T-Rux #4](https://git.uibcdf.org/MolI/trux/issues/4) study.
+separate [T-Ruxy #4](https://git.uibcdf.org/MolI/truxy/issues/4) study.
 Advance optional CUDA and hybrid routes when they supply the ordinary
 topology and query contract needed by DFND and improve complete
 consumer costs against the best CPU route. Use OpenCASTp's resident
@@ -252,7 +252,7 @@ stream evidence when choosing controls for these experiments.
 
 Record the receiving decision and evidence in
 [TopoMT #198](https://git.uibcdf.org/MolI/topomt/issues/198#issuecomment-16097).
-Use the existing T-Rux issues for provider work and the existing
+Use the existing T-Ruxy issues for provider work and the existing
 TopoMT session for direct coordination when available. Each team
 keeps responsibility for its own integration and validation.
 

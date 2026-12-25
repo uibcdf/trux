@@ -3,7 +3,7 @@ requires = ["setuptools>=68", "setuptools-rust>=1.13"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "trux"
+name = "truxy"
 version = "0.1.0"
 description = "Ordinary and regular 3D triangulations for prepared arrays"
 readme = "README.md"
@@ -34,3 +34,4 @@ select = ["E4", "E7", "E9", "F", "I", "ICN001"]
 
 [tool.ruff.lint.flake8-import-conventions.extend-aliases]
 trux = "trx"
+truxy = "trx"

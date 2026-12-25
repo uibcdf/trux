@@ -1,4 +1,4 @@
-# Reproduce the T-Rux comparisons
+# Reproduce the T-Ruxy comparisons
 
 [Results](README.md) · [Protocol](../devguide/evaluation.md) · [Device experiments](device/README.md)
 
@@ -150,7 +150,7 @@ export NUMEXPR_NUM_THREADS=1 RAYON_NUM_THREADS=1 PYTHONDONTWRITEBYTECODE=1
 python -m pip install --no-build-isolation --no-deps --target "$work/receiver" "$work/source"
 export PYTHONPATH="$work/receiver"
 git rev-parse HEAD
-python -c 'import trux as trx; print(trx.__version__, trx._native.__file__)'
+python -c 'import truxy as trx; from trux import _native; print(trx.provider_info(), _native.__file__)'
 sha256sum "$work"/receiver/trux/*so
 ```
 

@@ -1,4 +1,4 @@
-# T-Rux developer guide
+# T-Ruxy developer guide
 
 [Development checkpoint — 23 December 2026](development_checkpoint_2026_12_23.md)
 
@@ -6,25 +6,34 @@
 
 ## Project name
 
-On 16 December 2026 the TetraRex project became
-[T-Rux](https://git.uibcdf.org/MolI/trux). Trusty is still the mascot.
-The Forgejo repository retains its history and issue numbers.
-Update existing clones by replacing the final `tetrarex.git` in the
-origin URL with `trux.git`, keeping the same host and transport.
+On 25 December 2026, T-Rux became T-Ruxy. Trusty is the mascot.
+Use `import truxy as trx` for new Python code. The distribution
+declared in `pyproject.toml` is `truxy`. The private Forgejo
+repository is [MolI/truxy](https://git.uibcdf.org/MolI/truxy).
+In an existing clone, update `origin` by replacing the final
+`trux.git` with `truxy.git` and keeping the host and transport.
+The clone can stay at its current filesystem path.
 
-- Rebuild the package and replace `import tetrarex as trx` with
-  `import trux as trx`. The Python distribution, module and provider
-  identifier are all `trux`. There is no compatibility module.
-- Use the Cargo package `t-rux` and the Rust crate path `t_rux`.
-  The compiled Python extension is `trux._native`.
-- Consumers comparing provider reports should keep the name and native
-  digest recorded by each build. The rename changes provider identity.
-  Numeric layouts, unit conventions, tie policies and profiles are unchanged.
+Both Python imports share the existing `trux._native` extension,
+public types and errors. Existing source editables that expose the
+checkout's `python/` directory can import either module with their
+current native binary. The installed distribution metadata takes
+the new name on the next editable build.
+
+Rust consumers use the existing Cargo package `t-rux` and crate
+path `t_rux`. The machine-readable provider identifier remains
+`trux`. Historical reports retain their provider names and native
+digests.
+
+On 16 December 2026, the TetraRex project became
+[T-Rux](https://git.uibcdf.org/MolI/trux). At that point, the Python
+import and distribution became `trux`, replacing `tetrarex`.
+The Forgejo repository retained its history and issue numbers.
 
 The [rename manifest](evidence/trux.sha256) belongs to
-[853b873](https://git.uibcdf.org/MolI/trux/src/commit/853b873aa74f19a11952e6e3c0b70dd4a43bd027).
+[853b873](https://git.uibcdf.org/MolI/truxy/src/commit/853b873aa74f19a11952e6e3c0b70dd4a43bd027).
 For the [cavity study](flood_results.md) use the final
-[pre-rename commit](https://git.uibcdf.org/MolI/trux/src/commit/41513df5c14e5adc81cb6192d80c263df68bd6cf).
+[pre-rename commit](https://git.uibcdf.org/MolI/truxy/src/commit/41513df5c14e5adc81cb6192d80c263df68bd6cf).
 Historical commands use the package, file names and manifests of the
 revision under test. Run those commands from the indicated revision
 in a separate tree. Existing measurement files keep their original keys.
@@ -43,7 +52,7 @@ Use revision `562365d` for the `collect` source manifest, `4a023d9` for
 
 ## Purpose
 
-T-Rux aims to be a reference implementation for ordinary and weighted
+T-Ruxy aims to be a reference implementation for ordinary and weighted
 3D Delaunay triangulation in scientific computing. A general caller
 should be able to build a single mesh, query a static field or process
 a time series without molecular software. Measure time and memory to
@@ -55,10 +64,10 @@ contract for weighted sites. A speedup matters only if the receiving
 calculation still answers the same scientific question.
 
 TopoMT is the team's primary molecular-topography workflow. Its
-[receiving trials](plan.md#3-topomt--integration-priority) compare the T-Rux
+[receiving trials](plan.md#3-topomt--integration-priority) compare the T-Ruxy
 ordinary mesh with SciPy/Qhull and independent DFND references before
 production adoption. OpenCASTp develops independently as a CASTp option
-and evaluates T-Rux as an optional weighted mesh provider. Standalone
+and evaluates T-Ruxy as an optional weighted mesh provider. Standalone
 geometry work serves both across the [planned execution modes](plan.md#5-execution-modes).
 The reusable 3D locator is also a candidate for LinDelInt. That consumer
 retains interpolation semantics and exterior point projection.
@@ -192,7 +201,7 @@ For the insertion study, use
 `b79315c4c80df09e25b3921123e976547e9fbcae`
 as shown in [the filter study](filter_results.md#reproduction).
 For the directed-link study and earlier reports, start from
-[the frozen source](https://git.uibcdf.org/MolI/trux/src/commit/d3a2ea11f91469c58c4dd87c29cf0f2a5f9ad766).
+[the frozen source](https://git.uibcdf.org/MolI/truxy/src/commit/d3a2ea11f91469c58c4dd87c29cf0f2a5f9ad766).
 The [reproduction instructions](insertion_results.md#reproduction)
 show how to recover it using Git. Each historical manifest belongs to
 the revision where it was recorded.
@@ -224,5 +233,5 @@ the revision where it was recorded.
   Python metadata records a target range. The measurements identify the
   one interpreter actually exercised.
 
-Trusty is the original T-Rux mascot from the OpenCASTp experiment.
+Trusty is the original T-Ruxy mascot from the OpenCASTp experiment.
 The [illustration](trusty.png) is separate from the numerical fixtures.
