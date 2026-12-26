@@ -1,12 +1,31 @@
 # Implementation plan
 
+[Development checkpoint — 23 December 2026](development_checkpoint_2026_12_23.md)
+
 The objective is faster, correct **consumer results** with bounded memory.
 Each milestone below has an independent exit test. Implementation, adoption
 by a consumer and release qualification are separate decisions.
 
+## Integration priorities — 2026-12-21
+
+TopoMT is the team's primary molecular-topography workflow and DFND is
+the first integration target for T-Ruxy. Use time to a usable DFND graph
+and complete query results to select geometry work, with matching
+scientific outputs against SciPy/Qhull and independent physical controls.
+The [TopoMT integration sequence](#3-topomt--integration-priority) starts
+with direct receipt of the existing ordinary topology tables.
+
+OpenCASTp remains an independent CASTp workflow and a weighted client.
+Its [weighted integration](#2-opencastp--next-consumer-validation)
+continues in parallel. Give shared geometry work priority when it removes
+a measured cost or reliability problem for TopoMT. Continue standalone
+GPU and hybrid qualification with the work and output profiles that the
+consumers actually need. Record the first receiving decisions in
+[TopoMT #198](https://git.uibcdf.org/MolI/topomt/issues/198#issuecomment-16097).
+
 ## Scientific computing beyond the first consumers
 
-Make T-Rux competitive as a standalone 3D geometry engine accessible
+Make T-Ruxy competitive as a standalone 3D geometry engine accessible
 from Rust and Python. The common input is a cloud of points, optionally
 with power weights. Keep molecular conventions, interpolation rules and
 simulation-specific state in callers. Scope comparisons to ordinary and
@@ -46,11 +65,18 @@ own qualification requirements and can proceed alongside this work.
 
 ## First stable delivery target
 
-Target `0.1.0` with CPU, optional GPU and explicit CPU+GPU operation.
-Use the same three decimal fields for package, native provider and any
-eventual release tag and title. Identify interim experiments by source
-revision and binary digest. The version in a checkout does not establish
-that the release has shipped.
+[0.1.0](https://git.uibcdf.org/MolI/truxy/src/tag/0.1.0) is the internal
+source checkpoint at `5c09236`. Its CPU API includes the incidence
+locator, final ordinary face labels and weighted recovery of transient
+ties. The CUDA and CPU+GPU providers remain source experiments. Record
+the loaded version and native digest from the shared editable in
+`MolI_dev@3.14` for consumer trials. The tag identifies the source
+checkpoint independently of how each consumer is developed.
+
+For stable delivery, qualify the CPU API and any optional GPU and
+explicit CPU+GPU providers. Use the same three decimal fields for
+package, native provider and the eventual release tag and title.
+Artifact and installed-matrix work belongs to that delivery phase.
 
 1. Keep CPU installation independent of CUDA. Preserve strict geometry,
    per-output selection, pair and worker budgets. Verify the sdist,
@@ -61,15 +87,23 @@ that the release has shipped.
    exported adjacency, reciprocal slots and canonical regular outputs.
 3. Qualify actual host and device geometry work. The
    [fixed split experiment](hybrid_results.md) provides the baseline.
-   Test bounded scheduling by predicted completion time, including CPU
-   snapshots, device transfers, tail groups, cancellation and recovery.
-   Document when an explicit hybrid request is unsuitable.
+   The [adaptive experiment](balance_results.md) measures predicted
+   completion times, CPU snapshots, transfers, tail groups and recovery.
+   [Ten consecutive calls](sustain_results.md) test later calibration
+   and cumulative cost on repeated synthetic positions.
+   [Interleaving frames and chunks](collect_results.md) measures
+   the wider grid and a combined output copy. The
+   [single-frame study](live_results.md) measures parallel compaction
+   and pinned staging in isolation. Next measure fresh
+   frames from held-out trajectories, actual host CPU time and
+   interruption during native calls. Check the return on extra CPU
+   work before selecting a dispatch rule.
 4. Replay supported outputs, precision choices and failures on held-out
    inputs. Recheck complete consumer results before any adoption.
    Keep the installed CPU reference and Qhull available. Record exactly
    which requests the installed device and hybrid routes can honor.
 
-Keep temporal mesh repair separate. [T-Rux #4](https://git.uibcdf.org/MolI/trux/issues/4)
+Keep temporal mesh repair separate. [T-Ruxy #4](https://git.uibcdf.org/MolI/truxy/issues/4)
 defers this study until representative real trajectories are available.
 Start by measuring how many cells change under full reconstruction.
 
@@ -90,8 +124,14 @@ Start by measuring how many cells change under full reconstruction.
 
 ## 2. OpenCASTp · next consumer validation
 
-Evaluate the weighted path alongside the existing provider before any
-decision on adoption. This work can proceed independently of TopoMT.
+OpenCASTp owns its weighted CASTp results, including the atom map,
+cavity definitions, mouths and measurements. Its integration proceeds
+independently of DFND. The
+[OpenCASTp efficiency programme](https://git.uibcdf.org/MolI/opencastp/issues/11)
+owns the maintained source work, and the weighted T-Ruxy handoff is
+tracked in [T-Ruxy #5](https://git.uibcdf.org/MolI/truxy/issues/5),
+[#6](https://git.uibcdf.org/MolI/truxy/issues/6) and
+[#7](https://git.uibcdf.org/MolI/truxy/issues/7).
 
 - Carry submitted weights unchanged. Validate every site against an
   independent lower-hull certificate, including sites missing from the
@@ -105,42 +145,116 @@ decision on adoption. This work can proceed independently of TopoMT.
   benefit for full feature requests. Preserving the same cells alone is
   insufficient for this decision.
 
-## 3. TopoMT · adoption deferred
+<a id="3-topomt--adoption-deferred"></a>
 
-On 15 December 2026 we deferred integration while TopoMT evaluates its
-scientific concepts. TopoMT remains a primary design target. Continue
-standalone tests and benchmarks of ordinary Delaunay, reciprocal slots,
-faces and edges in T-Rux. Treat the current DFND layout as a working
-example that may change.
+## 3. TopoMT · integration priority
 
-Revisit the adapter when the TopoMT team has settled the relevant geometry,
-identity and connectivity requirements. Review the following experiment
-against those decisions before changing the consumer. Work on robustness
-and execution modes can proceed in the meantime.
+T-Ruxy owns ordinary Delaunay geometry, reciprocal topology, snapshot-local
+row and face or edge identities, and exact geometric predicates. TopoMT
+owns molecular preparation, atom identity mapping, radii, probes,
+steric clipping, gates, wet and dry connectivity, and feature meaning.
+Use the [DFND receiving contract](https://git.uibcdf.org/MolI/topomt/src/branch/main/devguide/DFND/trux_receiving_contract.md)
+for the prepared float64 centers in nm and the independent physical
+references.
 
-The [standalone issue 1 replay](ties.md) tests the nine strict refusals
-and an optional ordinary subdivision. It also measures single-worker
-allocation reuse. Consumer graph semantics remain open.
+### Receive the existing topology in DFND
 
-1. Agree on row identity and tie handling with the TopoMT maintainers.
-   Exercise ordinary Delaunay on centers in nm. Keep sorted tetrahedra for
-   residence calculations and oriented rows for neighbor columns. Use a
-   nontrivial local-to-global atom map and frames with varying geometry.
-2. Retain the existing backend as a selectable reference. First measure
-   changing only the triangulator. Then consume reciprocal slots in place
-   of the reverse neighbor search, compute each gate once using
-   `faces.vertices`, scatter it through `faces.ids - 1` and consume
-   `edges.vertices` and `edges.ids` directly. Time each change separately.
-3. Check boundary faces, atom supports, graph connectivity, gates,
-   intrusion flags, residence classifications, component memberships,
-   accessibility queries and stable identities. Resolve numbering and
-   attribution before enabling an adapter. Include failure and fallback
-   timings. A changed atom support or threshold decision blocks adoption.
-4. Require a repeatable reduction in **time to a usable DFND graph** on
-   representative inputs and repeated frames. Report peak RSS, setup and
-   query times separately. Profile the remaining cost if construction
-   accelerates but graph creation stays flat. Avoid making a consumer
-   default based on a topology microbenchmark.
+[TopoMT #198](https://git.uibcdf.org/MolI/topomt/issues/198) owns the
+selectable receiver. The earlier isolated trial on one CPU reduced
+5CNA preparation from 7.40 to 6.38 seconds by receiving the existing
+tables. Both arms used the same T-Ruxy cells and neighbors. Complete raw
+DFND results matched. The approximately 47-second strict query and
+the 337 ms validation cost in the receiving arm show where preparation
+and strict-query clocks need separate reporting.
+
+Use the shared editable and record `trx.provider_info()`, the prepared
+input and source atom map, the execution mode and worker budget, and
+the actual provider used. Compare three arms at the same budget.
+
+| Arm | Mesh and receiver |
+| --- | --- |
+| A | SciPy/Qhull and the current DFND receiver |
+| B | T-Ruxy tetrahedra and neighbors with TopoMT rebuilding the tables |
+| C | The same T-Ruxy mesh as B, supplying checked face and edge tables and reciprocal slots directly |
+
+Start with `separated_gates`, 3PTB and 5CNA. Add a representative input
+or saved frame sequence chosen by the TopoMT team. Preserve the
+`separated_gates` passage at 1.0 Å and separation at 1.4 and 1.6 Å, including
+the nonidentity atom map. Verify reciprocal slots against the oriented
+cells, first-appearance IDs against the exact face and edge keys, and
+the edge pair, length and incidence contract from
+[TopoMT #197](https://git.uibcdf.org/MolI/topomt/issues/197).
+Keep the gate evaluation order reproducible. Check bounds, hull faces
+and positive orientation before consuming the tables. Exercise malformed
+topology, provider absence, typed geometry refusals and capacity limits.
+A rejected mesh must leave no partial substrate. Record any selected
+fallback and the actual provider in the receipt.
+
+Compare the complete B/C results on the same mesh. In A/B comparisons,
+compare source-mapped supports after canonical alignment where the mesh
+is unique. Check the physical openings, passage decisions, wet and dry
+memberships, accessibility and public features when a valid subdivision
+changes the tetrahedra. Count divergences and adjudicate them with the
+independent DFND references before using the corresponding timings.
+
+Report separately mesh construction, transfer or conversion,
+receiving validation, table preparation, residence and solvent work,
+strict clipping and assembly, and publication. The acceptance numbers
+are time and peak memory to the first usable substrate, time to the
+first complete strict result including preparation, and the latency and
+throughput of repeated queries. Use alternating paired runs and retain
+the variation, failed requests and fallback cost. Advance a matching
+receiver when the benefit repeats on the workloads TopoMT intends to use.
+
+### Use the specialist queries on that mesh
+
+1. Receive [T-Ruxy #2](https://git.uibcdf.org/MolI/truxy/issues/2) first among
+   the specialist features. Call `locate_incident` for representable
+   probe centers on the same conforming mesh used by DFND. Compare all
+   incident rows and exact zero slots with exhaustive containment on
+   shared faces, edges and vertices, one-ULP offsets, hull faces and
+   exterior points. TopoMT keeps the exact rational path for generated
+   witnesses that binary64 cannot represent. Compare the actual anchor
+   and opening-owner results. Measure locator setup, retained bytes and
+   single-query and batch latency over the lifetime of the substrate.
+2. Receive [T-Ruxy #3](https://git.uibcdf.org/MolI/truxy/issues/3) with the
+   ordinary tie diagnostics in [#1](https://git.uibcdf.org/MolI/truxy/issues/1).
+   Use the labels aligned with the final unique face table. Compare
+   parent site supports after mapping source IDs across valid symbolic
+   key orders. Include `separated_gates`, a cospherical cube, a one-ULP
+   departure and an order-sensitive control such as `rough_surface`.
+   TopoMT evaluates wet passage, dry contact and probe ownership from
+   the physical model. Qualify the symbolic option against those
+   decisions before extending the default receiver.
+
+### Optimize the measured path and extend execution
+
+Use the first receiver profile to pick the next change. Favor a smaller
+requested output, a reusable locator or fewer copies when provider work
+or its handoff dominates. Compare equivalent source IDs and adjacency
+before removing a transformation. When residence, solvent or strict
+clipping dominates, optimize that calculation in TopoMT and keep the
+provider boundary focused on geometry. Track any new provider work with
+the consumer fixture, measured cost and exact acceptance result.
+
+Start with the serial CPU reference and compare the specialized
+two-thread and general multithreaded paths at matched worker budgets.
+For trajectories, compare live first-result latency and completed
+frames per second for `[n_frames, n_particles, 3]` chunks with stable
+site identities. Rebuild the geometry for changed coordinates and
+measure context reuse, synchronization, peak host and device bytes,
+and behavior after a failed frame. Treat incremental repair as the
+separate [T-Ruxy #4](https://git.uibcdf.org/MolI/truxy/issues/4) study.
+Advance optional CUDA and hybrid routes when they supply the ordinary
+topology and query contract needed by DFND and improve complete
+consumer costs against the best CPU route. Use OpenCASTp's resident
+stream evidence when choosing controls for these experiments.
+
+Record the receiving decision and evidence in
+[TopoMT #198](https://git.uibcdf.org/MolI/topomt/issues/198#issuecomment-16097).
+Use the existing T-Ruxy issues for provider work and the existing
+TopoMT session for direct coordination when available. Each team
+keeps responsibility for its own integration and validation.
 
 ## Candidate 3D interpolation use
 
@@ -278,9 +392,71 @@ one arriving frame, and completed frames per second for a trajectory
 chunk. Share immutable weights, validate particle order in the consumer
 and rebuild each mesh independently. The [combined batch experiment](grid_results.md)
 shares a cooperative grid between frames and measures two pinned
-transfer slots. Next test real trajectories, sustained operation,
-long-term candidate quality, memory limits and different chunk widths.
-Measure live latency separately. Validate exported adjacency and
+transfer slots. The [chunk study](chunk_results.md) tests occupancy
+limits and group sizes on synthetic displacements of two structures.
+The [wider grid study](span_results.md) tests up to 256 simultaneous
+proposals for large meshes. It improves latency on 8GLV QN when one
+frame has the GPU to itself. The [hybrid trial](collect_results.md)
+measures both that change and the time to return owned cells and
+hidden IDs. Test the combined path on more structures and permutations.
+Next test real trajectories, sustained operation, long-term candidate
+quality and transfer budgets on additional devices.
+[Earlier cell reads](fetch_results.md) reduce insertion time and
+the [capacity measurements](fetch_results.md#session-capacity) show a
+trade-off between reservation size and update latency on QN. Check
+longer streams before setting a policy for individual updates.
+The [round vote experiment](round_results.md) reduces synchronization
+for individual double and mixed updates. Qualify chunk throughput
+separately for each input and host assignment before adopting it.
+The [multi-frame completion study](finish_results.md) reuses the
+next proposal barrier to count finished frames. Keep this option
+experimental. The [dispatch comparison](split_results.md) selects
+separate compiled kernels for individual calls and batches in the
+same session. The SM 75 wave code matches each parent. Test stable
+device load with continuous input and occasional individual calls
+before selecting a default. Separate timer variation at session
+boundaries from changes in measured device work.
+The [spatial insertion experiment](scatter_results.md) reuses an
+index map on the GPU. Keep the input-order control and evaluate
+the cost of planning on long real trajectories in file order.
+Track deferrals and changes in candidate quality over time. Measure
+whether a new map repays its cost before considering periodic updates.
+The [host planner comparison](planner_results.md) tests faster
+construction of the same map. Measure session allocation separately
+from the first transfer before changing how the device is opened.
+Keep the reference planner for precision boundaries and cold starts.
+The [capacity comparison](capacity_results.md) measures opening
+without pinned slots and the cost of deferring them to the first
+pipelined chunk. The [saved trajectory comparison](real_stream_results.md) includes
+short real villin and rhodopsin series with fixed weights and three
+precision modes. Qualify the policy next on representative larger
+consumer selections and compare complete consumer requests.
+The [compact transfers](transfer_results.md) cut the pinned payload
+in half. Test longer sessions with the adaptive hybrid policy before
+selecting group sizes. Keep CPU ownership of frames fixed in controls.
+The [worker comparison](worker_results.md) found the largest benefit
+during calibration on QN. Keep the previous policy for comparison on
+long streams, especially on 5CNA where later chunks became slower.
+The [calibration study](rate_results.md) separates the first assignment
+from later CPU costs. Keep both worker policies for a test with longer
+fixed-size streams and held-out trajectories. Check recovery after a
+change in host load and count runs where all later calls stay on the GPU.
+The [fixed-size study](steady_results.md) tests repeated batches and
+explicit changes to the CPU pool. Next measure longer held-out streams
+under unannounced contention. Compare resizing with restarting the
+estimator at each change and account for cold workers on return.
+The [automatic study](adaptive_results.md) estimates available CPU
+service from input checks. The [startup study](overlap_results.md)
+tests recovery when all three workers return.
+The [CPU round study](rounds_results.md) measures the time left
+after device service.
+The [placement comparison](placement_results.md) changes CPU
+affinity for chunk service. Measure long streams with a stable
+worker pool and assess the benefit of learning the cost of a
+second round from actual completion times at each CPU budget.
+Check longer streams under memory
+pressure and competing tasks before selecting a default.
+Validate exported adjacency and
 concurrent CPU+GPU construction before choosing a public route.
 
 ### Input and arithmetic precision

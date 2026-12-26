@@ -107,3 +107,9 @@ opening ownership are covered by the consumer work in
 The focused source build passed all 208 Python tests with four
 available CPUs on Ixtlilton in `MolI_dev@3.14`. The native SHA-256
 is `01918baf586c4ad0bfffdd2c6297bec6cc4ba758494ae6df3acd38114474ebe1`.
+
+## Final cospherical faces
+
+Use the [opt-in final face labels](face_labels.md) for subdivision
+information on the same ordinary geometry. The labels and incident
+query serve independent parts of the TopoMT receiving contract.

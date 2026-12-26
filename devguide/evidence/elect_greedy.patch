@@ -1,0 +1,117 @@
+--- a/benchmarks/device/wave.cuh
++++ b/benchmarks/device/wave.cuh
+@@ -117,5 +117,2 @@
+         unsigned holes = 0, made = 0;
+-        // The oldest pending site wins every contest it enters. A fresh
+-        // round dominates all previous claims, including across launches.
+-        unsigned bid = (stamp << 16) | (65535u-q);
+         bool pending = active && q < end;
+@@ -124,2 +121,87 @@
+             removed,boundary,holes,made,n <= 2048 || (q+1)%256 == 0 || q+1 == n);
++#ifdef TRX_ELECTION
++        // Publish *every* candidate on a cell. The two words hold one
++        // bit per block, including contenders that may lose elsewhere.
++        static_assert(workers == 64);
++        auto *high = groups + batch*workers*(capacity+1) + frame*capacity;
++        auto *edges = groups + batch*(workers*(capacity+1)+capacity) + frame*2*workers;
++        if (!tid) group[worker] = ready ? q : dead;
++        if (ready) {
++            unsigned *word = worker < 32 ? claims : high;
++            for (unsigned j = tid; j < holes; j += blockDim.x)
++                atomicOr(word+removed[j],1u << (worker%32));
++        }
++        grid.sync();
++
++        // Orient each incompatibility toward the earlier input. Queries
++        // with no cells (hidden) enter the group without dependencies.
++        unsigned lane = tid%32;
++        unsigned lo = __ballot_sync(~0u,lane < gridDim.x && group[lane] < q);
++        unsigned hi = __ballot_sync(~0u,lane+32 < gridDim.x && group[lane+32] < q);
++        unsigned o0 = 0, o1 = 0, a0 = 0, a1 = 0;
++        if (ready) {
++            for (unsigned j = tid; j < holes; j += blockDim.x) {
++                unsigned i = removed[j];
++                o0 |= claims[i];
++                o1 |= high[i];
++            }
++            for (unsigned j = tid; j < made; j += blockDim.x) {
++                unsigned i = boundary[j]/4;
++                a0 |= claims[i];
++                a1 |= high[i];
++            }
++        }
++        __shared__ unsigned deps[2], chosen[2];
++        if (tid < 2) deps[tid] = 0;
++        __syncthreads();
++        unsigned left_mask = (o0 | a0) & lo;
++        unsigned right_mask = (o1 | a1) & hi;
++        if (left_mask) atomicOr(deps,left_mask);
++        if (right_mask) atomicOr(deps+1,right_mask);
++        __syncthreads();
++        if (tid < 2) edges[2*worker+tid] = deps[tid];
++        grid.sync();
++
++        // The masks are dead once all rows have published dependencies.
++        // Overlapping writers clear the same word with an atomic exchange.
++        if (ready) {
++            unsigned *word = worker < 32 ? claims : high;
++            for (unsigned j = tid; j < holes; j += blockDim.x)
++                atomicExch(word+removed[j],0u);
++        }
++        if (tid < 32) {
++            auto blockers = [&](unsigned i) {
++                return i < gridDim.x ? Hint(edges[2*i]) | (Hint(edges[2*i+1]) << 32) : 0ULL;
++            };
++            Hint x = blockers(tid), y = blockers(tid+32);
++            auto vote = [](bool a, bool b) {
++                unsigned low = __ballot_sync(~0u,a), high = __ballot_sync(~0u,b);
++                return Hint(low) | (Hint(high) << 32);
++            };
++            Hint winners = vote(!x,!y);
++            // Remove sites blocked by a known winner. Any site left
++            // without blockers can safely join the same round.
++            for (unsigned pass = 0; pass < TRX_ELECTION; ++pass) {
++                Hint lost = vote(x & winners,y & winners);
++                Hint next_win = vote(!(x & ~lost),!(y & ~lost));
++                if (next_win == winners) break;
++                winners = next_win;
++            }
++            if (!tid) {
++                chosen[0] = unsigned(winners);
++                chosen[1] = unsigned(winners >> 32);
++            }
++        }
++        __syncthreads();
++        bool win = ready && (chosen[worker/32] & (1u << (worker%32)));
++#ifdef TRX_AUDIT
++        bool overlap = __syncthreads_or((o0 & lo) | (o1 & hi)) && !win;
++        bool adjacent = ready && !win && !overlap;
++        bool clash = __syncthreads_or(((o0|a0) & lo & chosen[0]) | ((o1|a1) & hi & chosen[1]));
++        if (win && clash && !tid) atomicOr(&s->failed,unsigned(topology));
++#endif
++#else
++        // The oldest pending site wins every contest it enters. A fresh
++        // round dominates all previous claims, including across launches.
++        unsigned bid = (stamp << 16) | (65535u-q);
+         if (ready)
+@@ -140,2 +222,3 @@
+         bool win = ready && !overlap && !adjacent;
++#endif
+         if (win && holes) {
+@@ -220,2 +303,8 @@
+     auto *finished = marks + batch*workers*capacity;
++#ifdef TRX_ELECTION
++    auto *high = finished;
++    finished += batch*(capacity+2*workers);
++    status = cudaMemsetAsync(high,0,sizeof(unsigned)*batch*capacity);
++    if (status != cudaSuccess) return status;
++#endif
+     status = cudaMemsetAsync(claims,0,sizeof(unsigned)*batch*capacity);
+--- a/benchmarks/device/resident.cu
++++ b/benchmarks/device/resident.cu
+@@ -497,2 +497,5 @@
+     scratch += sizeof(unsigned) * (batch*workers*(capacity+1) + 1);
++#ifdef TRX_ELECTION
++    scratch += sizeof(unsigned) * batch*(capacity+2*workers);
++#endif
+ #endif

@@ -1,0 +1,67 @@
+--- a/src/mesh.rs
++++ b/src/mesh.rs
+@@ -392,2 +392,24 @@
+     fn locate<const W: bool>(&self, s: &Sites<W>, q: u32) -> Result<u32> {
++        // A speculative walk cannot change the mesh. Accept its endpoint
++        // only if every decision passed the strict forward error bound.
++        let mut id = self.start;
++        let mut entry = 4;
++        let mut certain = true;
++        for _ in 0..self.cells.len().min(64) {
++            let cell = self.cells[id as usize];
++            let exit = if cell.exterior() {
++                None
++            } else {
++                s.filters.guess_exit(cell.sites, q, entry, &mut certain)
++            };
++            let Some(k) = exit else {
++                if certain {
++                    return Ok(id);
++                }
++                break;
++            };
++            let peer = cell.links[k];
++            id = peer / 4;
++            entry = (peer % 4) as usize;
++        }
+         let mut id = self.start;
+--- a/src/predicates.rs
++++ b/src/predicates.rs
+@@ -166,2 +166,37 @@
+     #[inline]
++    pub(crate) fn guess_exit(
++        &self,
++        sites: [u32; 4],
++        q: u32,
++        entry: usize,
++        certain: &mut bool,
++    ) -> Option<usize> {
++        let origin = self.p[q as usize];
++        let [x, y, z, w] = sites.map(|i| sub(self.p[i as usize], origin));
++        let mut below = |det: f64| {
++            *certain &= det.abs() > self.volume_limit;
++            det < 0.0
++        };
++        let zw = cross(z, w);
++        if entry != 0 && below(dot(zw, y)) {
++            return Some(0);
++        }
++        if entry != 1 && below(-dot(zw, x)) {
++            return Some(1);
++        }
++        let xy = cross(x, y);
++        if entry != 2 && below(dot(xy, w)) {
++            return Some(2);
++        }
++        if entry != 3 && below(-dot(xy, z)) {
++            return Some(3);
++        }
++        None
++    }
++
++    // Finite cells only. Relative to q, the inward face order in
++    // mesh::FACE gives (z × w) · y, -(z × w) · x, (x × y) · w and
++    // -(x × y) · z. Each triple has the usual orientation bound.
++    // Skip the entry slot (4 at the start) and take the first negative.
++    #[inline]
+     pub(crate) fn exit_face(&self, sites: [u32; 4], q: u32, entry: usize) -> Option<usize> {

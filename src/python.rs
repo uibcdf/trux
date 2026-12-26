@@ -132,6 +132,7 @@ type Selected<'py> = (
     Option<Matrix<'py>>,
     Option<Bound<'py, PyArray1<i32>>>,
     Option<PyLocator>,
+    Option<Bound<'py, PyArray1<u8>>>,
 );
 
 #[pyclass(frozen, name = "Locator", module = "trux._native")]
@@ -307,6 +308,10 @@ fn arrays(py: Python<'_>, result: crate::Triangulation) -> PyResult<Selected<'_>
         result.boundary_faces.map(|v| matrix(py, v)).transpose()?,
         result.hidden.map(|v| v.into_pyarray(py)),
         result.locator.map(PyLocator),
+        result.face_labels.map(|labels| {
+            let encoded: Vec<_> = labels.into_iter().map(|label| label as u8).collect();
+            encoded.into_pyarray(py)
+        }),
     ))
 }
 
@@ -342,6 +347,7 @@ fn _native(m: &Bound<'_, PyModule>) -> PyResult<()> {
         ("boundary_faces", Outputs::BOUNDARY_FACES),
         ("hidden", Outputs::HIDDEN),
         ("locator", Outputs::LOCATOR),
+        ("face_labels", Outputs::FACE_LABELS),
     ] {
         flags.set_item(name, flag.mask())?;
     }

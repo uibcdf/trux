@@ -1,4 +1,4 @@
-"""T-Rux numerical kernels for prepared, contiguous float64 arrays."""
+"""T-Ruxy numerical kernels with the existing trux import and extension ABI."""
 
 from collections.abc import Iterable
 from functools import cache
@@ -58,6 +58,18 @@ class Faces(NamedTuple):
 
     vertices: ndarray
     ids: ndarray
+
+
+class LabeledFaces(NamedTuple):
+    """Final unique ordinary faces and one uint8 label per face row.
+
+    Labels are 0 for intrinsic interior faces, 1 for cospherical interior
+    faces and 2 for faces on the convex hull.
+    """
+
+    vertices: ndarray
+    ids: ndarray
+    labels: ndarray
 
 
 class Edges(NamedTuple):
@@ -136,7 +148,7 @@ class Triangulation(NamedTuple):
     simplices: ndarray | None
     neighbors: ndarray | None
     neighbor_slots: ndarray | None
-    faces: Faces | None
+    faces: Faces | LabeledFaces | None
     edges: Edges | None
     boundary_faces: ndarray | None
     hidden: ndarray | None
@@ -153,7 +165,6 @@ class Triangulation(NamedTuple):
                 "request profile='interpolation' or include 'locator' in outputs"
             )
         return self.locator.locate(queries)
-
 
     def locate_incident(self, queries: ndarray) -> Incidences:
         """Locate all containing tetrahedra on the same conforming mesh.
@@ -225,7 +236,8 @@ def triangulate(
     request any nonempty subset of simplices, neighbors, neighbor_slots,
     faces, edges, boundary_faces, hidden and locator via outputs. Explicit
     selections preserve orientation even with weights. The regular preset
-    requires weights and canonicalizes the simplices.
+    requires weights and canonicalizes the simplices. For ordinary input,
+    face_labels adds exact final labels to the implied face table.
 
     CPU threads bound partitioning, selected output work and locator batches.
     With execution="cpu_dual" and threads=2 a second worker verifies
@@ -355,12 +367,14 @@ def triangulate_pair(
 
 
 def _result(arrays) -> Triangulation:
-    cells, neighbors, slots, faces, edges, boundary, hidden, locator = arrays
+    cells, neighbors, slots, faces, edges, boundary, hidden, locator, labels = arrays
+    if faces is not None:
+        faces = Faces(*faces) if labels is None else LabeledFaces(*faces, labels)
     return Triangulation(
         cells,
         neighbors,
         slots,
-        None if faces is None else Faces(*faces),
+        faces,
         None if edges is None else Edges(*edges),
         boundary,
         hidden,

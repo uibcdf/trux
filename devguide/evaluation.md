@@ -18,7 +18,7 @@ export CARGO_TARGET_DIR="$work/cargo" CARGO_BUILD_JOBS=2
 export OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
 export RAYON_NUM_THREADS=1 NUMEXPR_NUM_THREADS=1
 export RUFF_CACHE_DIR="$work/ruff" PYTHONDONTWRITEBYTECODE=1
-sha256sum Cargo.toml Cargo.lock src/*.rs python/trux/*.py
+sha256sum Cargo.toml Cargo.lock src/*.rs python/{trux,truxy}/*.py
 cargo fmt --check
 cargo clippy --features python --lib --locked -- -D warnings
 cargo clippy --tests --locked -- -D warnings
@@ -28,7 +28,7 @@ ruff format --check .
 CARGO_TARGET_DIR="$work/receiver-target" python -m pip install \
   --no-deps --no-build-isolation --target "$work/receiver" .
 export PYTHONPATH="$work/receiver"
-python -c 'import trux as trx; print(trx._native.__file__)'
+python -c 'import truxy as trx; from trux import _native; print(trx.provider_info(), _native.__file__)'
 sha256sum "$work"/receiver/trux/*so
 python -m pytest --receptor=llm -o cache_dir="$work/pytest" tests benchmarks
 ```
@@ -37,12 +37,14 @@ Check historical manifests on their original revision. For instance,
 run `sha256sum --quiet -c devguide/evidence/hybrid.sha256` on
 `126158f`, before later README changes.
 
-For source iteration use `cargo build --locked --release --features python`
-and place the resulting `libt_rux.so` at `trux/_native.so` with `python/trux/__init__.py` in a
-scratch import directory. Set `PYTHONPATH` to its parent in place of
-the installed receiver. Use the correct target triple directory when
-the toolchain supplies a default target. Remove disposable builds,
-test environments and caches after retaining the relevant evidence.
+For source iteration use `cargo build --locked --release --features python`.
+In a scratch import directory, copy `python/trux/__init__.py` and
+`python/truxy/__init__.py` into their respective package directories.
+Place the resulting `libt_rux.so` at `trux/_native.so`. Set `PYTHONPATH`
+to the scratch import directory in place of the installed receiver.
+Use the correct target triple directory when the toolchain supplies a
+default target. Remove disposable builds, test environments and caches
+after retaining the relevant evidence.
 
 ## Execution and precision coverage
 

@@ -33,7 +33,7 @@ scale. For the two named wrappers, Python callers must prepare **nm** for the or
 PyUnitWizard's `get_value` with an explicit `to_unit` of `"nm"`,
 `"angstrom"` or `"angstrom**2"` as appropriate before constructing
 contiguous buffers. No inference, rescaling or unit policy change occurs
-inside T-Rux. All outputs are dimensionless. TopoMT and OpenCASTp own
+inside T-Ruxy. All outputs are dimensionless. TopoMT and OpenCASTp own
 their input selection, frame identity, quantity checks, atom maps, radius
 models, interpretation and recovery.
 
@@ -129,6 +129,12 @@ elapsed times.
    the first inward face with a strictly negative orientation. Stop at
    an exterior cell or when no face qualifies. The [walk study](walk_results.md)
    shares two cross products across the four faces of each finite cell.
+   [Screen each candidate](search_results.md) against the positive
+   error bound first. Cross only after a strictly negative sign has
+   been certified, including exact recovery where needed.
+   To [detect an exterior cell](exterior_results.md), test the top bit
+   of the bitwise OR of its four site IDs. Only the vertex at infinity
+   sets that bit. Find its slot when the conflict test needs the hull face.
    Flood through conflicting neighbors.
    Store pending links as 32-bit words, including the reciprocal slot.
    Expand the seed through all four faces. For each subsequent expansion,

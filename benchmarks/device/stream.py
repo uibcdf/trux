@@ -61,7 +61,9 @@ class Session:
 
     Calls on one session are serialized. The caller keeps the input buffer
     stable until update returns. No previous coordinates or cells are needed
-    to reconstruct the next frame.
+    to reconstruct the next frame. Optional site_order maps internal
+    slots to caller indices. The session copies it once. Positions,
+    weights and results always use caller indices at the boundary.
     """
 
     def __init__(
@@ -75,10 +77,18 @@ class Session:
         step=None,
         reuse_candidates=False,
         buffers=0,
+        collect=None,
+        compact=False,
+        site_order=None,
+        defer_buffers=False,
     ):
         n, b = operator.index(sites), operator.index(frames)
         step = n if step is None else operator.index(step)
         depth = operator.index(buffers)
+        if defer_buffers and not depth:
+            raise ValueError("deferred transfers require a buffer depth")
+        if compact and not depth:
+            raise ValueError("compact transfers require pinned buffers")
         gpu = Device(library)
         if mode not in MODES or not (
             0 <= depth <= 2
@@ -93,14 +103,24 @@ class Session:
         self._weights = weights_copy(weights, n, self._dtype)
         self._lock = threading.RLock()
         self._depth = depth
+        self._index_type = ct.c_uint16 if compact else ct.c_int32
         self._prime = bool(reuse_candidates)
+        self._collect = collect
         self._meta = np.empty(5 * b + 1, dtype="u4")
         self._out = np.empty((12 * n * b, 4), dtype="i4")
         module = ct.CDLL(str(library.resolve()))
         ptr, uint = ct.c_void_p, ct.c_uint
+        if site_order is not None:
+            if (
+                not isinstance(site_order, np.ndarray)
+                or site_order.dtype != np.uint16
+                or site_order.shape != (n,)
+            ):
+                raise ValueError("expected one uint16 index per site")
+            site_order = site_order.copy()
         start = bind(
             module,
-            "open",
+            "open" if site_order is None else "open_ordered",
             ct.c_char_p,
             uint,
             uint,
@@ -109,6 +129,7 @@ class Session:
             uint,
             ct.POINTER(ptr),
             ct.POINTER(ct.c_size_t),
+            *((ptr,) if site_order is not None else ()),
         )
         self._send = bind(module, "update", ptr, ptr, uint, uint, ptr, ptr)
         close = bind(module, "close", ptr)
@@ -124,27 +145,43 @@ class Session:
                 int(bool(reuse_candidates)),
                 ct.byref(self._handle),
                 ct.byref(size),
+                *((site_order.ctypes.data,) if site_order is not None else ()),
             )
         )
         self._release = weakref.finalize(self, close, self._handle)
         self.device_bytes = size.value
         self.last_stats = None
         self.pinned_bytes = 0
+        self._enable_buffers = None
         if depth:
+            suffix = "16" if compact else ""
             count = ct.POINTER(ct.c_size_t)
-            enable = bind(module, "buffers", ptr, uint, count, count)
-            self._submit = bind(module, "submit", ptr, uint, ptr, uint, uint)
-            self._receive = bind(
-                module, "receive", ptr, uint, uint, ptr, ct.POINTER(ptr)
-            )
-            extra, pinned = ct.c_size_t(), ct.c_size_t()
             try:
-                check(enable(self._handle, depth, ct.byref(extra), ct.byref(pinned)))
+                self._enable_buffers = bind(
+                    module, "buffers" + suffix, ptr, uint, count, count
+                )
+                self._submit = bind(module, "submit", ptr, uint, ptr, uint, uint)
+                self._receive = bind(
+                    module, "receive" + suffix, ptr, uint, uint, ptr, ct.POINTER(ptr)
+                )
+                if not defer_buffers:
+                    self._allocate_buffers()
             except BaseException:
                 self.close()
                 raise
-            self.device_bytes += extra.value
-            self.pinned_bytes = pinned.value
+
+    def _allocate_buffers(self):
+        extra, pinned = ct.c_size_t(), ct.c_size_t()
+        # Native enable releases every partially allocated slot on failure.
+        # Leave the function available so a later sequence can retry.
+        check(
+            self._enable_buffers(
+                self._handle, self._depth, ct.byref(extra), ct.byref(pinned)
+            )
+        )
+        self.device_bytes += extra.value
+        self.pinned_bytes = pinned.value
+        self._enable_buffers = None
 
     def _decode(self, p, header, out):
         self.last_stats = header[:-1].reshape(-1, 5)[:, [0, 3, 4]].copy()
@@ -155,7 +192,7 @@ class Session:
             if self._weights is None
             else np.broadcast_to(self._weights, p.shape[:2])
         )
-        return unpack(p, w, header, out)
+        return unpack(p, w, header, out, collect=self._collect)
 
     def update(self, xyz):
         """Return one (cells, hidden) pair for 2D input or a list for 3D input."""
@@ -189,7 +226,7 @@ class Session:
         check(self._receive(self._handle, index, b, header.ctypes.data, ct.byref(ptr)))
         # A borrowed view is valid until the next submission to this slot.
         # unpack copies the finite cells before that happens.
-        block = (ct.c_int32 * (48 * b * self._n)).from_address(ptr.value)
+        block = (self._index_type * (48 * b * self._n)).from_address(ptr.value)
         return self._decode(p, header, np.ctypeslib.as_array(block).reshape(-1, 4))
 
     def sequence(self, xyz):
@@ -198,6 +235,9 @@ class Session:
         buffers=0 runs update sequentially. With one or two pinned slots
         the GPU still owns a single mesh workspace. Two slots allow the
         next input and the previous output to travel during construction.
+        compact=True transfers finite IDs as uint16 and returns owned int32 arrays.
+        With defer_buffers=True reserve slots at the first pipelined batch.
+        Single-frame calls and synchronous cache priming need no slots.
         Keep the array stable until the complete ordered result returns.
         """
         with self._lock:
@@ -212,11 +252,17 @@ class Session:
             try:
                 for i in chunks:
                     p = xyz[i : i + self._batch]
-                    if not self._depth or self._prime:
+                    if (
+                        not self._depth
+                        or self._prime
+                        or (self._enable_buffers is not None and len(xyz) == 1)
+                    ):
                         result.extend(self.update(p))
                         stats.append(self.last_stats)
                         continue
                     positions(p, self._n, self._batch, self._dtype)
+                    if self._enable_buffers is not None:
+                        self._allocate_buffers()
                     slot = (i // self._batch) % self._depth
                     pending.append((slot, p))
                     check(
@@ -237,6 +283,7 @@ class Session:
                 # native work before releasing the pinned storage.
                 if pending:
                     self.close()
+                self.last_stats = None
                 raise
             self.last_stats = np.concatenate(stats)
             return result

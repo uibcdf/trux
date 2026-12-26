@@ -48,13 +48,16 @@ def drain(device):
     return dict(zip(COUNTS, map(int, values), strict=True)), audit_counts(device)
 
 
-def check_schedule(name, counts, n):
+def check_schedule(name, counts, n, *, frames=1):
     if set(counts) != set(COUNTS) or min(counts.values()) < 0:
         raise ValueError("invalid counts")
     rounds, proposals, overlap, adjacent, accepted, peak, pairs, excluded = (
         counts[k] for k in COUNTS
     )
-    if accepted != max(0, n - 32) or proposals != accepted + overlap + adjacent:
+    if (
+        accepted != frames * max(0, n - 32)
+        or proposals != accepted + overlap + adjacent
+    ):
         raise ValueError("lost proposal")
     if not (
         rounds <= accepted <= rounds * peak

@@ -1,0 +1,717 @@
+{
+  "candidate_source": {
+    "mesh.rs": "09692a8f224e450426472cf8563c2c6b8cfe7662e3d91dbdf8717127adac6221",
+    "ties.rs": "2fcbe4cb121b1f8e8caece2f2561909cf0f5ba4975c95d4e159ba2c705130c78"
+  },
+  "environment": "Ixtlilton MolI_dev@3.14",
+  "focused": {
+    "python": 118,
+    "rust": 22
+  },
+  "one_cpu": {
+    "5CNA": {
+      "canonical": "934bb9109e2375895f8f98fe16151b64b648eee093c4477be064a747e37bdb49",
+      "cells": 47818,
+      "cpu_ns": {
+        "baseline": [
+          26205491,
+          26492807,
+          25913908,
+          28119624,
+          28863322,
+          25992548,
+          26834134,
+          30424564,
+          27685190,
+          26446323,
+          25890781,
+          26943023
+        ],
+        "candidate": [
+          25563842,
+          26106812,
+          26821882,
+          26387729,
+          27165619,
+          25992956,
+          27358511,
+          27748507,
+          27106867,
+          26214241,
+          28368605,
+          26454532
+        ]
+      },
+      "elapsed_ns": {
+        "baseline": [
+          26202292,
+          26490298,
+          25911332,
+          28115744,
+          28856974,
+          25988836,
+          26829797,
+          30419552,
+          27679783,
+          26442902,
+          25896135,
+          26940010
+        ],
+        "candidate": [
+          25560822,
+          26104292,
+          26817213,
+          26383825,
+          27161471,
+          25988328,
+          27353267,
+          27743801,
+          27102587,
+          26210828,
+          28365462,
+          26450723
+        ]
+      },
+      "faster_pairs": 9,
+      "input_angstrom": "48b23f1de5e3415edc93a44d1177fcd15278202ae1297b3d569580f98dc3df14",
+      "median_ms": {
+        "baseline": 26.6600475,
+        "candidate": 26.633968
+      },
+      "native": {
+        "baseline": "02c008f3a533f92a7ce7da21633b28b7aea1d70f9278de97802b12227cf4db36",
+        "candidate": "0708f1cb8e307a38bdbd949604a5cad12628b78ece83ecf5cb12f3e4917b05da"
+      },
+      "output": "86db11faf4044135db88505e09bcc129c67f1842b9c90ae0c681d36c4faa34a7",
+      "payload_bytes": 765088,
+      "profile": "regular",
+      "queries": 0,
+      "sites": 7232
+    },
+    "8GLV QN": {
+      "canonical": "9668fd8f7b2d880e4b195a2ef15768f9b5a8ce9dc0fbe10e22321422f3fa8344",
+      "cells": 241078,
+      "cpu_ns": {
+        "baseline": [
+          156797963,
+          166883484,
+          181090849,
+          171759363,
+          159729814,
+          165818379,
+          153271144,
+          154304039,
+          157805579,
+          143992250,
+          144255524,
+          156427575
+        ],
+        "candidate": [
+          156891194,
+          168804380,
+          171327884,
+          155381124,
+          160383888,
+          153482660,
+          152803777,
+          151668603,
+          154048434,
+          147290588,
+          156009099,
+          160701626
+        ]
+      },
+      "elapsed_ns": {
+        "baseline": [
+          156801731,
+          166877289,
+          181078994,
+          171753342,
+          159723385,
+          165812491,
+          153287337,
+          154299083,
+          157799486,
+          143987543,
+          144249640,
+          156422232
+        ],
+        "candidate": [
+          156884795,
+          168805400,
+          171328611,
+          155375598,
+          160377866,
+          153476761,
+          152798509,
+          151663715,
+          154043386,
+          147308097,
+          156004053,
+          160696952
+        ]
+      },
+      "faster_pairs": 6,
+      "input_angstrom": "46253fea2d410a852fbc868737355eaed1762ecbfde87dd118809d1c0e35c6da",
+      "median_ms": {
+        "baseline": 157.3006085,
+        "candidate": 155.6898255
+      },
+      "native": {
+        "baseline": "02c008f3a533f92a7ce7da21633b28b7aea1d70f9278de97802b12227cf4db36",
+        "candidate": "0708f1cb8e307a38bdbd949604a5cad12628b78ece83ecf5cb12f3e4917b05da"
+      },
+      "output": "6837c6935a4a92643fbcf5bd26a7b1dd7bc7be05e3372057ec21156b9bf98c45",
+      "payload_bytes": 3857248,
+      "profile": "regular",
+      "queries": 0,
+      "sites": 36193
+    }
+  },
+  "opencastp_cpu": {
+    "final": "Cannot build CASTp geometry: Worker(\"T-Rux exact_power_tie at local sites [2, 4, 3, 1, 0]: exact power tie\")",
+    "frames": [
+      {
+        "atoms": 66,
+        "features": [
+          "branched_channel",
+          "pocket",
+          "branched_channel",
+          "pocket"
+        ],
+        "fingerprint": "a437faf7e0f8161160e193232d96b68c07476b395cf6a30a24f1dec640530dea",
+        "mouths": 13
+      },
+      {
+        "atoms": 66,
+        "features": [
+          "branched_channel",
+          "pocket",
+          "branched_channel",
+          "pocket"
+        ],
+        "fingerprint": "a437faf7e0f8161160e193232d96b68c07476b395cf6a30a24f1dec640530dea",
+        "mouths": 13
+      },
+      {
+        "atoms": 66,
+        "features": [
+          "branched_channel",
+          "pocket",
+          "branched_channel",
+          "pocket"
+        ],
+        "fingerprint": "a437faf7e0f8161160e193232d96b68c07476b395cf6a30a24f1dec640530dea",
+        "mouths": 13
+      }
+    ],
+    "native": "d323bb718e1978a30e6496cd529b3acb4499fd0fc01937d9992ca57997c2ce97",
+    "provider": "trux-deferred-v1",
+    "reference": "qhull-canonical-v1",
+    "snapshot": "1e1222847d9b6b00db844134adba27ee5f51265a",
+    "source": "3f369f56e5a2e27ca3261c4af4879823747c339ed0bf056f4e5d54f501e85be9"
+  },
+  "opencastp_device": [
+    {
+      "final": "Cannot build CASTp geometry: Worker(\"T-Rux exact_power_tie at local sites [2, 4, 3, 1, 0]: exact power tie\")",
+      "mode": "gpu",
+      "native": "9898b1bd1699c1b2cd6298a38e22d8460fb275896fbe896202e08ef0996a7b75",
+      "precision": "double",
+      "reference": "qhull-canonical-v1",
+      "rows": {
+        "batch": [
+          {
+            "device": {
+              "batch_frames": 3,
+              "batch_start": true,
+              "cells": 323,
+              "opened": false,
+              "status": 0
+            },
+            "features": [
+              "branched_channel",
+              "pocket",
+              "branched_channel",
+              "pocket"
+            ],
+            "fingerprint": "a437faf7e0f8161160e193232d96b68c07476b395cf6a30a24f1dec640530dea",
+            "mouths": 13,
+            "provider": "trux-cuda-double-v1"
+          },
+          {
+            "device": {
+              "batch_frames": 3,
+              "batch_start": false,
+              "cells": 0,
+              "opened": false,
+              "status": 2
+            },
+            "features": [
+              "branched_channel",
+              "pocket",
+              "branched_channel",
+              "pocket"
+            ],
+            "fingerprint": "a437faf7e0f8161160e193232d96b68c07476b395cf6a30a24f1dec640530dea",
+            "mouths": 13,
+            "provider": "trux-deferred-v1"
+          },
+          {
+            "device": {
+              "batch_frames": 3,
+              "batch_start": false,
+              "cells": 323,
+              "opened": false,
+              "status": 0
+            },
+            "features": [
+              "branched_channel",
+              "pocket",
+              "branched_channel",
+              "pocket"
+            ],
+            "fingerprint": "a437faf7e0f8161160e193232d96b68c07476b395cf6a30a24f1dec640530dea",
+            "mouths": 13,
+            "provider": "trux-cuda-double-v1"
+          }
+        ],
+        "live": [
+          {
+            "device": {
+              "batch_frames": 1,
+              "batch_start": true,
+              "cells": 323,
+              "opened": true,
+              "status": 0
+            },
+            "features": [
+              "branched_channel",
+              "pocket",
+              "branched_channel",
+              "pocket"
+            ],
+            "fingerprint": "a437faf7e0f8161160e193232d96b68c07476b395cf6a30a24f1dec640530dea",
+            "mouths": 13,
+            "provider": "trux-cuda-double-v1"
+          },
+          {
+            "device": {
+              "batch_frames": 1,
+              "batch_start": true,
+              "cells": 0,
+              "opened": false,
+              "status": 2
+            },
+            "features": [
+              "branched_channel",
+              "pocket",
+              "branched_channel",
+              "pocket"
+            ],
+            "fingerprint": "a437faf7e0f8161160e193232d96b68c07476b395cf6a30a24f1dec640530dea",
+            "mouths": 13,
+            "provider": "trux-deferred-v1"
+          },
+          {
+            "device": {
+              "batch_frames": 1,
+              "batch_start": true,
+              "cells": 323,
+              "opened": false,
+              "status": 0
+            },
+            "features": [
+              "branched_channel",
+              "pocket",
+              "branched_channel",
+              "pocket"
+            ],
+            "fingerprint": "a437faf7e0f8161160e193232d96b68c07476b395cf6a30a24f1dec640530dea",
+            "mouths": 13,
+            "provider": "trux-cuda-double-v1"
+          }
+        ]
+      },
+      "snapshot": "ad1d1fee2c1f23f5e6edf11b394497add822190e",
+      "source": "434c4b193b21526712c08c5835bc247739f0dcd653266faadecc0158b62fc3d1"
+    },
+    {
+      "final": "Cannot build CASTp geometry: Worker(\"T-Rux exact_power_tie at local sites [2, 4, 3, 1, 0]: exact power tie\")",
+      "mode": "gpu",
+      "native": "9898b1bd1699c1b2cd6298a38e22d8460fb275896fbe896202e08ef0996a7b75",
+      "precision": "mixed",
+      "reference": "qhull-canonical-v1",
+      "rows": {
+        "batch": [
+          {
+            "device": {
+              "batch_frames": 3,
+              "batch_start": true,
+              "cells": 323,
+              "opened": false,
+              "status": 0
+            },
+            "features": [
+              "branched_channel",
+              "pocket",
+              "branched_channel",
+              "pocket"
+            ],
+            "fingerprint": "a437faf7e0f8161160e193232d96b68c07476b395cf6a30a24f1dec640530dea",
+            "mouths": 13,
+            "provider": "trux-cuda-mixed-v1"
+          },
+          {
+            "device": {
+              "batch_frames": 3,
+              "batch_start": false,
+              "cells": 0,
+              "opened": false,
+              "status": 2
+            },
+            "features": [
+              "branched_channel",
+              "pocket",
+              "branched_channel",
+              "pocket"
+            ],
+            "fingerprint": "a437faf7e0f8161160e193232d96b68c07476b395cf6a30a24f1dec640530dea",
+            "mouths": 13,
+            "provider": "trux-deferred-v1"
+          },
+          {
+            "device": {
+              "batch_frames": 3,
+              "batch_start": false,
+              "cells": 323,
+              "opened": false,
+              "status": 0
+            },
+            "features": [
+              "branched_channel",
+              "pocket",
+              "branched_channel",
+              "pocket"
+            ],
+            "fingerprint": "a437faf7e0f8161160e193232d96b68c07476b395cf6a30a24f1dec640530dea",
+            "mouths": 13,
+            "provider": "trux-cuda-mixed-v1"
+          }
+        ],
+        "live": [
+          {
+            "device": {
+              "batch_frames": 1,
+              "batch_start": true,
+              "cells": 323,
+              "opened": true,
+              "status": 0
+            },
+            "features": [
+              "branched_channel",
+              "pocket",
+              "branched_channel",
+              "pocket"
+            ],
+            "fingerprint": "a437faf7e0f8161160e193232d96b68c07476b395cf6a30a24f1dec640530dea",
+            "mouths": 13,
+            "provider": "trux-cuda-mixed-v1"
+          },
+          {
+            "device": {
+              "batch_frames": 1,
+              "batch_start": true,
+              "cells": 0,
+              "opened": false,
+              "status": 2
+            },
+            "features": [
+              "branched_channel",
+              "pocket",
+              "branched_channel",
+              "pocket"
+            ],
+            "fingerprint": "a437faf7e0f8161160e193232d96b68c07476b395cf6a30a24f1dec640530dea",
+            "mouths": 13,
+            "provider": "trux-deferred-v1"
+          },
+          {
+            "device": {
+              "batch_frames": 1,
+              "batch_start": true,
+              "cells": 323,
+              "opened": false,
+              "status": 0
+            },
+            "features": [
+              "branched_channel",
+              "pocket",
+              "branched_channel",
+              "pocket"
+            ],
+            "fingerprint": "a437faf7e0f8161160e193232d96b68c07476b395cf6a30a24f1dec640530dea",
+            "mouths": 13,
+            "provider": "trux-cuda-mixed-v1"
+          }
+        ]
+      },
+      "snapshot": "ad1d1fee2c1f23f5e6edf11b394497add822190e",
+      "source": "434c4b193b21526712c08c5835bc247739f0dcd653266faadecc0158b62fc3d1"
+    },
+    {
+      "final": "Cannot build CASTp geometry: Worker(\"T-Rux exact_power_tie at local sites [2, 4, 3, 1, 0]: exact power tie\")",
+      "mode": "hybrid",
+      "native": "9898b1bd1699c1b2cd6298a38e22d8460fb275896fbe896202e08ef0996a7b75",
+      "precision": "double",
+      "reference": "qhull-canonical-v1",
+      "rows": {
+        "batch": [
+          {
+            "device": {
+              "batch_frames": 3,
+              "batch_start": true,
+              "cells": 323,
+              "opened": false,
+              "status": 0
+            },
+            "features": [
+              "branched_channel",
+              "pocket",
+              "branched_channel",
+              "pocket"
+            ],
+            "fingerprint": "a437faf7e0f8161160e193232d96b68c07476b395cf6a30a24f1dec640530dea",
+            "mouths": 13,
+            "provider": "trux-cuda-double-v1"
+          },
+          {
+            "device": {
+              "batch_frames": 3,
+              "batch_start": false,
+              "cells": 0,
+              "opened": false,
+              "status": 2
+            },
+            "features": [
+              "branched_channel",
+              "pocket",
+              "branched_channel",
+              "pocket"
+            ],
+            "fingerprint": "a437faf7e0f8161160e193232d96b68c07476b395cf6a30a24f1dec640530dea",
+            "mouths": 13,
+            "provider": "trux-deferred-v1"
+          },
+          {
+            "device": {
+              "batch_frames": 3,
+              "batch_start": false,
+              "cells": 323,
+              "opened": false,
+              "status": 0
+            },
+            "features": [
+              "branched_channel",
+              "pocket",
+              "branched_channel",
+              "pocket"
+            ],
+            "fingerprint": "a437faf7e0f8161160e193232d96b68c07476b395cf6a30a24f1dec640530dea",
+            "mouths": 13,
+            "provider": "trux-cuda-double-v1"
+          }
+        ],
+        "live": [
+          {
+            "device": {
+              "batch_frames": 1,
+              "batch_start": true,
+              "cells": 323,
+              "opened": true,
+              "status": 0
+            },
+            "features": [
+              "branched_channel",
+              "pocket",
+              "branched_channel",
+              "pocket"
+            ],
+            "fingerprint": "a437faf7e0f8161160e193232d96b68c07476b395cf6a30a24f1dec640530dea",
+            "mouths": 13,
+            "provider": "trux-cuda-double-v1"
+          },
+          {
+            "device": {
+              "batch_frames": 1,
+              "batch_start": true,
+              "cells": 0,
+              "opened": false,
+              "status": 2
+            },
+            "features": [
+              "branched_channel",
+              "pocket",
+              "branched_channel",
+              "pocket"
+            ],
+            "fingerprint": "a437faf7e0f8161160e193232d96b68c07476b395cf6a30a24f1dec640530dea",
+            "mouths": 13,
+            "provider": "trux-deferred-v1"
+          },
+          {
+            "device": {
+              "batch_frames": 1,
+              "batch_start": true,
+              "cells": 323,
+              "opened": false,
+              "status": 0
+            },
+            "features": [
+              "branched_channel",
+              "pocket",
+              "branched_channel",
+              "pocket"
+            ],
+            "fingerprint": "a437faf7e0f8161160e193232d96b68c07476b395cf6a30a24f1dec640530dea",
+            "mouths": 13,
+            "provider": "trux-cuda-double-v1"
+          }
+        ]
+      },
+      "snapshot": "ad1d1fee2c1f23f5e6edf11b394497add822190e",
+      "source": "434c4b193b21526712c08c5835bc247739f0dcd653266faadecc0158b62fc3d1"
+    },
+    {
+      "final": "Cannot build CASTp geometry: Worker(\"T-Rux exact_power_tie at local sites [2, 4, 3, 1, 0]: exact power tie\")",
+      "mode": "hybrid",
+      "native": "9898b1bd1699c1b2cd6298a38e22d8460fb275896fbe896202e08ef0996a7b75",
+      "precision": "mixed",
+      "reference": "qhull-canonical-v1",
+      "rows": {
+        "batch": [
+          {
+            "device": {
+              "batch_frames": 3,
+              "batch_start": true,
+              "cells": 323,
+              "opened": false,
+              "status": 0
+            },
+            "features": [
+              "branched_channel",
+              "pocket",
+              "branched_channel",
+              "pocket"
+            ],
+            "fingerprint": "a437faf7e0f8161160e193232d96b68c07476b395cf6a30a24f1dec640530dea",
+            "mouths": 13,
+            "provider": "trux-cuda-mixed-v1"
+          },
+          {
+            "device": {
+              "batch_frames": 3,
+              "batch_start": false,
+              "cells": 0,
+              "opened": false,
+              "status": 2
+            },
+            "features": [
+              "branched_channel",
+              "pocket",
+              "branched_channel",
+              "pocket"
+            ],
+            "fingerprint": "a437faf7e0f8161160e193232d96b68c07476b395cf6a30a24f1dec640530dea",
+            "mouths": 13,
+            "provider": "trux-deferred-v1"
+          },
+          {
+            "device": {
+              "batch_frames": 3,
+              "batch_start": false,
+              "cells": 323,
+              "opened": false,
+              "status": 0
+            },
+            "features": [
+              "branched_channel",
+              "pocket",
+              "branched_channel",
+              "pocket"
+            ],
+            "fingerprint": "a437faf7e0f8161160e193232d96b68c07476b395cf6a30a24f1dec640530dea",
+            "mouths": 13,
+            "provider": "trux-cuda-mixed-v1"
+          }
+        ],
+        "live": [
+          {
+            "device": {
+              "batch_frames": 1,
+              "batch_start": true,
+              "cells": 323,
+              "opened": true,
+              "status": 0
+            },
+            "features": [
+              "branched_channel",
+              "pocket",
+              "branched_channel",
+              "pocket"
+            ],
+            "fingerprint": "a437faf7e0f8161160e193232d96b68c07476b395cf6a30a24f1dec640530dea",
+            "mouths": 13,
+            "provider": "trux-cuda-mixed-v1"
+          },
+          {
+            "device": {
+              "batch_frames": 1,
+              "batch_start": true,
+              "cells": 0,
+              "opened": false,
+              "status": 2
+            },
+            "features": [
+              "branched_channel",
+              "pocket",
+              "branched_channel",
+              "pocket"
+            ],
+            "fingerprint": "a437faf7e0f8161160e193232d96b68c07476b395cf6a30a24f1dec640530dea",
+            "mouths": 13,
+            "provider": "trux-deferred-v1"
+          },
+          {
+            "device": {
+              "batch_frames": 1,
+              "batch_start": true,
+              "cells": 323,
+              "opened": false,
+              "status": 0
+            },
+            "features": [
+              "branched_channel",
+              "pocket",
+              "branched_channel",
+              "pocket"
+            ],
+            "fingerprint": "a437faf7e0f8161160e193232d96b68c07476b395cf6a30a24f1dec640530dea",
+            "mouths": 13,
+            "provider": "trux-cuda-mixed-v1"
+          }
+        ]
+      },
+      "snapshot": "ad1d1fee2c1f23f5e6edf11b394497add822190e",
+      "source": "434c4b193b21526712c08c5835bc247739f0dcd653266faadecc0158b62fc3d1"
+    }
+  ],
+  "pinned_ancestor": "83ab2d24f6f2c5e3ba347b5b525761e442fe573f",
+  "small_clouds": {
+    "clouds": 200,
+    "requests": {
+      "tied/exact_power_tie": 244,
+      "unique/mesh": 156
+    },
+    "seed": 25015
+  }
+}

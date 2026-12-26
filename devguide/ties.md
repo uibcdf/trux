@@ -1,8 +1,8 @@
-# Ordinary Delaunay ties and mesh diagnostics
+# Delaunay ties and mesh diagnostics
 
 **15 December 2026 · [T-Rux #1](https://git.uibcdf.org/MolI/trux/issues/1)**
 
-The default still rejects a tested exact power tie. All 68 accepted
+Strict ordinary Delaunay rejects a tested exact power tie. All 68 accepted
 TopoMT controls kept their SciPy cell supports. The other nine now have
 machine-readable witnesses. With the experimental ordinary symbolic
 policy all 77 returned meshes. Changing a valid diagonal can change
@@ -62,9 +62,11 @@ may vary. Plain strict calls allocate no event log and hash no binary.
 
 Pass `tie_policy="symbolic"` for **ordinary sites only**. In Rust call
 `triangulate_symbolic` with `Execution::Cpu(n)`, `Dual` or `Spatial(n)`.
-Weighted inputs, including zero weights, retain strict semantics. Duplicate
-coordinates, failed seeds, zero-volume cones and unresolved cases still
-refuse explicitly. No radius choice or unit conversion enters this rule.
+Weighted inputs, including zero weights, apply the
+[final lower-support check](#weighted-insertion-and-final-supports) after
+any provisional tie. Duplicate coordinates, failed seeds, zero-volume cones
+and unresolved cases still refuse explicitly. The rule works with prepared
+coordinates and weights in the caller's units.
 
 - Order sites by increasing numeric XYZ, treating signed zeros equally.
   To carry identities across frames supply `site_keys`, a contiguous
@@ -89,6 +91,70 @@ refuse explicitly. No radius choice or unit conversion enters this rule.
   speculative tests. A strict success returns shape `(0, 6)`. An empty
   trace does not establish general position. The event limit can reject
   a tie-heavy request even if the final mesh would fit.
+
+## Weighted insertion and final supports
+
+21 December 2026 · [T-Rux #6](https://git.uibcdf.org/MolI/trux/issues/6)
+
+During weighted insertion an exact zero can belong to a lower support of
+the current prefix and disappear when a later site is inserted. The
+constructor uses the same lexicographic, infinitesimal lift priority
+described above to continue through a zero. The height cofactors depend
+only on spatial orientation. The priority affects exact zeros and leaves
+the represented coordinates, weights and nonzero powers as supplied.
+
+If the construction used this rule, it checks the unperturbed mesh
+before any requested output is emitted. Each finite interior face is
+checked once against its reciprocal cell's opposite vertex. A lower
+support that spans multiple tetrahedra has a shared face inside that
+support. A site absent from the mesh is checked against the lower
+envelope in a containing tetrahedron, including a point on its boundary.
+This catches an unused site on a lower support even when that support
+is represented by one tetrahedron. A zero yields a final five-site
+`PowerTie` witness. A negative power or inconsistent reciprocal face
+is an engine error. The checks run after the selected construction
+schedule completes. A weighted request that encounters no zero uses
+the original predicate and output path. Weighted strict reports retain
+their existing fields and empty ordinary event log.
+
+The focused tests enumerate independent exact lower supports across
+translations and input permutations and exercise serial, multiworker,
+dual and spatial construction. Additional controls cover one-ULP offsets
+from a real tie, an unused site exactly on a support and the adjacent
+strictly hidden weight. An exploratory integer oracle checked two
+orders of 200 eight-site clouds. All 156 unique requests returned the
+expected cells and hidden sites, and all 244 tied requests returned an
+exact witness belonging to a final supporting plane.
+
+An isolated OpenCASTp source receiver used the regular T-Rux constructor
+on the 66-site weighted control. The three frames around the transient
+tie reproduced all feature measurements and atom maps from canonical
+Qhull, including two pockets, two branched channels and thirteen mouths
+at the tie. The T-Rux route returned the mesh directly. The final-tie
+control retained the typed rejection. On a physical GPU and in hybrid
+execution, CUDA produced both neighboring meshes and declined the middle
+frame. The CPU T-Rux constructor completed that frame directly, including
+with the Qhull recovery option enabled. Both double and mixed precision
+passed live and batched calls. The original CUDA source was used in the
+receiver, and the device had no compute clients after the runs. The
+focused checks passed 118 Python tests and 22 Rust tests.
+
+In twelve alternating one-core pairs per input, the regular output and
+hidden-site buffers matched on all runs. Median complete request times:
+
+| Prepared weighted input | Previous | Candidate |
+| --- | ---: | ---: |
+| 8GLV QN | 157.30 ms | 155.69 ms |
+| 5CNA | 26.66 ms | 26.63 ms |
+
+The [receipts](evidence/weighted_final_supports.json) identify the
+separate builds and include complete timing pairs. Repeat with
+`benchmarks/compare_outputs.py --baseline OLD_TRUX_PACKAGE --angstrom-npz INPUT --rounds 12 --profiles regular`
+on one CPU. The prepared inputs come from OpenCASTp's shared development
+data at `columnar-natural-recovery-2026-12-07/8glv-QN-input.npz` and
+`whole-analysis-restored-2026-12-03/inputs/5cna-input.npz`. The new
+integer-valued regression cases run with
+`python -m pytest --receptor=llm tests/test_geometry.py -k 'weighted or near_tie'`.
 
 ## What other engines do
 

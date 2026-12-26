@@ -1,0 +1,58 @@
+--- a/benchmarks/device/local.cuh
++++ b/benchmarks/device/local.cuh
+@@ -158,6 +158,9 @@
+ #endif
+     auto visit = [&](unsigned i, bool around = false, bool scan = false) {
+         if (i >= size) { bad |= topology; return; }
++#ifdef TRX_READ_CELL
++        uint4 t = mesh[i];
++#endif
+ #ifdef TRX_BLOCK_MARKS
+         unsigned slot = 0;
+         unsigned old = scan ? table.state(i) : table.touch(i,around,slot,bad);
+@@ -173,7 +176,9 @@
+         }
+ #endif
+         if (old >= epoch) return;
++#ifndef TRX_READ_CELL
+         uint4 t = mesh[i];
++#endif
+         if (t.w == dead) return;
+         unsigned k = far_slot(t);
+         bool hit;
+--- a/benchmarks/device/resident.cu
++++ b/benchmarks/device/resident.cu
+@@ -150,6 +150,16 @@
+     if constexpr (std::is_same_v<T, float>) {
+         return single::trx_power(p, ids, weighted);
+     } else {
++#ifdef TRX_GATHER
++        // Read the five immutable xyzw tuples once, including the query.
++        // Both filters use the same double inputs and the same ID order.
++        double rows[20];
++        for (unsigned i = 0; i < 5; ++i)
++            for (unsigned j = 0; j < 4; ++j)
++                rows[4*i+j] = __ldg(p+4*ids[i]+j);
++        p = rows;
++        for (unsigned i = 0; i < 5; ++i) ids[i] = i;
++#endif
+         if constexpr (Mixed) {
+             unsigned sign = narrow::trx_power(p, ids, weighted);
+             if (sign) return sign;
+--- a/benchmarks/device/wave.cuh
++++ b/benchmarks/device/wave.cuh
+@@ -154,7 +154,13 @@
+ #endif
+
+ template<class T, bool Mixed, bool Elect>
+-__global__ void wave(const T *p, unsigned n, bool weighted, unsigned begin,
++__global__ void wave(
++#ifdef TRX_READ_ONLY
++                     const T *__restrict__ p,
++#else
++                     const T *p,
++#endif
++                     unsigned n, bool weighted, unsigned begin,
+                      unsigned end, uint4 *mesh, unsigned capacity, Frame *s, void *scratch,
+                      unsigned batch, unsigned first, unsigned *finished) {
+     auto grid = cooperative_groups::this_grid();

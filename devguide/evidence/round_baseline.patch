@@ -1,0 +1,54 @@
+--- a/benchmarks/device/wave.cuh
++++ b/benchmarks/device/wave.cuh
+@@ -147,6 +147,10 @@
+     if (checks) atomicAdd(wave_totals+7,Hint(checks));
+     return bad;
+ }
++#endif
++
++#if defined(TRX_SHORT_ROUND) && !defined(TRX_RIDGE)
++#error "a short round requires ridge certificates before commit"
+ #endif
+
+ #ifdef TRX_ELECT_UNTIL
+@@ -282,14 +286,32 @@
+             if (win) atomicAdd(wave_totals+6,Hint(made)*(admitted-1));
+         }
+ #endif
+-        // An uncertain predicate can reject the only pending site.
+-        // Report lack of progress only if no earlier failure explains it.
+-        if (active && !admitted && !worker && !tid)
+-            atomicCAS(&s->failed,0u,unsigned(topology));
+-        if (active && admitted > left) bad |= topology;
+-        if (bad) atomicOr(&s->failed,bad);
+-        grid.sync();
+-        stop = s->failed;
++#if defined(TRX_SHORT_ROUND) && !defined(TRX_AUDIT)
++        if constexpr (std::is_same_v<T,double>) {
++            // The commit barrier already published every possible failure.
++            // Publishing slots cannot fail. On an invalid count, all blocks
++            // stop without reading the word being updated by block zero.
++            if (active && (!admitted || admitted > left)) {
++                if (!worker && !tid) {
++                    if (!admitted) atomicCAS(&s->failed,0u,unsigned(topology));
++                    else atomicOr(&s->failed,unsigned(topology));
++                }
++                stop = 1;
++            } else {
++                stop = s->failed;
++            }
++        } else
++#endif
++        {
++            // An uncertain predicate can reject the only pending site.
++            // Report lack of progress only if no earlier failure explains it.
++            if (active && !admitted && !worker && !tid)
++                atomicCAS(&s->failed,0u,unsigned(topology));
++            if (active && admitted > left) bad |= topology;
++            if (bad) atomicOr(&s->failed,bad);
++            grid.sync();
++            stop = s->failed;
++        }
+ #ifdef TRX_AUDIT
+         // Do not traverse an aborted edit or a failed capacity reservation.
+         grid.sync();

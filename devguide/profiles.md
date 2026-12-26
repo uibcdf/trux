@@ -1,6 +1,6 @@
 # Output profiles and the NumPy boundary
 
-The [Python entry point](../python/trux/__init__.py) takes one array
+The [Python entry point](../python/truxy/__init__.py) takes one array
 for ordinary 3D Delaunay. Only regular geometry needs a second array.
 Geometry, requested outputs and CPU thread count are independent choices.
 Profiles are conveniences for common combinations. There is no consumer
@@ -8,7 +8,7 @@ dispatch in the [Rust core](../src/request.rs).
 
 ## Requests
 
-Use `import trux as trx` in Python. For example, `trx.triangulate(p)`
+Use `import truxy as trx` in Python. For example, `trx.triangulate(p)`
 builds the ordinary mesh from prepared coordinates.
 
 | Request | What is built for the caller |
@@ -65,6 +65,10 @@ flags, for example `Outputs::SIMPLICES | Outputs::BOUNDARY_FACES`.
   repeated queries. `locator.nbytes` reports logical retained geometry,
   excluding allocator slack and worker state.
 
+On ordinary input, the explicit `face_labels` output adds one byte per
+final unique face. See [final cospherical faces](face_labels.md) for the
+label codebook, diagnostics and receiving evidence.
+
 ## Repeated 3D queries
 
 `indices, weights = mesh.locate(q)` returns two `(m, 4)` arrays in query
@@ -88,8 +92,11 @@ equivalence with a particular external interpolator is guaranteed.
 
 This is a building block for a possible LinDelInt experiment. LinDelInt
 retains its 2D path, checked projection, support policy, prepared maps,
-field application and adjoints. Use the [closed-cell locator](incident_location.md)
-when the consumer needs every incident tetrahedron and exact-zero face masks.
+field application and adjoints.
+
+For complete closed-cell queries, use the opt-in
+[incident locator](incident_location.md). It returns every incident cell
+row and exact zero-subvolume bits aligned with the oriented mesh.
 
 ## Execution
 
@@ -135,7 +142,9 @@ order, vertex slots, neighbor row numbers and first-appearance table IDs
 can differ across worker counts and from the default. Compare by site
 support and remap the slots. On a shared face the locator can select a
 different incident cell. Reordering can also change whether an intermediate
-exact tie is encountered. The default rejects tested ties. Use
+exact tie is encountered. Strict ordinary requests reject tested ties.
+Weighted requests can continue past a provisional tie and check the final
+lower supports before returning. Use
 `trx.triangulate_with_report` for [structured provenance and optional
 ordinary symbolic subdivision](ties.md). Keep the same
 build, schedule and thread count when replaying row-dependent calculations.

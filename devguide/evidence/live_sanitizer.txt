@@ -1,0 +1,14 @@
+memcheck
+========= COMPUTE-SANITIZER
+{"programs": {"check_pack": "7743f7d6b1401e888b3869a21bce8d4ed54d45d66662f3bb0d5bf3547023bacd"}, "sizes": [0, 1, 2, 31, 32, 33, 63, 64, 65, 127, 128, 129, 255, 256, 257, 480000], "cases": ["all", "odd", "edges", "none", "aborted"], "count": 752252, "digest": "46858ec896ae78826a3e15dfaca82339a287418ef9d2951c957196ba8a592f09"}
+========= ERROR SUMMARY: 0 errors
+
+synccheck
+========= COMPUTE-SANITIZER
+{"programs": {"check_pack": "7743f7d6b1401e888b3869a21bce8d4ed54d45d66662f3bb0d5bf3547023bacd"}, "sizes": [0, 1, 2, 31, 32, 33, 63, 64, 65, 127, 128, 129, 255, 256, 257, 480000], "cases": ["all", "odd", "edges", "none", "aborted"], "count": 752252, "digest": "46858ec896ae78826a3e15dfaca82339a287418ef9d2951c957196ba8a592f09"}
+========= ERROR SUMMARY: 0 errors
+
+racecheck
+========= COMPUTE-SANITIZER
+{"programs": {"check_pack": "7743f7d6b1401e888b3869a21bce8d4ed54d45d66662f3bb0d5bf3547023bacd"}, "sizes": [0, 1, 2, 31, 32, 33, 63, 64, 65, 127, 128, 129, 255, 256, 257, 480000], "cases": ["all", "odd", "edges", "none", "aborted"], "count": 752252, "digest": "46858ec896ae78826a3e15dfaca82339a287418ef9d2951c957196ba8a592f09"}
+========= RACECHECK SUMMARY: 0 hazards displayed (0 errors, 0 warnings)

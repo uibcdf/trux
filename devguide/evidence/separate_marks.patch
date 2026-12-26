@@ -1,0 +1,33 @@
+--- a/benchmarks/device/block_marks.cuh
++++ b/benchmarks/device/block_marks.cuh
+@@ -50,15 +50 @@
+ };
+-
+-// The last vote in propose_cavity separates all visits from the first
+-// face write. The end of the edit precedes the next proposal. Reuse
+-// the same bytes for these two disjoint block-local phases.
+-union BlockScratch {
+-    BlockMarks visits;
+-    Key faces[buckets];
+-};
+-static_assert(sizeof(BlockScratch) == sizeof(BlockMarks));
+-
+-__device__ __forceinline__ BlockScratch &block_scratch() {
+-    __shared__ BlockScratch scratch;
+-    return scratch;
+-}
+--- a/benchmarks/device/local.cuh
++++ b/benchmarks/device/local.cuh
+@@ -100,3 +100,3 @@
+ #ifdef TRX_BLOCK_MARKS
+-    auto &table = block_scratch().visits;
++    __shared__ BlockMarks table;
+     table.clear();
+@@ -344,7 +344,3 @@
+                               const unsigned *boundary, unsigned holes, unsigned made) {
+-#ifdef TRX_BLOCK_MARKS
+-    auto &table = block_scratch().faces;
+-#else
+     __shared__ Key table[buckets];
+-#endif
+     __shared__ unsigned pairs;

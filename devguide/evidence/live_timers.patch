@@ -1,0 +1,120 @@
+--- a/benchmarks/device/resident.cu
++++ b/benchmarks/device/resident.cu
+@@ -27,6 +27,36 @@
+ #include "exclusion.cuh"
+ #endif
+
++// Diagnostic build only. One synchronous caller with one full-length step.
++static cudaEvent_t events[9]{};
++static bool recorded[9]{};
++extern "C" int live_clocks(int start) {
++    for (auto &event : events) {
++        auto code = start ? cudaEventCreate(&event) : cudaEventDestroy(event);
++        if (code != cudaSuccess) return code;
++    }
++    return 0;
++}
++static cudaError_t mark(unsigned i) {
++    if (!i) std::fill_n(recorded,9,false);
++    recorded[i] = true;
++    return cudaEventRecord(events[i]);
++}
++extern "C" int live_read(float *host) {
++    auto code = cudaEventSynchronize(events[8]);
++    if (code != cudaSuccess) return code;
++    for (unsigned i = 1; i <= 8; ++i) {
++        if (!recorded[i]) {
++            if (i != 5) return -1;
++            host[i-1] = host[i-2];
++            continue;
++        }
++        code = cudaEventElapsedTime(host+i-1,events[0],events[i]);
++        if (code != cudaSuccess) return code;
++    }
++    return 0;
++}
++
+ namespace {
+ #if defined(TRX_WIDE) && !defined(TRX_LOCAL)
+ #error "wide keys require the local constructor"
+@@ -544,7 +574,8 @@
+     auto *mesh = mem.mesh, *dense = mem.dense;
+     auto *frames = mem.frames;
+     auto *total = reinterpret_cast<unsigned *>(frames + batch);
+-    cudaError_t status = cudaMemsetAsync(frames,0,header);
++    cudaError_t status = mark(1);
++    if (status == cudaSuccess) status = cudaMemsetAsync(frames,0,header);
+ #ifdef TRX_HINTS
+     if (status == cudaSuccess) {
+         auto *keys = reinterpret_cast<Hint *>(dense + batch * capacity);
+@@ -583,6 +614,8 @@
+ #endif
+ #ifdef TRX_WAVE
+     if (status == cudaSuccess)
++        status = mark(2);
++    if (status == cudaSuccess)
+         status = launch_waves<T,Mixed>(reinterpret_cast<const T *>(storage),n,weighted,
+                                        step,mesh,capacity,frames,dense,batch);
+ #else
+@@ -593,6 +626,8 @@
+     }
+ #endif
+     if (status == cudaSuccess) {
++        status = mark(6);
++        if (status != cudaSuccess) return status;
+ #ifdef TRX_PACK_ONE
+         if (batch == 1) {
+             pack_one<<<(capacity+127)/128,128>>>(mesh, frames, total, out);
+@@ -613,6 +648,7 @@
+ cudaError_t compute(const Storage &mem, unsigned batch, unsigned n, bool weighted, unsigned step,
+                     unsigned capacity, unsigned *meta, uint4 *out, bool reuse = false) {
+     auto status = enqueue<T,Mixed>(mem,batch,n,weighted,step,capacity,mem.dense,reuse);
++    if (status == cudaSuccess) status = mark(7);
+     size_t header = sizeof(Frame)*batch + sizeof(unsigned);
+     auto *frames = mem.frames;
+     auto *dense = mem.dense;
+@@ -622,6 +658,7 @@
+         unsigned rows = meta[5*batch];
+         if (rows > batch * capacity) status = cudaErrorInvalidValue;
+         else if (rows) status = cudaMemcpy(out, dense, rows * sizeof(uint4), cudaMemcpyDeviceToHost);
++        if (status == cudaSuccess) status = mark(8);
+     }
+     return status;
+ }
+--- a/benchmarks/device/stream.cuh
++++ b/benchmarks/device/stream.cuh
+@@ -48,7 +48,9 @@
+                           unsigned step, unsigned *meta, uint4 *out) {
+     const Storage &mem = state.mem;
+     unsigned rows = batch*state.sites;
+-    auto status = cudaMemcpy(mem.mesh,xyz,3*rows*sizeof(T),cudaMemcpyHostToDevice);
++    auto status = mark(0);
++    if (status != cudaSuccess) return status;
++    status = cudaMemcpy(mem.mesh,xyz,3*rows*sizeof(T),cudaMemcpyHostToDevice);
+     if (status != cudaSuccess) return status;
+     set_positions<<<(rows+127)/128,128>>>(reinterpret_cast<T *>(mem.points),
+                                            reinterpret_cast<const T *>(mem.mesh),rows);
+--- a/benchmarks/device/wave.cuh
++++ b/benchmarks/device/wave.cuh
+@@ -381,13 +381,21 @@
+                 status = cudaLaunchCooperativeKernel((void*)kernel,dim3(width,rows),128,args);
+                 if (status != cudaSuccess) return status;
+             }
++            if (end == TRX_WIDEN_AFTER) {
++                status = mark(5);
++                if (status != cudaSuccess) return status;
++            }
+             begin = end;
+         }
+         return cudaSuccess;
+     };
+ #ifdef TRX_ELECT_UNTIL
++    status = mark(3);
++    if (status != cudaSuccess) return status;
+     status = run(wave<T,Mixed,true>,std::min(n,unsigned(TRX_ELECT_UNTIL)),workers);
+     if (status != cudaSuccess || begin == n) return status;
+ #endif
++    status = mark(4);
++    if (status != cudaSuccess) return status;
+     return run(wave<T,Mixed,false>,n,stride);
+ }

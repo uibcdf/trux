@@ -1,0 +1,33 @@
+--- a/benchmarks/device/wave.cuh
++++ b/benchmarks/device/wave.cuh
+@@ -8,7 +8,7 @@
+ #if !defined(TRX_RIDGE) || !defined(TRX_ELECT_UNTIL) || TRX_WAVE != 64
+ #error "late waves require the 64-block election and ridge certificates"
+ #endif
+-static_assert(TRX_LATE_WAVE > workers && TRX_LATE_WAVE <= 256);
++static_assert(TRX_LATE_WAVE > workers && TRX_LATE_WAVE <= 384);
+ #if TRX_LATE_WAVE > 128 && !defined(TRX_BLOCK_MARKS)
+ #error "more than 128 workers require block-local marks"
+ #endif
+@@ -231,13 +231,14 @@
+         unsigned admitted = __syncthreads_count(tid < gridDim.x && group[tid] != dead);
+         unsigned rank = __syncthreads_count(tid < worker && group[tid] != dead);
+ #if defined(TRX_LATE_WAVE) && TRX_LATE_WAVE > 128
+-        // The block still has 128 threads. Count a second segment only
+-        // for wider rows. Rank includes every earlier winner across the
+-        // segment boundary, even when this row has already stopped.
+-        if (gridDim.x > blockDim.x) {
+-            unsigned second = tid + blockDim.x;
+-            admitted += __syncthreads_count(second < gridDim.x && group[second] != dead);
+-            rank += __syncthreads_count(second < worker && group[second] != dead);
++        // All 128 threads vote in each additional segment, even when
++        // this row has stopped. Only the uniform grid width controls
++        // the loop. A partial segment contributes no out-of-range votes.
++        for (unsigned offset = blockDim.x; offset < gridDim.x; offset += blockDim.x) {
++            unsigned i = tid + offset;
++            bool taken = i < gridDim.x && group[i] != dead;
++            admitted += __syncthreads_count(taken);
++            rank += __syncthreads_count(taken && i < worker);
+         }
+ #endif
+         size = s->size;

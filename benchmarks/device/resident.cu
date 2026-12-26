@@ -34,6 +34,9 @@ namespace {
 #if defined(TRX_HINTS) && !(defined(TRX_WIDE) && defined(TRX_STAR))
 #error "precomputed hints require the wide star constructor"
 #endif
+#if (defined(TRX_NEIGHBORS) || defined(TRX_PACKED_HINTS)) && !defined(TRX_HINTS)
+#error "neighbor probes and packed positions require precomputed hints"
+#endif
 #ifdef TRX_WIDE
 using Key = unsigned long long;
 constexpr unsigned site_bits = 16;
@@ -428,9 +431,56 @@ __global__ void insert(const T *points, unsigned n, bool weighted, unsigned begi
 }
 #endif
 
+// Only finite site IDs cross the transfer slots. Clamp any corrupt
+// large ID to a value the host rejects, never wrap it into a valid ID.
+static_assert(max_sites <= 65535);
+__device__ void write_cell(uint4 *out, unsigned i, uint4 t) { out[i] = t; }
+__device__ void write_cell(ushort4 *out, unsigned i, uint4 t) {
+    out[i] = make_ushort4(min(t.x,65535u),min(t.y,65535u),
+                          min(t.z,65535u),min(t.w,65535u));
+}
+
+// Translate only finite cells at the output boundary. Invalid IDs
+// must reach the host validator without indexing past the permutation.
+__device__ uint4 original_ids(uint4 t, const unsigned short *order, unsigned n) {
+    if (order && t.x < n && t.y < n && t.z < n && t.w < n)
+        return make_uint4(order[t.x],order[t.y],order[t.z],order[t.w]);
+    return t;
+}
+
+#ifdef TRX_PACK_ONE
+// A single active frame owns the entire output. One warp reserves
+// exactly the space for its finite cells, even on a partial last tile.
+// Never expose failed frames or read a slot beyond the active mesh.
+template<class Cell>
+__global__ void pack_one(const uint4 *cells, const Frame *s, unsigned *total, Cell *out,
+                         const unsigned short *order, unsigned sites) {
+    if (s->failed) return;
+    unsigned i = blockIdx.x*blockDim.x + threadIdx.x;
+    uint4 t{};
+    if (i < s->size) t = cells[i];
+    bool keep = i < s->size && t.w != dead && far_slot(t) == 4;
+    unsigned mask = __ballot_sync(~0u, keep);
+    if (!mask) return;
+    unsigned lane = threadIdx.x & 31u;
+    unsigned start = 0;
+    if (!lane) start = atomicAdd(total, __popc(mask));
+    start = __shfl_sync(~0u, start, 0);
+    if (keep) write_cell(out,start + __popc(mask & ((1u << lane) - 1u)),original_ids(t,order,sites));
+}
+
+__global__ void finish_one(Frame *s, const unsigned *total) {
+    if (s->failed) return;
+    s->offset = 0;
+    s->finite = *total;
+    if (!s->finite) s->failed = topology;
+}
+#endif
+
 // Reserve one contiguous range per successful frame for a single bulk read.
+template<class Cell>
 __global__ void pack(const uint4 *cells, unsigned capacity, Frame *states,
-                     unsigned *total, uint4 *out) {
+                     unsigned *total, Cell *out, const unsigned short *order, unsigned sites) {
     Frame *s = states + blockIdx.x;
     if (s->failed) return;
     const uint4 *mesh = cells + blockIdx.x * capacity;
@@ -452,7 +502,7 @@ __global__ void pack(const uint4 *cells, unsigned capacity, Frame *states,
     __syncthreads();
     for (unsigned i = threadIdx.x; i < n; i += blockDim.x) {
         uint4 t = mesh[i];
-        if (t.w != dead && far_slot(t) == 4) out[base + pos++] = t;
+        if (t.w != dead && far_slot(t) == 4) write_cell(out,base + pos++,original_ids(t,order,sites));
     }
 }
 
@@ -463,6 +513,7 @@ struct Storage {
     uint4 *mesh, *dense;
     Frame *frames;
     unsigned short *ids;
+    const unsigned short *order = nullptr;
     size_t bytes;
 };
 
@@ -491,7 +542,10 @@ cudaError_t allocate(Storage &mem, unsigned batch, unsigned n, unsigned capacity
     scratch += sizeof(Hint) * batch * n * TRX_HINTS;
 #endif
 #ifdef TRX_WAVE
-    scratch += sizeof(unsigned) * (batch*workers*(capacity+1) + 1);
+    scratch += sizeof(unsigned) * (batch*wave_stride<T>(n)*(mark_words(capacity)+1) + 1);
+#ifdef TRX_ELECT_UNTIL
+    scratch += sizeof(unsigned) * batch*(capacity+2*workers);
+#endif
 #endif
     mem.bytes = sites + bytes + scratch + header + extra;
     cudaError_t status = cudaMalloc(&mem.points,mem.bytes);
@@ -503,9 +557,9 @@ cudaError_t allocate(Storage &mem, unsigned batch, unsigned n, unsigned capacity
     return cudaSuccess;
 }
 
-template<class T, bool Mixed>
+template<class T, bool Mixed, class Cell>
 cudaError_t enqueue(const Storage &mem, unsigned batch, unsigned n, bool weighted,
-                    unsigned step, unsigned capacity, uint4 *out, bool reuse) {
+                    unsigned step, unsigned capacity, Cell *out, bool reuse) {
     size_t header = sizeof(Frame) * batch + sizeof(unsigned);
     auto *storage = mem.points;
     auto *mesh = mem.mesh, *dense = mem.dense;
@@ -528,6 +582,20 @@ cudaError_t enqueue(const Storage &mem, unsigned batch, unsigned n, bool weighte
                 reuse_candidates<<<(rows*TRX_HINTS+127)/128,128>>>(p,rows,n,mem.ids,keys+rows);
                 status = cudaGetLastError();
             }
+#ifdef TRX_PACKED_HINTS
+        } else if (capacity >= n && n > 4) {
+            // The uninitialized cell array has one float4 per slot. Its
+            // first use as a mesh follows both kernels in the same stream.
+            auto *xyz = reinterpret_cast<float4 *>(mesh);
+            pack_positions<<<(rows+127)/128,128>>>(p,rows,xyz);
+            status = cudaGetLastError();
+            if (status == cudaSuccess) {
+                constexpr unsigned tile = 4*TRX_PACKED_HINTS;
+                dim3 grid((n-4+tile-1)/tile,batch);
+                rank_positions<<<grid,128>>>(p,xyz,n,keys+rows);
+                status = cudaGetLastError();
+            }
+#endif
         } else {
             prepare_hints<<<(rows+3)/4,128>>>(p,rows,n,keys+rows);
             status = cudaGetLastError();
@@ -546,7 +614,17 @@ cudaError_t enqueue(const Storage &mem, unsigned batch, unsigned n, bool weighte
     }
 #endif
     if (status == cudaSuccess) {
-        pack<<<batch,128>>>(mesh, capacity, frames, total, out);
+#ifdef TRX_PACK_ONE
+        if (batch == 1) {
+            pack_one<<<(capacity+127)/128,128>>>(mesh, frames, total, out, mem.order, n);
+            status = cudaGetLastError();
+            if (status != cudaSuccess) return status;
+            finish_one<<<1,1>>>(frames, total);
+        } else
+#endif
+        {
+            pack<<<batch,128>>>(mesh, capacity, frames, total, out, mem.order, n);
+        }
         status = cudaGetLastError();
     }
     return status;
@@ -599,6 +677,13 @@ const char *select_device(const unsigned char *uuid, unsigned batch) {
 } // namespace
 
 #if defined(TRX_LOCAL) && defined(TRX_AUDIT)
+extern "C" int drain_scans(Hint *host) {
+    Hint empty[3]{};
+    cudaError_t status = cudaMemcpyFromSymbol(host, scan_counts, sizeof(empty));
+    if (status != cudaSuccess) return status;
+    return cudaMemcpyToSymbol(scan_counts, empty, sizeof(empty));
+}
+
 extern "C" int drain_local(Hint *host) {
     Hint empty[6]{};
     cudaError_t status = cudaMemcpyFromSymbol(host, local_counts, sizeof(empty));

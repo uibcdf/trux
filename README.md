@@ -1,8 +1,8 @@
-# T-Rux
+# T-Ruxy
 
-<img src="devguide/trusty.png" width="200" alt="Trusty, the T-Rux mascot">
+<img src="devguide/trusty.png" width="200" alt="Trusty, the T-Ruxy mascot">
 
-T-Rux builds ordinary and weighted 3D Delaunay meshes for scientific
+T-Ruxy builds ordinary and weighted 3D Delaunay meshes for scientific
 computing. Request just the tetrahedra, the connectivity for a graph,
 a full face and edge inventory or a reusable point locator. The Rust
 library and NumPy interface operate on prepared Cartesian coordinates in
@@ -15,7 +15,7 @@ for planned capabilities and validation.
 
 ## Benchmarks
 
-**[Compare T-Rux with CGAL, Geogram and SciPy/Qhull](benchmarks/README.md)**
+**[Compare T-Ruxy with CGAL, Geogram and SciPy/Qhull](benchmarks/README.md)**
 or [run a comparison on your machine](benchmarks/REPRODUCE.md).
 The results cover ordinary and weighted meshes, the cost of indexed
 topology, memory use and experimental CPU+GPU throughput. The synthetic
@@ -23,10 +23,12 @@ comparisons run without any molecular software.
 
 ## Project name
 
-The project was previously called TetraRex. Use `import trux as trx`
-in Python and `t_rux` in Rust with the Cargo package `t-rux`.
-The [migration notes](devguide/README.md#project-name) cover previous
-builds and recorded results.
+The Python distribution is `truxy`. Use `import truxy as trx`.
+Existing consumers can continue using `import trux as trx`. Both names
+use the same functions, types and native extension. In Rust, use
+`t_rux` with the Cargo package `t-rux`. The
+[migration notes](devguide/README.md#project-name) cover the earlier
+TetraRex and T-Rux names and their recorded results.
 
 ## Local development
 
@@ -61,7 +63,7 @@ stable during the call.
 
 ```python
 import numpy as np
-import trux as trx
+import truxy as trx
 
 points = np.random.default_rng(42).normal(size=(200, 3))
 cells = trx.triangulate(points).simplices
@@ -110,7 +112,7 @@ output selection. The call returns in input order.
 
 ```python
 import numpy as np
-import trux as trx
+import truxy as trx
 
 rng = np.random.default_rng(70)
 first = rng.normal(size=(200, 3))
@@ -131,7 +133,7 @@ See [time and memory per pair](devguide/pair_results.md).
 
 ```python
 import numpy as np
-import trux as trx
+import truxy as trx
 
 centers_nm = np.array(
     [
@@ -162,16 +164,18 @@ to **oriented** cells. The boundary neighbor and reciprocal slot are both
 
 ## Exact ties and provenance
 
-All existing entry points stay strict. A tested exact power tie raises
-`trx.GeometryError` with `code == "exact_power_tie"`, four `generating_sites`
-and one `tested_site`. These are zero-based input indices. For ordinary
-Delaunay you can explicitly choose a coordinated symbolic subdivision.
+A tested tie in strict ordinary Delaunay raises `trx.GeometryError` with
+`code == "exact_power_tie"`, four `generating_sites` and one `tested_site`.
+These are zero-based input indices. Weighted construction can continue
+past a provisional power tie. It checks the original final lower supports
+before returning a mesh and gives the same typed error for a final tie.
+For ordinary Delaunay an explicit option allows symbolic subdivisions.
 
 ```python
 from itertools import product
 
 import numpy as np
-import trux as trx
+import truxy as trx
 
 cube = np.array(list(product((-1.0, 1.0), repeat=3)))
 assert trx.supports_site_count(len(cube))

@@ -1,0 +1,16 @@
+memcheck
+========= COMPUTE-SANITIZER
+{"native": "fd54ea34e66d43b0885bf3cb4ebe5ac0e9feb72fe42135bbc94393d938442148", "programs": {"round": "947da5bf05cc9a267b00b3c62e63f695b5e02f8c67e47a630ef983da86cb50d8", "collect": "8c0dc0873117de1216626e5dafb80e8101b7f5d72a72450680d83b2ecc9d366e"}, "weighted": true, "mode": "mixed", "geometry": "4d3c7e423dc325133dd7e8d2474bd2003718f3b1486af13f0d6bae3591893c37", "records": [{"depth": 2, "cache": true, "workers": 0, "fused": true, "status": [0, 0, 1, 0, 0, 0, 0, 0, 0], "device": 413976, "pinned": 100776}]}
+========= ERROR SUMMARY: 0 errors
+synccheck
+========= COMPUTE-SANITIZER
+{"native": "fd54ea34e66d43b0885bf3cb4ebe5ac0e9feb72fe42135bbc94393d938442148", "programs": {"round": "947da5bf05cc9a267b00b3c62e63f695b5e02f8c67e47a630ef983da86cb50d8", "collect": "8c0dc0873117de1216626e5dafb80e8101b7f5d72a72450680d83b2ecc9d366e"}, "weighted": true, "mode": "mixed", "geometry": "4d3c7e423dc325133dd7e8d2474bd2003718f3b1486af13f0d6bae3591893c37", "records": [{"depth": 2, "cache": true, "workers": 0, "fused": true, "status": [0, 0, 1, 0, 0, 0, 0, 0, 0], "device": 413976, "pinned": 100776}]}
+========= ERROR SUMMARY: 0 errors
+racecheck --kernel-regex kns=pack
+========= COMPUTE-SANITIZER
+{"native": "fd54ea34e66d43b0885bf3cb4ebe5ac0e9feb72fe42135bbc94393d938442148", "programs": {"round": "947da5bf05cc9a267b00b3c62e63f695b5e02f8c67e47a630ef983da86cb50d8", "collect": "8c0dc0873117de1216626e5dafb80e8101b7f5d72a72450680d83b2ecc9d366e"}, "weighted": true, "mode": "mixed", "geometry": "4d3c7e423dc325133dd7e8d2474bd2003718f3b1486af13f0d6bae3591893c37", "records": [{"depth": 2, "cache": true, "workers": 0, "fused": true, "status": [0, 0, 1, 0, 0, 0, 0, 0, 0], "device": 413976, "pinned": 100776}]}
+========= RACECHECK SUMMARY: 0 hazards displayed (0 errors, 0 warnings)
+racecheck full 45-site sequence
+========= COMPUTE-SANITIZER
+{"programs": {"round": "947da5bf05cc9a267b00b3c62e63f695b5e02f8c67e47a630ef983da86cb50d8", "collect": "8c0dc0873117de1216626e5dafb80e8101b7f5d72a72450680d83b2ecc9d366e"}, "native": "fd54ea34e66d43b0885bf3cb4ebe5ac0e9feb72fe42135bbc94393d938442148", "geometry": "95eaedd824eec88e0a7347276370d327e04e6bbed9d26e164887707fc6b6121a", "status": [0, 0, 0, 0, 0]}
+========= RACECHECK SUMMARY: 0 hazards displayed (0 errors, 0 warnings)

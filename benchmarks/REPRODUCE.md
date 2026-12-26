@@ -1,4 +1,4 @@
-# Reproduce the T-Rux comparisons
+# Reproduce the T-Ruxy comparisons
 
 [Results](README.md) · [Protocol](../devguide/evaluation.md) · [Device experiments](device/README.md)
 
@@ -14,6 +14,117 @@ that a fresh build produces the same geometry.
 python -m benchmarks.summary
 python -m benchmarks.summary --check
 ```
+
+The [cooperative GPU comparison](../devguide/whole_results.md#reproduction)
+has its own checker, build commands and controls for complete meshes.
+
+The [insertion schedule experiment](../devguide/elect_results.md#reproduction)
+compares admission rules and checks live calls and fixed-weight chunks.
+
+The [cross-check study](../devguide/ridge_results.md#reproduction)
+adds the ridge certificate, direct CUDA audit and integer replay.
+
+The [larger grid study](../devguide/late_results.md#reproduction)
+covers synchronization experiments, partial launches, failure isolation
+and memory cost for fixed-weight sessions.
+
+The [block-local marks study](../devguide/block_results.md#reproduction)
+includes collision and saturation tests, exhaustive searches, workspace
+checks and timing of complete calls and reused sessions.
+
+The [saved trajectory comparison](../devguide/real_stream_results.md#reproduction)
+uses the local MolSysMT villin and rhodopsin fixtures. It includes
+preparing the arrays, checking strict CPU and Qhull results, and
+replaying the session, scheduling and cache records.
+
+The [transfer capacity comparison](../devguide/capacity_results.md#reproduction)
+covers synchronous updates, deferred transfers, interleaved chunks and
+independent CPU references.
+
+The [host planner comparison](../devguide/planner_results.md#reproduction)
+measures Rust and NumPy preparation with an identical CUDA binary.
+Its offline replay checks the host and device records together.
+
+The [spatial ordering study](../devguide/scatter_results.md#reproduction)
+checks individual updates, interleaved chunks and the impact of
+the original file order with a fixed permutation on the device.
+
+The [submission size comparison](../devguide/split_results.md#reproduction)
+loads both completion policies in one binary. It checks the compiled
+SM 75 kernels, observes launches with CUPTI and replays both parent
+comparisons without requiring a profiler on the replay host.
+
+The [batch completion study](../devguide/finish_results.md#reproduction)
+compares two CUDA builds at fixed CPU assignments. Replay covers
+interleaved streams, isolated live calls and entirely failed batches.
+
+The [CPU placement comparison](../devguide/placement_results.md#reproduction)
+assigns disjoint Linux CPU masks during chunk service. It checks
+both fixed assignments and adaptive choices.
+
+The [CPU round study](../devguide/rounds_results.md#reproduction)
+compares one and two rounds with an adaptive policy and an extra
+margin on the CPU forecast. It measures the interval from the end
+of device service to collection of all outstanding frames.
+
+The [worker startup study](../devguide/overlap_results.md#reproduction)
+replays the CPU time and wall interval for each validation task.
+The live comparison runs three policies in both orders. Keep the
+two regenerated weighted references with the controls and timings.
+
+The [automatic scheduling study](../devguide/adaptive_results.md#reproduction)
+compares four routes while the runner changes either the size of the
+worker pool or the number of physical cores the workers can use.
+The automatic route measures parallel input checks before scheduling.
+
+The [fixed-size streams](../devguide/steady_results.md#reproduction)
+compare three routes over twelve calls. One schedule keeps three
+CPU workers throughout. The other reduces the CPU pool to one worker
+for four calls and restores the initial limit.
+
+The [calibration comparison](../devguide/rate_results.md#reproduction)
+runs two different sequences with fixed weights. Its offline replay
+separates complete sessions, the first chunk, the following chunks
+and the final chunk.
+
+The [adaptive assignment study](../devguide/worker_results.md#reproduction)
+compares GPU service, a fixed CPU suffix and two adaptive policies on
+the same compact buffers. The control suite includes failed CPU work
+and reuse after recovery.
+
+The [compact transfer study](../devguide/transfer_results.md#reproduction)
+holds CPU work fixed, varies the number of concurrent frames and
+checks recovery, buffer reuse and result ownership with both decoders.
+
+The [CUDA synchronization study](../devguide/round_results.md#reproduction)
+compares individual calls and chunks in both execution orders. It
+also tests isolated failure in the upper and lower halves of a row.
+
+The [insertion study](../devguide/fetch_results.md#reproduction)
+checks the same searches and retries after a change in read order.
+It includes a separate comparison of three session allocations.
+
+The [single-frame study](../devguide/live_results.md#reproduction)
+includes uninstrumented timings, CUDA events, alternative insertion
+widths and isolated compaction checks with Compute Sanitizer.
+
+The [combined session study](../devguide/collect_results.md#reproduction)
+compares individual updates and variable chunks on four routes. It
+includes a host-only output check and a changing input buffer.
+
+The [wider grid study](../devguide/span_results.md#reproduction)
+checks up to 256 simultaneous proposals per mesh. It includes scan
+counts, sanitizer commands, paired timings and fixed-weight sequences.
+
+The [CUDA chunk study](../devguide/chunk_results.md#reproduction)
+varies the block budget and batch size with moving coordinates, then
+rotates six transfer and grouping policies for each structure.
+The [adaptive hybrid study](../devguide/balance_results.md#reproduction)
+checks variable and extended chunks against the same geometry digests.
+It also replays every CPU allocation from the preceding calls.
+The [continuous session protocol](../devguide/sustain_results.md#reproduction)
+postpones geometry checks until close, measures calibration against the
+earlier policy and verifies all six orders of three execution routes.
 
 ## Start a one-core run
 
@@ -39,7 +150,7 @@ export NUMEXPR_NUM_THREADS=1 RAYON_NUM_THREADS=1 PYTHONDONTWRITEBYTECODE=1
 python -m pip install --no-build-isolation --no-deps --target "$work/receiver" "$work/source"
 export PYTHONPATH="$work/receiver"
 git rev-parse HEAD
-python -c 'import trux as trx; print(trx.__version__, trx._native.__file__)'
+python -c 'import truxy as trx; from trux import _native; print(trx.provider_info(), _native.__file__)'
 sha256sum "$work"/receiver/trux/*so
 ```
 

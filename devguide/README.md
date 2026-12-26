@@ -1,35 +1,58 @@
-# T-Rux developer guide
+# T-Ruxy developer guide
+
+[Development checkpoint — 23 December 2026](development_checkpoint_2026_12_23.md)
 
 [Benchmark overview](../benchmarks/README.md) · [Reproduction guide](../benchmarks/REPRODUCE.md) · [Exact geometry for Rust consumers](exact_geometry.md)
 
 ## Project name
 
-On 16 December 2026 the TetraRex project became
-[T-Rux](https://git.uibcdf.org/MolI/trux). Trusty is still the mascot.
-The Forgejo repository retains its history and issue numbers.
-Update existing clones by replacing the final `tetrarex.git` in the
-origin URL with `trux.git`, keeping the same host and transport.
+On 25 December 2026, T-Rux became T-Ruxy. Trusty is the mascot.
+Use `import truxy as trx` for new Python code. The distribution
+declared in `pyproject.toml` is `truxy`. The private Forgejo
+repository is [MolI/truxy](https://git.uibcdf.org/MolI/truxy).
+In an existing clone, update `origin` by replacing the final
+`trux.git` with `truxy.git` and keeping the host and transport.
+The clone can stay at its current filesystem path.
 
-- Rebuild the package and replace `import tetrarex as trx` with
-  `import trux as trx`. The Python distribution, module and provider
-  identifier are all `trux`. There is no compatibility module.
-- Use the Cargo package `t-rux` and the Rust crate path `t_rux`.
-  The compiled Python extension is `trux._native`.
-- Consumers comparing provider reports should keep the name and native
-  digest recorded by each build. The rename changes provider identity.
-  Numeric layouts, unit conventions, tie policies and profiles are unchanged.
+Both Python imports share the existing `trux._native` extension,
+public types and errors. Existing source editables that expose the
+checkout's `python/` directory can import either module with their
+current native binary. The installed distribution metadata takes
+the new name on the next editable build.
+
+Rust consumers use the existing Cargo package `t-rux` and crate
+path `t_rux`. The machine-readable provider identifier remains
+`trux`. Historical reports retain their provider names and native
+digests.
+
+On 16 December 2026, the TetraRex project became
+[T-Rux](https://git.uibcdf.org/MolI/trux). At that point, the Python
+import and distribution became `trux`, replacing `tetrarex`.
+The Forgejo repository retained its history and issue numbers.
 
 The [rename manifest](evidence/trux.sha256) belongs to
-[853b873](https://git.uibcdf.org/MolI/trux/src/commit/853b873aa74f19a11952e6e3c0b70dd4a43bd027).
+[853b873](https://git.uibcdf.org/MolI/truxy/src/commit/853b873aa74f19a11952e6e3c0b70dd4a43bd027).
 For the [cavity study](flood_results.md) use the final
-[pre-rename commit](https://git.uibcdf.org/MolI/trux/src/commit/41513df5c14e5adc81cb6192d80c263df68bd6cf).
+[pre-rename commit](https://git.uibcdf.org/MolI/truxy/src/commit/41513df5c14e5adc81cb6192d80c263df68bd6cf).
 Historical commands use the package, file names and manifests of the
 revision under test. Run those commands from the indicated revision
 in a separate tree. Existing measurement files keep their original keys.
+The `rounds` source manifest belongs to revision `8e255e4`.
+The `overlap` source manifest belongs to revision `28fcd4d`.
+The `adaptive` source manifest belongs to revision `d90b8ac`.
+The `steady` source manifest belongs to revision `6a70c50`.
+The `rate` source manifest belongs to revision `6098ab9`.
+The `worker` source manifest belongs to revision `8358bb5`.
+The `transfer` source manifest belongs to revision `0907829`.
+The `round` source manifest belongs to revision `a55e1dd`.
+The `fetch` source manifest belongs to revision `1c70806`.
+The `live` source manifest belongs to revision `c421e0d`.
+Use revision `562365d` for the `collect` source manifest, `4a023d9` for
+`span`, and `52e0bf3` for `sustain`, `balance` and `chunk`.
 
 ## Purpose
 
-T-Rux aims to be a reference implementation for ordinary and weighted
+T-Ruxy aims to be a reference implementation for ordinary and weighted
 3D Delaunay triangulation in scientific computing. A general caller
 should be able to build a single mesh, query a static field or process
 a time series without molecular software. Measure time and memory to
@@ -40,10 +63,12 @@ The first graph design target is
 contract for weighted sites. A speedup matters only if the receiving
 calculation still answers the same scientific question.
 
-[TopoMT adoption is deferred](plan.md#3-topomt--adoption-deferred)
-while the team evaluates the scientific concepts. The next consumer
-validation targets OpenCASTp. Standalone geometry work continues for
-both consumers across the [planned execution modes](plan.md#5-execution-modes).
+TopoMT is the team's primary molecular-topography workflow. Its
+[receiving trials](plan.md#3-topomt--integration-priority) compare the T-Ruxy
+ordinary mesh with SciPy/Qhull and independent DFND references before
+production adoption. OpenCASTp develops independently as a CASTp option
+and evaluates T-Ruxy as an optional weighted mesh provider. Standalone
+geometry work serves both across the [planned execution modes](plan.md#5-execution-modes).
 The reusable 3D locator is also a candidate for LinDelInt. That consumer
 retains interpolation semantics and exterior point projection.
 
@@ -57,6 +82,35 @@ with their consumers.
 
 | Where to start | What it covers |
 | --- | --- |
+| [Resident CUDA sessions on saved trajectories](real_stream_results.md) | Comparing reservation policies, precision, ordering and CPU baselines on the MolSysMT villin and rhodopsin data |
+| [Session transfer capacity](capacity_results.md) | Synchronous updates, deferred staging and matched CPU stream references |
+| [Preparing CUDA sessions in Rust](planner_results.md) | Comparing identical insertion maps, latency to the first result and complete streams |
+| [Spatial insertion order](scatter_results.md) | Preserving caller IDs while reducing competing CUDA proposals for fixed-weight streams |
+| [CUDA dispatch by submission size](split_results.md) | Checking compiled wave code and actual launches for live calls, chunks and single-frame tails |
+| [CUDA completion across frames](finish_results.md) | Reusing the proposal barrier for batch completion, with separate chunk and individual timings |
+| [Separate CPU masks](placement_results.md) | Reserving one core within the process for the CUDA caller while three others build CPU meshes |
+| [CPU rounds and CUDA completion](rounds_results.md) | Measuring outstanding CPU work and the benefit of filling the last GPU group |
+| [CPU worker startup and recovery](overlap_results.md) | Recognizing simultaneous validation work and measuring its effect on session time |
+| [Automatic CPU capacity estimates](adaptive_results.md) | Measuring concurrent input checks when worker limits change without notice |
+| [Repeated chunks and CPU budgets](steady_results.md) | Constant chunk sizes, host thread limits, throughput and latency when the limits change |
+| [Cold and warm CPU timings](rate_results.md) | First chunk size, later throughput and the final CPU assignment in two sequences |
+| [Adaptive CPU assignments](worker_results.md) | Complete sessions, calibration cost and the effect of changing chunk sizes |
+| [Compact GPU transfers](transfer_results.md) | Pinned memory, group size and timings with a fixed share of CPU geometry |
+| [CUDA synchronization during insertion](round_results.md) | Latency, mixed GPU and hybrid batches, failure isolation and shared-memory checks |
+| [Earlier reads during CUDA insertion](fetch_results.md) | Update latency, per-phase costs and the effect of session capacity on time and memory |
+| [Latency of individual CUDA updates](live_results.md) | Parallel output compaction, pinned staging, per-phase timings and whole sessions |
+| [Individual frames and chunks in one session](collect_results.md) | Hybrid latency, CPU assignments and a single pass to copy and check CUDA outputs |
+| [Wider CUDA insertion groups](span_results.md) | Up to 256 blocks per mesh, avoiding full scans, timing and correctness of the second group of 128 |
+| [Continuous hybrid sessions](sustain_results.md) | Calibration, ten back-to-back chunks, cumulative time saved and CPU assignments |
+| [Balancing CPU and GPU frames](balance_results.md) | Predicted completion time, variable chunk sizes and the cost of calibration |
+| [Sharing the CUDA grid between frames](chunk_results.md) | Per-frame block budgets, latency, throughput and allocations for two moving structures |
+| [Block-local CUDA marks](block_results.md) | Shared-memory bounds, device allocation, session timings and collision tests |
+| [Larger CUDA grids](late_results.md) | Late insertion groups of up to 128 blocks, complete-call times, per-frame memory and failure isolation |
+| [CUDA cross checks](ridge_results.md) | Geometric proof for independent insertions, integer replay, direct pair audits and two timing series |
+| [Simultaneous CUDA insertions](elect_results.md) | Resolve competing edits in early rounds, with two series of complete calls and fixed-weight session checks |
+| [One large mesh on CUDA](whole_results.md) | Cooperative insertion, ranking costs, six CPU schedules and recovery across three precisions |
+| [Finding the next cell](search_results.md) | Screening CPU walk exits and probing neighboring CUDA cells, with matched batch timings and precision controls |
+| [Detecting exterior cells](exterior_results.md) | CPU insertion and output, paired molecular and synthetic inputs, visit order and four-worker variability |
 | [Independent Geogram comparison](geogram_results.md) | Replaying the same 28 one-core requests, weight conversion and first-call memory |
 | [Independent CGAL comparison](cgal_results.md) | Synthetic and molecular inputs, ordinary and regular cells, time, memory and a disputed Qhull lift |
 | [OpenCL precision](opencl_results.md) | Single, double and mixed filters, CUDA controls and query order on molecular traces |
@@ -147,7 +201,7 @@ For the insertion study, use
 `b79315c4c80df09e25b3921123e976547e9fbcae`
 as shown in [the filter study](filter_results.md#reproduction).
 For the directed-link study and earlier reports, start from
-[the frozen source](https://git.uibcdf.org/MolI/trux/src/commit/d3a2ea11f91469c58c4dd87c29cf0f2a5f9ad766).
+[the frozen source](https://git.uibcdf.org/MolI/truxy/src/commit/d3a2ea11f91469c58c4dd87c29cf0f2a5f9ad766).
 The [reproduction instructions](insertion_results.md#reproduction)
 show how to recover it using Git. Each historical manifest belongs to
 the revision where it was recorded.
@@ -179,5 +233,5 @@ the revision where it was recorded.
   Python metadata records a target range. The measurements identify the
   one interpreter actually exercised.
 
-Trusty is the original T-Rux mascot from the OpenCASTp experiment.
+Trusty is the original T-Ruxy mascot from the OpenCASTp experiment.
 The [illustration](trusty.png) is separate from the numerical fixtures.

@@ -106,14 +106,14 @@ identifies the native companions, the editable triangulator, and the
 candidate patches. The TopoMT dry-face optimization uses existing
 topology tables separately.
 
-The range index is tracked in [T-Rux #10](https://git.uibcdf.org/MolI/trux/issues/10).
-[T-Rux #11](https://git.uibcdf.org/MolI/trux/issues/11) tracks exact
+The range index is tracked in [T-Ruxy #10](https://git.uibcdf.org/MolI/truxy/issues/10).
+[T-Ruxy #11](https://git.uibcdf.org/MolI/truxy/issues/11) tracks exact
 normalization. The internal GCD helper is copied from OpenCASTp's
 `rust/src/ratio_gcd.rs` with SHA-256
 `894342a0c4f1b13130f1e726c793524cd66eeeeee11203c4492c0a8b867e13a5`.
 This temporary overlap allows TopoMT to receive the verified reduction
 while OpenCASTp keeps its current ratio and power-plane callers.
-The T-Rux and OpenCASTp maintainers will review the shared exact-kernel
+The T-Ruxy and OpenCASTp maintainers will review the shared exact-kernel
 boundary under [OpenCASTp #11](https://git.uibcdf.org/MolI/opencastp/issues/11)
 by 31 January 2027. Retire the duplicate after both consumers have
 qualified a common implementation.
