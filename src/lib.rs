@@ -10,6 +10,7 @@ mod ratio_gcd;
 mod request;
 mod ties;
 pub use lattice_index::LatticeBoxIndex;
+pub use lattice_power::{FixedPower, FixedPowerRow, fixed_shifted_power_row};
 pub use lattice_power::{ShiftedPowerRow, shifted_power_row};
 pub use locator::{Incidences, LocationStatus, Locations, Locator};
 pub use projective::normalize_homogeneous;

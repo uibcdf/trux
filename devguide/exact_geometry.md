@@ -1,7 +1,8 @@
 # Exact geometry for Rust consumers
 
 The Cargo package `t-rux` exposes `LatticeBoxIndex`,
-`normalize_homogeneous` and `shifted_power_row` from `t_rux` with the default feature set.
+`normalize_homogeneous` and `shifted_power_row` from `t_rux` with the default
+feature set.
 Cargo consumers can link the Rust library from a pinned Forgejo commit.
 Use the Rust API with its `num-bigint` 0.4 dependency. These operations
 work on caller-supplied geometry and leave the choice of lattice,
@@ -94,8 +95,33 @@ contains the entire row as `BigInt`, with exact wide distances recovered
 for the overflowing corners. Boundary equality counts as a hit.
 Keep the wide search for frames or bounds outside the input widths.
 The caller chooses the candidate sites, retains their identities, and
-decides how to use the returned rows. [T-Rux #13](https://git.uibcdf.org/MolI/trux/issues/13)
+decides how to use the returned rows. [T-Ruxy #13](https://git.uibcdf.org/MolI/truxy/issues/13)
 tracks the TopoMT receiving trial.
+
+### Shifted cutoffs with 129–132 bits
+
+Use `FixedPower::wide_cutoff` for positive cutoffs that exceed
+`u128::MAX` and are at most `2^132 - 1`. Each corner uses the
+same `i128` lattice and the site's same nonnegative `u128`
+offset. `fixed_shifted_power_row` admits all coordinate differences
+with magnitude at most `2^72 - 1`.
+
+- `Eligible` returns all exact powers in corner order when at least
+  one meets the inclusive cutoff. Compare powers directly and add
+  them with `checked_add`. With at most four corners the guarded
+  scores and their sum fit in the three-limb representation.
+- `Rejected` means all powers were covered and exceeded the cutoff.
+  An empty support is rejected.
+- `OutOfRange` leaves the complete site decision to the exact
+  caller. Keep the candidate and original inputs for arbitrary-
+  precision evaluation. Use the same fallback if the lattice,
+  offset or cutoff cannot be converted or a subsequent total
+  does not fit.
+
+The arithmetic result carries no owner or clipping policy. The caller
+keeps input site order, exact distance data and its existing tie rules.
+The [DFND receiving trial](https://git.uibcdf.org/MolI/truxy/issues/13)
+identifies the performance and correctness controls for this contract.
 
 ## TopoMT receiving evidence
 

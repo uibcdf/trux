@@ -60,6 +60,107 @@ fn recover_power(corner: [i128; 3], site: [i128; 3], offset: u128) -> BigInt {
     score
 }
 
+/// Exact nonnegative power, with the most significant limb first for ordering.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
+pub struct FixedPower {
+    high: u64,
+    middle: u64,
+    low: u64,
+}
+
+impl FixedPower {
+    /// Admit cutoffs above u128 and below 2^132 for the extended row path.
+    pub fn wide_cutoff(value: &BigInt) -> Option<Self> {
+        let (sign, digits) = value.to_u64_digits();
+        if sign != num_bigint::Sign::Plus {
+            return None;
+        }
+        match digits.as_slice() {
+            &[low, middle, high] if high < 16 => Some(Self { high, middle, low }),
+            _ => None,
+        }
+    }
+
+    fn from_parts(high: u64, low: u128) -> Self {
+        Self {
+            high,
+            middle: (low >> 64) as u64,
+            low: low as u64,
+        }
+    }
+
+    fn low128(self) -> u128 {
+        (u128::from(self.middle) << 64) | u128::from(self.low)
+    }
+
+    /// Add exact powers, returning None when the result cannot fit.
+    pub fn checked_add(self, rhs: Self) -> Option<Self> {
+        let (low, carry) = self.low128().overflowing_add(rhs.low128());
+        let high = self
+            .high
+            .checked_add(rhs.high)?
+            .checked_add(u64::from(carry))?;
+        Some(Self::from_parts(high, low))
+    }
+
+    /// Convert a retained row or total to an arbitrary-precision integer.
+    pub fn to_bigint(self) -> BigInt {
+        (BigInt::from(self.high) << 128) + BigInt::from(self.low128())
+    }
+}
+
+/// The exact row, a certified rejection, or a request for the wide fallback.
+#[derive(Debug, PartialEq, Eq)]
+pub enum FixedPowerRow<const N: usize> {
+    Eligible([FixedPower; N]),
+    Rejected,
+    OutOfRange,
+}
+
+/// Evaluate shifted powers for a small support, using 72-bit coordinate deltas.
+///
+/// A delta is split at bit 64. If its high part has at most eight bits,
+/// its square, three squares plus the u128 offset, and four such scores
+/// fit in the three-limb representation. The compared cutoff is inclusive.
+/// Powers outside the guarded delta range leave the decision to the caller.
+#[inline]
+pub fn fixed_shifted_power_row<const N: usize>(
+    corners: &[[i128; 3]; N],
+    site: [i128; 3],
+    offset: u128,
+    cutoff: FixedPower,
+) -> FixedPowerRow<N> {
+    let mut result = [FixedPower::default(); N];
+    let mut eligible = false;
+    for (corner, power) in corners.iter().zip(&mut result) {
+        let mut lower = offset;
+        let mut upper = 0_u64;
+        for (&a, b) in corner.iter().zip(site) {
+            let delta = a.abs_diff(b);
+            let high = (delta >> 64) as u64;
+            if high > u64::from(u8::MAX) {
+                return FixedPowerRow::OutOfRange;
+            }
+            let low = u128::from(delta as u64);
+            // (high * 2^64 + low)^2. The wrapped left shift selects
+            // the low limb of the cross term; its high part is added below.
+            let cross = 2 * u128::from(high) * low;
+            let (square_low, carry) = (low * low).overflowing_add(cross << 64);
+            let square_high = high * high + (cross >> 64) as u64 + u64::from(carry);
+            let (sum, add_carry) = lower.overflowing_add(square_low);
+            lower = sum;
+            upper += square_high + u64::from(add_carry);
+        }
+        *power = FixedPower::from_parts(upper, lower);
+        eligible |= *power <= cutoff;
+    }
+    if eligible {
+        FixedPowerRow::Eligible(result)
+    } else {
+        FixedPowerRow::Rejected
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
