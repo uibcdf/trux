@@ -1,5 +1,7 @@
 # T-Ruxy
 
+[![MolSysSuite: Support Library](https://img.shields.io/badge/MolSysSuite-support%20library-2563eb?labelColor=24292f)](https://github.com/uibcdf/molsyssuite/blob/main/devguide/repository_badges.md#support-library)
+
 <img src="devguide/trusty.png" width="200" alt="Trusty, the T-Ruxy mascot">
 
 T-Ruxy builds ordinary and weighted 3D Delaunay meshes for scientific
